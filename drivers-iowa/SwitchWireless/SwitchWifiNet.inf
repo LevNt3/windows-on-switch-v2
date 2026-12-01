@@ -1,0 +1,59 @@
+;
+; SwitchWifiNet.inf - Clean-Room Switch V2 (Iowa) NetAdapterCx BCM4356 Wi-Fi Scaffold
+;
+[Version]
+Signature   = "$WINDOWS NT$"
+Class       = Net
+ClassGuid   = {4d36e972-e325-11ce-bfc1-08002be10318}
+Provider    = %Mfg%
+CatalogFile = SwitchWifiNet.cat
+DriverVer   = 12/01/2026,1.0.0.1
+PnpLockdown = 1
+
+[DestinationDirs]
+DefaultDestDir = 13
+
+[SourceDisksNames]
+1 = %DiskName%
+
+[SourceDisksFiles]
+SwitchWifiNet.sys = 1
+
+[Manufacturer]
+%Mfg% = IowaStd, NTarm64
+
+[IowaStd.NTarm64]
+%DeviceDesc% = IowaWifi_Inst, ACPI\IOWA0D03
+
+[IowaWifi_Inst.NT]
+Characteristics    = 0x84 ; NCF_PHYSICAL | NCF_HAS_UI
+BusType            = 0
+*IfType            = 71   ; IF_TYPE_IEEE80211
+*MediaType         = 16   ; NdisMediumNative802_11
+*PhysicalMediaType = 9    ; NdisPhysicalMediumNative802_11
+CopyFiles          = IowaWifi_Copy
+
+[IowaWifi_Copy]
+SwitchWifiNet.sys
+
+[IowaWifi_Inst.NT.Services]
+AddService = SwitchWifiNet, 0x00000002, IowaWifi_Service
+
+[IowaWifi_Service]
+DisplayName   = %ServiceDesc%
+ServiceType   = 1
+StartType     = 3
+ErrorControl  = 1
+ServiceBinary = %13%\SwitchWifiNet.sys
+
+[IowaWifi_Inst.NT.Wdf]
+KmdfService = SwitchWifiNet, IowaWifi_WdfSection
+
+[IowaWifi_WdfSection]
+KmdfLibraryVersion = 1.15
+
+[Strings]
+Mfg         = "SwitchV2-Iowa-WOA"
+DiskName    = "Nintendo Switch V2 (Iowa) BCM4356 Wi-Fi Driver"
+DeviceDesc  = "Nintendo Switch V2 BCM4356 Wireless Adapter (NetAdapterCx)"
+ServiceDesc = "Switch V2 BCM4356 NetAdapterCx Wi-Fi Driver"

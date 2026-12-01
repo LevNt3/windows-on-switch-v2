@@ -1,0 +1,68 @@
+;
+; SwitchAudio.inf - Clean-Room Switch V2 (Iowa) ALC5639 + AHUB/ADMA WaveRT Audio Driver
+;
+[Version]
+Signature   = "$WINDOWS NT$"
+Class       = MEDIA
+ClassGuid   = {4d36e96c-e325-11ce-bfc1-08002be10318}
+Provider    = %Mfg%
+CatalogFile = SwitchAudio.cat
+DriverVer   = 12/01/2026,1.0.0.1
+PnpLockdown = 1
+
+[DestinationDirs]
+DefaultDestDir = 12
+
+[SourceDisksNames]
+1 = %DiskName%
+
+[SourceDisksFiles]
+SwitchAudio.sys = 1
+
+[Manufacturer]
+%Mfg% = IowaStd, NTarm64
+
+[IowaStd.NTarm64]
+%DeviceDesc% = IowaAud_Inst, ACPI\IOWA0C01
+%DeviceDesc% = IowaAud_Inst, ACPI\SWOA0C01
+
+[IowaAud_Inst.NT]
+Include   = ks.inf, wdmaudio.inf
+Needs     = KS.Registration, WDMAUDIO.Registration
+CopyFiles = IowaAud_Copy
+
+[IowaAud_Copy]
+SwitchAudio.sys
+
+[IowaAud_Inst.NT.Interfaces]
+AddInterface = %KSCATEGORY_AUDIO%, %KSNAME_Wave%, IowaAud_WaveIface
+AddInterface = %KSCATEGORY_RENDER%, %KSNAME_Wave%, IowaAud_WaveIface
+AddInterface = %KSCATEGORY_REALTIME_AUDIO%, %KSNAME_Wave%, IowaAud_WaveIface
+
+[IowaAud_WaveIface]
+AddReg = IowaAud_WaveReg
+
+[IowaAud_WaveReg]
+HKR,,CLSID,,%Proxy.CLSID%
+HKR,,FriendlyName,,%DeviceDesc%
+
+[IowaAud_Inst.NT.Services]
+AddService = SwitchAudio, 0x00000002, IowaAud_Service
+
+[IowaAud_Service]
+DisplayName   = %ServiceDesc%
+ServiceType   = 1
+StartType     = 3
+ErrorControl  = 1
+ServiceBinary = %12%\SwitchAudio.sys
+
+[Strings]
+Mfg                      = "SwitchV2-Iowa-WOA"
+DiskName                 = "Nintendo Switch V2 (Iowa) Audio Driver"
+DeviceDesc               = "Nintendo Switch V2 ALC5639 Audio (WaveRT)"
+ServiceDesc              = "Switch V2 AHUB/ADMA WaveRT Audio Driver"
+Proxy.CLSID              = "{17CCA71B-ECD7-11D0-B908-00A0C9223196}"
+KSNAME_Wave              = "WaveSpeaker"
+KSCATEGORY_AUDIO         = "{6994AD04-93EF-11D0-A3CC-00A0C9223196}"
+KSCATEGORY_RENDER        = "{65E8773E-8F56-11D0-A3B9-00A0C9223196}"
+KSCATEGORY_REALTIME_AUDIO = "{EB115FFC-10C8-4964-831D-6DCB02E6F23F}"

@@ -1,0 +1,55 @@
+;
+; TegraUartSerCx.inf - Clean-Room Tegra210b01 (Iowa) SerCx2 UART Controller Driver
+;
+[Version]
+Signature   = "$WINDOWS NT$"
+Class       = System
+ClassGuid   = {4d36e97d-e325-11ce-bfc1-08002be10318}
+Provider    = %Mfg%
+CatalogFile = TegraUartSerCx.cat
+DriverVer   = 12/01/2026,1.0.0.1
+PnpLockdown = 1
+
+[DestinationDirs]
+DefaultDestDir = 12
+
+[SourceDisksNames]
+1 = %DiskName%
+
+[SourceDisksFiles]
+TegraUartSerCx.sys = 1
+
+[Manufacturer]
+%Mfg% = IowaStd, NTarm64
+
+[IowaStd.NTarm64]
+%DeviceDesc% = TegraUart_Inst, ACPI\IOWA0100
+%DeviceDesc% = TegraUart_Inst, ACPI\NVDA0100
+
+[TegraUart_Inst.NT]
+CopyFiles = TegraUart_Copy
+
+[TegraUart_Copy]
+TegraUartSerCx.sys
+
+[TegraUart_Inst.NT.Services]
+AddService = TegraUartSerCx, 0x00000002, TegraUart_Service
+
+[TegraUart_Service]
+DisplayName   = %ServiceDesc%
+ServiceType   = 1
+StartType     = 3
+ErrorControl  = 1
+ServiceBinary = %12%\TegraUartSerCx.sys
+
+[TegraUart_Inst.NT.Wdf]
+KmdfService = TegraUartSerCx, TegraUart_WdfSection
+
+[TegraUart_WdfSection]
+KmdfLibraryVersion = 1.15
+
+[Strings]
+Mfg         = "SwitchV2-Iowa-WOA"
+DiskName    = "Nintendo Switch V2 (Iowa) Tegra210b01 SerCx2 UART Driver"
+DeviceDesc  = "NVIDIA Tegra210b01 APB UART Controller (SerCx2)"
+ServiceDesc = "Tegra210b01 SerCx2 UART Controller"

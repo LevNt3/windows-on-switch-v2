@@ -1,0 +1,133 @@
+/* SPDX-License-Identifier: MIT */
+#ifndef FTM4_PROTOCOL_H
+#define FTM4_PROTOCOL_H
+
+#ifdef _KERNEL_MODE
+#include <ntddk.h>
+typedef UINT8  u8_t;
+typedef UINT16 u16_t;
+typedef UINT32 u32_t;
+#else
+#include <stdint.h>
+typedef uint8_t  u8_t;
+typedef uint16_t u16_t;
+typedef uint32_t u32_t;
+#endif
+
+/* Hardware / Bus constants for Switch V2 (Iowa) */
+#define FTM4_I2C_ADDR                   0x49u
+#define FTM4_CHIP_ID_EXPECTED           0x3670u
+#define FTM4_GPIO_PX1                   185u
+#define FTM4_EVENT_SIZE                 8u
+#define FTM4_MAX_CONTACTS               10u
+#define FTM4_MAX_BATCH_EVENTS           16u
+
+/* Native Portrait Display Bounds (matches SimpleFbDxe 720x1280) */
+#define IOWA_TOUCH_LOGICAL_MAX_X        719u
+#define IOWA_TOUCH_LOGICAL_MAX_Y        1279u
+
+/* Commands */
+#define FTM4_CMD_READ_ONE_EVENT         0x85u
+#define FTM4_CMD_SLEEP_IN               0x90u
+#define FTM4_CMD_SLEEP_OUT              0x91u
+#define FTM4_CMD_MS_MT_SENSE_ON         0x93u
+#define FTM4_CMD_CLEAR_EVENT_STACK      0xA1u
+#define FTM4_CMD_HW_REG_READ            0xB6u
+#define FTM4_CMD_SWITCH_SENSE_MODE      0xC3u
+
+#define FTM4_HW_REG_CHIP_ID_LO          0x04u
+#define FTM4_HW_REG_EVENT_COUNT_LO      0x23u
+#define FTM4_SENSE_MODE_FINGER          0x01u
+
+/* Event IDs (low nibble of ev[0]) */
+#define FTM4_EV_NO_EVENT                0x00u
+#define FTM4_EV_MULTI_TOUCH_ENTER       0x03u
+#define FTM4_EV_MULTI_TOUCH_LEAVE       0x04u
+#define FTM4_EV_MULTI_TOUCH_MOTION      0x05u
+#define FTM4_EV_ERROR                   0x0Fu
+#define FTM4_EV_CONTROLLER_READY        0x10u
+
+#define FTM4_REPORT_ID_TOUCH            0x01u
+#define FTM4_REPORT_ID_MAX_COUNT        0x02u
+#define FTM4_REPORT_ID_THQA             0x03u
+
+typedef struct _FTM4_DECODED_EVENT {
+    u8_t  EventId;
+    u8_t  Slot;
+    u16_t RawX;
+    u16_t RawY;
+    u16_t PortraitX;
+    u16_t PortraitY;
+    int   TipSwitch;
+} FTM4_DECODED_EVENT;
+
+static __inline void Ftm4DecodeEvent(const u8_t Raw[FTM4_EVENT_SIZE], FTM4_DECODED_EVENT *Out)
+{
+    u16_t lx, ly;
+    Out->EventId = (u8_t)(Raw[0] & 0x0Fu);
+    Out->Slot    = (u8_t)((Raw[0] >> 4) & 0x0Fu);
+    lx = (u16_t)(((u16_t)Raw[1] << 4) | ((Raw[3] >> 4) & 0x0Fu));
+    ly = (u16_t)(((u16_t)Raw[2] << 4) | (Raw[3] & 0x0Fu));
+    if (lx > IOWA_TOUCH_LOGICAL_MAX_Y) lx = IOWA_TOUCH_LOGICAL_MAX_Y;
+    if (ly > IOWA_TOUCH_LOGICAL_MAX_X) ly = IOWA_TOUCH_LOGICAL_MAX_X;
+    Out->RawX = lx;
+    Out->RawY = ly;
+    /* Map 1280x720 landscape panel coordinates -> 720x1280 portrait linear FB */
+    Out->PortraitX = (u16_t)(IOWA_TOUCH_LOGICAL_MAX_X - ly);
+    Out->PortraitY = lx;
+    Out->TipSwitch = (Out->EventId == FTM4_EV_MULTI_TOUCH_ENTER ||
+                      Out->EventId == FTM4_EV_MULTI_TOUCH_MOTION) ? 1 : 0;
+}
+
+/* Switch V2 6.2" (77.0 x 137.0 mm) 10-contact parallel HID Multitouch Descriptor */
+#define FTM4_HID_CONTACT_COLLECTION \
+    0x05, 0x0D, 0x09, 0x22, 0xA1, 0x02,                                     /* Finger collection */ \
+    0x09, 0x42, 0x15, 0x00, 0x25, 0x01, 0x75, 0x01, 0x95, 0x01, 0x81, 0x02, /* Tip Switch (1b) */ \
+    0x09, 0x32, 0x81, 0x02,                                                 /* In Range (1b) */ \
+    0x75, 0x01, 0x95, 0x06, 0x81, 0x03,                                     /* Pad (6b) */ \
+    0x09, 0x51, 0x25, 0x0F, 0x75, 0x08, 0x95, 0x01, 0x81, 0x02,             /* Contact ID (8b) */ \
+    0x05, 0x01, 0x55, 0x0E, 0x65, 0x11, 0x75, 0x10, 0x95, 0x01,             /* Unit cm * 10^-2 */ \
+    0x09, 0x30, 0x26, 0xCF, 0x02, 0x46, 0x02, 0x03, 0x81, 0x02,             /* X: 0..719, Phys 77.0mm */ \
+    0x09, 0x31, 0x26, 0xFF, 0x04, 0x46, 0x5A, 0x05, 0x81, 0x02,             /* Y: 0..1279, Phys 137.0mm */ \
+    0x45, 0x00, 0x55, 0x00, 0x65, 0x00,                                     /* Reset Phys/Unit */ \
+    0xC0
+
+static const u8_t gIowaFtm4ReportDescriptor[] = {
+    0x05, 0x0D, 0x09, 0x04, 0xA1, 0x01,                         /* Digitizer / Touch Screen */
+    0x85, FTM4_REPORT_ID_TOUCH,
+    FTM4_HID_CONTACT_COLLECTION,
+    FTM4_HID_CONTACT_COLLECTION,
+    FTM4_HID_CONTACT_COLLECTION,
+    FTM4_HID_CONTACT_COLLECTION,
+    FTM4_HID_CONTACT_COLLECTION,
+    FTM4_HID_CONTACT_COLLECTION,
+    FTM4_HID_CONTACT_COLLECTION,
+    FTM4_HID_CONTACT_COLLECTION,
+    FTM4_HID_CONTACT_COLLECTION,
+    FTM4_HID_CONTACT_COLLECTION,
+    0x05, 0x0D, 0x09, 0x54, 0x15, 0x00, 0x25, FTM4_MAX_CONTACTS,
+    0x75, 0x08, 0x95, 0x01, 0x81, 0x02,                         /* Actual Contact Count */
+    0x85, FTM4_REPORT_ID_MAX_COUNT,
+    0x09, 0x55, 0x25, FTM4_MAX_CONTACTS, 0xB1, 0x02,            /* Feature: Contact Count Max */
+    0x85, FTM4_REPORT_ID_THQA,
+    0x06, 0x00, 0xFF, 0x09, 0xC5, 0x15, 0x00, 0x26, 0xFF, 0x00,
+    0x75, 0x08, 0x96, 0x00, 0x01, 0xB1, 0x02,                   /* Feature: 256B THQA Cert */
+    0xC0
+};
+
+#pragma pack(push, 1)
+typedef struct _FTM4_HID_CONTACT {
+    u8_t  Flags;
+    u8_t  ContactId;
+    u16_t X;
+    u16_t Y;
+} FTM4_HID_CONTACT;
+
+typedef struct _FTM4_HID_TOUCH_REPORT {
+    u8_t             ReportId;
+    FTM4_HID_CONTACT Contacts[FTM4_MAX_CONTACTS];
+    u8_t             ContactCount;
+} FTM4_HID_TOUCH_REPORT;
+#pragma pack(pop)
+
+#endif /* FTM4_PROTOCOL_H */

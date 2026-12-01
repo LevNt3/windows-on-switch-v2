@@ -1,0 +1,211 @@
+# AGENTS.md — Windows 11 ARM64 on Nintendo Switch V2 (`Iowa` / `T210b01`)
+
+> Agent handoff guide for bare-metal **Windows 11 on ARM64** bring-up on Nintendo Switch V2 (`HAD-001`, mainboard `HAD-CPU-10`, Switchroot codename **Iowa**). Read this file first before modifying firmware, ACPI tables, drivers, or provisioning scripts.
+
+---
+
+## 1. Project Mission & Strict Constraints
+
+- **Target Hardware:** Nintendo Switch V2 (`HAD-001` / `HAD-CPU-10` / **Iowa**), powered by **NVIDIA Tegra X1+ (`T210b01` "Mariko", 16nm TSMC)** with **4 GiB LPDDR4X** (`0x80000000`–`0x17FFFFFFF`). `Fusée Gelée` RCM is patched in hardware; bare-metal entry assumes a modchip glitching into `hekate`.
+- **Hard Rule 1 — No Virtualization:** Boot path is strictly bare-metal:
+  `hekate` → EL3 TF-A `bl31.bin` → EDK2 `bl33.bin` (UEFI + ACPI 6.x) → `bootmgfw.efi` → `winload.efi` → `ntoskrnl.exe`.
+  **Never** propose Linux + KVM + QEMU virtualization.
+- **Hard Rule 2 — OS Build Ceiling (`ARMv8.0-A`):** Target **Windows 11 23H2 ARM64 (Build 22631)** or **22H2 (Build 22621)** only. **Windows 11 24H2+ (Build 26100+)** is strictly incompatible because its kernel requires `ARMv8.1-A` LSE atomics (`CAS`/`LDADD`) absent on Cortex-A57 (`ARMv8.0-A`).
+- **Hard Rule 3 — Strict `Iowa` (`T210b01`) vs. `Erista` (`T210`) / `Lite` (`Hoag`) Isolation:**
+  - **Never** apply `T210` (*Erista*) DVFS/EMC tables, `I2C5` `0x1B` (`MAX77621`) probes, or `PCC4` (`GPIO 228`) USB VBUS toggles to `Iowa`.
+  - **PMIC (`I2C5` @ `0x7000D000`):** `MAX77620HEWJ` (`0x3C`, `SD0 = 1.05V`, `SD2 = 1.325V`) + `MAX77812EWB` multi-phase buck (`0x31` Phase-31 or `0x33` Phase-211).
+  - **CPU Topology:** 4× Cortex-A57 only (`MPIDR` `0x0..0x3`, `CNTFRQ_EL0 = 19200000`, `CNTVOFF_EL2 = 0`; no A53 cluster, no `0x100..0x103`).
+  - **Panel & Touch:** `720×1280` linear GOP framebuffer (`0xF5A00000`, rotated to `1280×720` in UEFI console via `-D SWITCH_FB_ROTATE=2`); **`6.2"`** STMicroelectronics `FTM4` (`I2C3` `0x49`, `PX1 = GPIO 185`, `77.0 × 137.0 mm`) — **never** Lite's `5.5"` (`68.5 × 121.8 mm`) descriptor.
+  - **Battery & Audio:** `4310 mAh` / `~16.0 Wh` (`HAC-003`) cell via `MAX17050` (`I2C1` `0x36`); `ALC5639` (`I2C1` `0x1C`, `PZ4 = GPIO 204` 400 ms settle, `PV6 = GPIO 174` jack detect, `MmWriteCombined` WaveRT DMA).
+  - **Serial & Wireless:** `UART-A` (`0x70006000`, `115200 8N1`) is the Cluster C debug console (`UART-B`/`C` are Joy-Con rails; `UART-D` is BT HCI). Retail `BCM4356A3` connects Bluetooth over `UART-D` (`PH4`/`PH3`/`PH5`) and Wi-Fi over **`AFI` PCIe0** (`0x01003000`, `MAX77620` `LDO1 = 1.0V`, `PH0 = RF_DISABLE`), though `SDM3` (`0x700B0400`) is exposed in `Dsdt.asl` for `SwitchWifiNet` bring-up scaffolding.
+- **Hard Rule 4 — License Hygiene & Proprietary Blobs:**
+  - `./refs/` upstream repos are **GPL-2.0 / GPL-2.0-only** and must remain untouched/read-only.
+  - All files under `./drivers-iowa/` are **MIT-licensed** and must remain strictly clean-room (never copy GPL source verbatim).
+  - **Never** commit proprietary firmware binaries (`tegra210b01_xusb_firmware`, `BCM4356A3.hcd`, `bpmpfw_b01.bin`, `mtc_tbl_b01.bin`).
+
+---
+
+## 2. Workspace Directory Map & Knowledge Graph
+
+### Query the Knowledge Graph First (`./graphify-out/`)
+Before scanning raw files across the repository, query the persistent knowledge graph (`464` nodes, `873` edges, `25` communities built from `43` project files, `~25.7x` fewer query tokens than naive reads):
+- [graphify-out/GRAPH_REPORT.md](graphify-out/GRAPH_REPORT.md) — audit summary, God Nodes, cross-milestone bridges, and community map.
+- [graphify-out/graph.json](graphify-out/graph.json) — GraphRAG-ready JSON (`graphify query "<question>"` or `/graphify query`).
+- [graphify-out/graph.html](graphify-out/graph.html) — offline interactive visualization.
+- [graphify-out/manifest.json](graphify-out/manifest.json) — incremental manifest (`graphify ... --update`).
+
+*(Note: Step 4.5 health check noted `54` dangling-endpoint edges and `24` undirected / `21` directed collapsed multi-edges where `MultiDiGraph` type/field references collapse into single edges.)*
+
+### Repository Layout
+
+| Path | Role & Status | Key Contents |
+|---|---|---|
+| [`edk2-switch-iowa/`](edk2-switch-iowa/) | Working `Iowa` firmware tree (`edk2-stable202402` + TF-A) | `NintendoSwitchPkg/NintendoSwitch.dsc`, `.fdf`, `AcpiTables/`, `Include/Device/MemoryMap.h`, `atf/` |
+| [`edk2-switch-iowa/out/`](edk2-switch-iowa/out/) | Compiled & statically verified firmware outputs | `bl31.bin` (`53,851` B, sha256 `48adc4b8...d74a7`), `bl33.bin` (`1,048,576` B, sha256 `e90b08ab...5e9e2d`), `TEGRA210_EFI.fd` (`1,044,480` B, sha256 `7363dc9a...74b90`), `UsbPrepare.efi` (`24,576` B, sha256 `5ae884ad...2d303`), `hekate_ipl_iowa.ini` (`844` B) |
+| [`drivers-iowa/`](drivers-iowa/) | Clean-room MIT WDK driver templates + build scripts | `SwitchIowaDrivers.sln` (8 `.vcxproj` projects), `build_drivers_arm64.ps1`, `inject_drivers_offline.ps1`, `README.md`, `LICENSE` |
+| [`tools/`](tools/) | Offline Windows 11 23H2 ARM64 media provisioning | `prepare_win11_23h2_iowa.sh` (Linux), `prepare_win11_23h2_iowa.ps1` (Windows Admin) |
+| [`refs/`](refs/) | Read-only upstream references (**do not modify**) | `winx`, `windows-switch`, `hekate`, `hayato41200-Windows-for-Switch-Drivers`, `steck0714-Windows-for-Switch-Drivers` |
+| [`.agent/skills/`](.agent/skills/) | Workspace hardware/porting rules for AI agents | `tegra-t210b01-hardware-reference/SKILL.md`, `woa-edk2-acpi-porting/SKILL.md`, `deep-repo-auditor/SKILL.md` |
+| Root audit docs | Milestone architecture specs & verification logs | `porting_research_dossier.md`, `milestone1_edk2_audit.md`, `milestone2_3_acpi_gop_xusb_audit.md`, `milestone4_driver_audit.md`, `milestone4b_peripherals_audit.md` |
+
+### Clean-Room Drivers in `drivers-iowa/` (`SwitchIowaDrivers.sln`)
+
+| Driver Project | Framework | Hardware Target (`Iowa`) | Verified ACPI Binding (`Dsdt.aml`) |
+|---|---|---|---|
+| `TegraI2cSpb` | KMDF 1.15 + `SpbCx` | `I2C1` (`0x7000C000`), `I2C3` (`0x7000C500`), `I2C5` (`0x7000D000`) | `ACPI\IOWA0201` / `ACPI\SWOA0201` |
+| `SwitchBattery` | KMDF 1.15 + `battc.sys` | `MAX17050` fuel gauge (`I2C1` `0x36`, 4310 mAh) | `ACPI\IOWA0301` / `ACPI\SWOA0301` |
+| `SwitchTouchFtm4` | KMDF 1.15 + `VHF` | `FTM4` multitouch (`I2C3` `0x49`, `PX1` IRQ, 6.2") | `ACPI\IOWA0501` / `ACPI\SWOA0501` |
+| `TegraUartSerCx` | KMDF 1.15 + `SerCx2` | `UART-B` (`0x70006040`), `UART-C` (`0x70006200`), `UART-D` (`0x70006300`) | `ACPI\IOWA0100` / `ACPI\NVDA0100` (`UAR2`..`UAR4`) |
+| `SwitchJoyConRail` | KMDF 1.15 + `VHF` | `NWCP` rails (`JCNL` `UAR3` + `PE6`/`PCC3`, `JCNR` `UAR2` + `PH6`/`PK3`, shared `PA5`) | `ACPI\IOWA0A01` (`JCNL`), `ACPI\IOWA0A02` (`JCNR`) |
+| `SwitchBtHci` | KMDF 1.15 + `SerialHCI` | `BCM4356A3` BT on `\_SB.UAR4` (`PH4`/`PH3`/`PH5`) | `ACPI\IOWA0B01` / `ACPI\SWOA0B01` (`BTH0`) |
+| `SwitchWifiNet` | KMDF 1.15 + `NetAdapterCx 2.0` | `SDMMC3` (`0x700B0400`, `PH0`..`PH2`) SDIO scaffold | `ACPI\IOWA0D03` (`SDM3`) |
+| `SwitchAudio` | WDM + `PortCls` (`WaveRT`) | `AHUB` (`0x702D0000`) + `ADMA` (`0x702E2000`) + `ALC5639` (`I2C1` `0x1C`) | `ACPI\IOWA0C01` / `ACPI\SWOA0C01` (`AUD0`) |
+
+---
+
+## 3. Exact Build, Packaging & Verification Commands
+
+### Linux Host (Fedora / Arch / Ubuntu)
+
+1. **Install cross-build toolchain packages:**
+   - **Fedora:** `sudo dnf install gcc-aarch64-linux-gnu binutils-aarch64-linux-gnu acpica-tools nasm dtc gcc-c++ libuuid-devel python3`
+   - **Arch:** `sudo pacman -S aarch64-linux-gnu-gcc aarch64-linux-gnu-binutils acpica nasm dtc gcc util-linux python`
+   - **Ubuntu/Debian:** `sudo apt install gcc-aarch64-linux-gnu binutils-aarch64-linux-gnu acpica-tools nasm device-tree-compiler g++ uuid-dev python3`
+
+2. **Build EDK2 `BaseTools` (first time or after clean):**
+   ```bash
+   make -C edk2-switch-iowa/edk2/BaseTools BUILD_CFLAGS="-std=gnu17 -Wno-error"
+   ```
+
+3. **Build EL3 TF-A `bl31.bin`:**
+   ```bash
+   python3 edk2-switch-iowa/NintendoSwitchPkg/Tools/build-t214-atf.py \
+     edk2-switch-iowa/atf edk2-switch-iowa/out/bl31.bin \
+     --cross-prefix aarch64-linux-gnu-
+   ```
+
+4. **Build EDK2 `TEGRA210_EFI.fd`, `UsbPrepare.efi`, and package/verify `bl33.bin`:**
+   ```bash
+   cd edk2-switch-iowa
+   export WORKSPACE="$PWD/edk2"
+   export PACKAGES_PATH="$PWD/edk2:$PWD"
+   export GCC5_AARCH64_PREFIX=aarch64-linux-gnu-
+   source edk2/edksetup.sh BaseTools
+
+   build -n "$(nproc)" -a AARCH64 -p NintendoSwitchPkg/NintendoSwitch.dsc \
+     -t GCC5 -b RELEASE \
+     -D SWITCH_BOARD_MARIKO=TRUE -D SWITCH_HEKATE=TRUE \
+     -D SWITCH_BIGFD=TRUE -D SWITCH_FB_ROTATE=2
+
+   build -n "$(nproc)" -a AARCH64 -p NintendoSwitchPkg/NintendoSwitch.dsc \
+     -t GCC5 -b RELEASE \
+     -D SWITCH_BOARD_MARIKO=TRUE -D SWITCH_HEKATE=TRUE \
+     -D SWITCH_BIGFD=TRUE -D SWITCH_FB_ROTATE=2 \
+     -m NintendoSwitchPkg/Drivers/UsbPowerAuditDxe/LiteUsbPrepare.inf
+
+   cp edk2/Build/NintendoSwitch-AARCH64/RELEASE_GCC5/FV/TEGRA210_EFI.fd out/TEGRA210_EFI.fd
+   cp edk2/Build/NintendoSwitch-AARCH64/RELEASE_GCC5/AARCH64/UsbPrepare.efi out/UsbPrepare.efi
+
+   python3 NintendoSwitchPkg/Tools/make-bl33.py \
+     --fd out/TEGRA210_EFI.fd \
+     --map edk2/Build/NintendoSwitch-AARCH64/RELEASE_GCC5/FV/FVMAIN_COMPACT.Fv.map \
+     -o out/bl33.bin
+
+   python3 NintendoSwitchPkg/Tools/make-bl33.py \
+     --verify out/bl33.bin \
+     --map edk2/Build/NintendoSwitch-AARCH64/RELEASE_GCC5/FV/FVMAIN_COMPACT.Fv.map
+   ```
+
+5. **Disassemble compiled `Dsdt.aml` via ACPICA:**
+   ```bash
+   mkdir -p /tmp/iowa_acpi_check
+   iasl -d -p /tmp/iowa_acpi_check/Dsdt \
+     edk2-switch-iowa/edk2/Build/NintendoSwitch-AARCH64/RELEASE_GCC5/AARCH64/NintendoSwitchPkg/AcpiTables/AcpiTables/OUTPUT/Dsdt/Dsdt.aml
+   ```
+
+6. **Compile-check all 7 clean-room driver headers on Linux (`C11`):**
+   ```bash
+   gcc -std=c11 -Wall -Wextra -Werror -Idrivers-iowa -fsyntax-only \
+     drivers-iowa/TegraI2cSpb/TegraI2cHw.h \
+     drivers-iowa/SwitchBattery/Max17050Regs.h \
+     drivers-iowa/SwitchTouchFtm4/Ftm4Protocol.h \
+     drivers-iowa/TegraUartSerCx/TegraUartHw.h \
+     drivers-iowa/SwitchJoyConRail/JoyConNwcp.h \
+     drivers-iowa/SwitchWireless/Bcm4356Proto.h \
+     drivers-iowa/SwitchAudio/Alc5639Ahub.h
+   ```
+
+7. **Dry-run / provision Windows 11 23H2 ARM64 media on Linux (`wimlib-imagex`, `parted`, `mkfs.fat`, `mkntfs`, `hivexregedit`):**
+   ```bash
+   ./tools/prepare_win11_23h2_iowa.sh \
+     --disk /dev/sdX \
+     --image /path/to/install.wim \
+     --firmware-out ./edk2-switch-iowa/out \
+     --media usb \
+     --dry-run
+   ```
+
+### Windows 10/11 WDK Host (Visual Studio 2022 + Windows 11 WDK ARM64)
+
+Run from an Administrator Developer PowerShell prompt inside the repo:
+
+```powershell
+# 1. Compile all 8 ARM64 drivers (.sys), generate 10_VB_ARM64 catalogs (.cat), and test-sign
+cd drivers-iowa
+.\build_drivers_arm64.ps1 -Configuration Release -OutputDir .\out\ARM64
+
+# 2. Deploy Windows 11 23H2 ARM64 (Build <= 22631) to target USB-C SSD / microSD + offline BCD/SYSTEM tuning
+cd ..
+.\tools\prepare_win11_23h2_iowa.ps1 `
+  -DiskNumber <N> `
+  -ImagePath D:\sources\install.wim `
+  -FirmwareOutDir .\edk2-switch-iowa\out `
+  -DriverDir .\drivers-iowa\out\ARM64 `
+  -TargetMedia USB
+
+# 3. Or inject/refresh drivers + optional console-extracted BT HCD firmware on an already-mounted volume
+cd drivers-iowa
+.\inject_drivers_offline.ps1 `
+  -WindowsRoot W:\ `
+  -DriverDir .\out\ARM64 `
+  -EspRoot S:\ `
+  -BcmFirmwareHcd path\to\BCM4356A3.hcd
+```
+
+### SD Card / `hekate` Deployment
+
+Stage these exact paths on the microSD card (from [`edk2-switch-iowa/out/hekate_ipl_iowa.ini`](edk2-switch-iowa/out/hekate_ipl_iowa.ini)):
+- `sdmc:/bootloader/hekate_ipl.ini` *(append the stanza below)*
+- `sdmc:/bootloader/sys/l4t/bpmpfw_b01.bin` *(from standard Switchroot/Hekate L4T sys pack)*
+- `sdmc:/bootloader/sys/l4t/mtc_tbl_b01.bin` *(from standard Switchroot/Hekate L4T sys pack)*
+- `sdmc:/switchroot/winx-iowa/bl31.bin` *(copy from `edk2-switch-iowa/out/bl31.bin`)*
+- `sdmc:/switchroot/winx-iowa/bl33.bin` *(copy from `edk2-switch-iowa/out/bl33.bin`)*
+- `sdmc:/EFI/BOOT/BOOTAA64.EFI` *(Windows Boot Manager / UEFI Shell on FAT32 ESP)*
+
+`hekate` boot stanza (`uart_port=1` enables **`UART-A` at `0x70006000`**, `115200 8N1`):
+
+```ini
+[Windows 11 ARM64 UEFI (Iowa / T210b01 - UART-A)]
+l4t=1
+boot_prefixes=switchroot/winx-iowa/
+id=W11IOWA
+ram_oc=1600000
+uart_port=1
+sld_type=1
+```
+
+---
+
+## 4. Current Status & Immediate Next Milestones (Handoff State)
+
+### Completed & Verified on Linux Host
+- **Milestone 1 (`T210b01` EDK2 / BL31):** Decoupled `SWITCH_SOC_T210B01` from `Lite`, configured `MAX77620` + `MAX77812` power/reset support, fixed MPIDR `0x0..0x3` and `CNTVOFF_EL2` zeroing, switched serial console & `DBG2` to `UART-A` (`0x70006000`), and built verified `bl31.bin` + `bl33.bin`.
+- **Milestones 2 & 3 (ACPI / GOP / XUSB / Media Scripts):** Hardened `MADT`, `GTDT`, `FADT`, `DBG2`, `PPTT`, and `DSDT` (`SDM1` non-coherent microSD, `SDM4` hidden eMMC protection, `XHC0` `XSTA` Falcon safety gate, `PWRB` `_DEP { I2C5 }`); verified `720×1280` linear GOP (`0xF5A00000`) handoff; built `UsbPrepare.efi`; authored `tools/prepare_win11_23h2_iowa.{sh,ps1}`.
+- **Milestones 4A & 4B (Clean-Room Drivers & WDK Pipeline):** Audited GPL-2.0 references (`./refs/` untouched); scaffolded all 8 MIT driver modules + specs under `drivers-iowa/`, enabled `UAR2..UAR4`, `SDM3`, `JCNL`, `JCNR`, `BTH0`, and `AUD0` in `Dsdt.asl` / `SwitchExtensions.asl`, rebuilt & verified `bl33.bin` (`iasl -d` confirmed), generated `SwitchIowaDrivers.sln` + 8 `.vcxproj` files + `.ps1` build/injection scripts, and passed `gcc -std=c11 -Wall -Wextra -Werror` tests on all 7 clean-room headers + XML/SLN checks.
+- **Knowledge Graph (`/graphify`):** Built & labeled `graphify-out/` (`464` nodes, `873` edges, `25` communities).
+
+### Immediate Next Tasks (Windows WDK Laptop & Console Hardware)
+1. **Compile & Test-Sign Drivers on Windows 10/11 WDK:** Run `drivers-iowa\build_drivers_arm64.ps1`, fix any MSVC/WDK ARM64 SAL or header compatibility issues across the 8 `.sys` targets (`.sys` binaries have **not** been compiled on Linux yet).
+2. **Deploy Windows 11 23H2 ARM64 (Build 22631) Media:** Provision microSD or USB-C SSD via `prepare_win11_23h2_iowa.ps1` + `inject_drivers_offline.ps1`, stage `bl31.bin`/`bl33.bin`/`hekate_ipl_iowa.ini`, and (if using `XHC0` USB3 host) supply user-extracted `tegra210b01_xusb_firmware` (version `0x51`) for `UsbPrepare.efi` and optional `BCM4356A3.hcd`.
+3. **First Hardware Boot & Serial Telemetry (`Iowa` `HAD-001`):** Connect a 1.8V UART adapter to the Cluster C `UART-A` (`0x70006000`) pads, boot via `hekate`, and capture UEFI Shell (`memmap`), `winload.efi`, and WinDbg (`kd`) logs to validate 4-core bring-up, `BasicDisplay.sys`, `sdbus.sys`/`USBXHCI.SYS`, and clean-room PnP driver attach.
+4. **Adapt `SwitchWifiNet` for Retail `AFI` PCIe0 (`0x01003000`):** Replace the `SDM3` (`SDMMC3`) SDIO transport scaffold in `SwitchWifiNet.c` + add a `T210b01` PCIe root complex node in `Dsdt.asl` (`MAX77620` `LDO1 = 1.0V`, `PH0 = RF_DISABLE`) to match retail Switch V2 `BCM4356A3` hardware wiring.

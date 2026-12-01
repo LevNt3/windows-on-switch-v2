@@ -1,0 +1,61 @@
+;
+; SwitchBattery.inf - Clean-Room Switch V2 (Iowa / T210b01) Battery Miniport (MAX17050)
+;
+[Version]
+Signature   = "$WINDOWS NT$"
+Class       = Battery
+ClassGuid   = {72631e54-78a4-11d0-bcf7-00aa00b7b32a}
+Provider    = %Mfg%
+CatalogFile = SwitchBattery.cat
+DriverVer   = 12/01/2026,1.0.0.1
+PnpLockdown = 1
+
+[DestinationDirs]
+DefaultDestDir = 12
+
+[SourceDisksNames]
+1 = %DiskName%
+
+[SourceDisksFiles]
+SwitchBattery.sys = 1
+
+[Manufacturer]
+%Mfg% = IowaStd, NTarm64
+
+[IowaStd.NTarm64]
+%DeviceDesc% = IowaBat_Inst, ACPI\IOWA0301
+%DeviceDesc% = IowaBat_Inst, ACPI\SWOA0301
+
+[IowaBat_Inst.NT]
+CopyFiles = IowaBat_Copy
+Include   = battery.inf
+Needs     = Battery_Inst
+AddReg    = IowaBat_Reg
+
+[IowaBat_Reg]
+HKR,,IowaDesignCapMah,0x00010001,4310
+
+[IowaBat_Copy]
+SwitchBattery.sys
+
+[IowaBat_Inst.NT.Services]
+AddService = SwitchBattery, 0x00000002, IowaBat_Service
+
+[IowaBat_Service]
+DisplayName   = %ServiceDesc%
+ServiceType   = 1
+StartType     = 3
+ErrorControl  = 1
+ServiceBinary = %12%\SwitchBattery.sys
+
+[IowaBat_Inst.NT.Wdf]
+KmdfService = SwitchBattery, IowaBat_WdfSection
+
+[IowaBat_WdfSection]
+KmdfLibraryVersion = 1.15
+
+[Strings]
+Mfg         = "SwitchV2-Iowa-WOA"
+DiskName    = "Nintendo Switch V2 (Iowa) Battery Driver"
+DeviceDesc  = "Nintendo Switch V2 (Iowa) Battery & Fuel Gauge"
+ServiceDesc = "Switch V2 MAX17050 Battery Miniport"

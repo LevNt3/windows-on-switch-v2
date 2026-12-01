@@ -1,0 +1,45 @@
+# Clean-Room Specification: `SwitchBattery` (`battc.sys` Miniport for `Iowa`)
+
+**Hardware:** Maxim `MAX17050` ModelGauge m5 Fuel Gauge (`I2C1` slave `0x36`), paired on `\_SB.BAT0` with `TI BQ24193` (`0x6B`) and `ROHM BM92T36` (`0x18`)  
+**ACPI Binding:** `\_SB.BAT0` (`_HID "IOWA0301"`, `_CID "SWOA0301"`, `_DEP { \_SB.I2C1 }`)
+
+---
+
+## 1. Switch V2 (`Iowa` / `HAC-003`) Battery Parameters
+
+- **Cell Capacity:** `4310 mAh` nominal (~`15,950 mWh` at `3.7 V` nominal) — unlike Switch Lite (`Hoag`, `3570 mAh`).
+- **Sense Resistor Configuration:** `R_SENSE = 5 mOhm`, `CGAIN = 2` → effective `R_SENSE_ADJ = 10 mOhm`.
+- **Expected `DevName` (`0x21`):** `0x00AC` (16-bit little-endian over I2C).
+
+---
+
+## 2. `MAX17050` Register Map & Fixed-Point Scaling
+
+| Reg | Name | Width | Raw Encoding & Clean-Room Conversion Formula |
+|---:|---|---:|---|
+| `0x00` | `STATUS` | 16-bit | `BIT(1)` `POR`, `BIT(3)` `BST` (battery status), `BIT(8..14)` alerts |
+| `0x05` | `RepCap` | 16-bit unsigned | Remaining charge: `0.5 mAh/LSB` (`raw * 5 / 10` mAh; `mWh` approx via `mAh * 37 / 10`) |
+| `0x06` | `RepSOC` | 16-bit unsigned | State of charge in `1/256 %` (`percent = raw >> 8`) |
+| `0x08` | `TEMP` | 16-bit signed | Cell temperature in `1/256 °C` (`tenths_C = ((int16_t)raw * 10) / 256`; WMI ACPI tenths-Kelvin = `tenths_C + 2731`) |
+| `0x09` | `VCELL` | 16-bit unsigned | Cell voltage: `(raw >> 3) * 625 / 1000` mV (`0.625 mV/LSB` on `bits 15:3`) |
+| `0x0A` | `Current` | 16-bit signed | Instant current (`>0` charging, `<0` discharging): `((int16_t)raw * 15625) / 100` µA (`0.15625 mA/LSB`) |
+| `0x0B` | `AvgCurrent` | 16-bit signed | Averaged current, same `156.25 µA/LSB` scaling as `0x0A` |
+| `0x10` | `FullCAP` | 16-bit unsigned | Full charge capacity (`0.5 mAh/LSB`) |
+| `0x11` | `TTE` | 16-bit unsigned | Time to empty (`5.625 s/LSB`) |
+| `0x17` | `Cycles` | 16-bit unsigned | Charge cycle counter |
+| `0x18` | `DesignCap` | 16-bit unsigned | Design capacity (`0.5 mAh/LSB`) |
+| `0x21` | `DevName` | 16-bit unsigned | Expected `0x00AC` |
+
+---
+
+## 3. Windows Battery Class (`battc.sys`) Mapping
+
+- **Technology (`BATTERY_INFORMATION.Technology`):** `1` (Rechargeable Secondary).
+- **Chemistry:** `"LION"`.
+- **Capabilities:** `BATTERY_SYSTEM_BATTERY | BATTERY_CAPACITY_RELATIVE`.
+- **`BATTERY_STATUS`:**
+  - `Capacity`: `RepCap_mWh` (converted from `RepCap_mAh * NominalMv / 1000` when `BATTERY_CAPACITY_RELATIVE` is clear, matching `DesignCap` / `FullCAP` units).
+  - `Voltage`: `VCELL` in millivolts.
+  - `Rate`: `(Current_mA * Vcell_mV) / 1000` in signed mW (charging/discharging).
+  - `PowerState`: `BATTERY_CHARGING` when `Current_mA > 0`, `BATTERY_DISCHARGING` when `Current_mA < 0`, `BATTERY_POWER_ON_LINE` when `Current_mA >= 0` (`>= -5 mA`), and `BATTERY_CRITICAL` when `RepSOC% <= 5 && Current_mA < 0`.
+- **Note on Charger/PD Companion Connections:** `_CRS` exposes Connection `0` (`0x36` `MAX17050`), Connection `1` (`0x6B` `BQ24193`), and Connection `2` (`0x18` `BM92T36`) on `\_SB.I2C1` so the same miniport can expand into full USB-C 15V dock PD + `BQ24193` charge-termination control without changing ACPI `_CRS`.

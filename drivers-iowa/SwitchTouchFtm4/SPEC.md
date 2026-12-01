@@ -1,0 +1,44 @@
+# Clean-Room Specification: `SwitchTouchFtm4` (`VHF` HID Touch for `Iowa`)
+
+**Hardware:** STMicroelectronics `FTM4` (`FTM4CD60DA1BE`, 6.2" 10-point capacitive touch controller)  
+**Bus / IRQ:** `I2C3` (`0x7000C500`) @ `400 kHz`, slave `0x49`; `GpioInt` on `PX1` (`GPIO 185`, active-low level)  
+**Power / Reset (UEFI Firmware Prerequisites):** `MAX77620` `LDO6 = 2.9V`, reset pin `PJ7` deasserted HIGH  
+**ACPI Binding:** `\_SB.TCH0` (`_HID "IOWA0501"`, `_CID "SWOA0501"`, `_DEP { \_SB.GPI0, \_SB.I2C3 }`)
+
+---
+
+## 1. Register & Command Protocol (`I2C3` `0x49`)
+
+| Opcode / Reg | Payload | Purpose |
+|---|---|---|
+| `0xB6 0x00 0x04` (read 7 B) | Read HW reg `0x0004` | Chip ID at bytes `[1..2]` (`0x3670` big-endian) |
+| `0xB6 0x00 0x23` (read 2 B) | Read HW reg `0x0023` | Queued FIFO event count: `buf[1] >> 1` |
+| `0x85` (read 8 B) | `FTS4_CMD_READ_ONE_EVENT` | Pop one 8-byte event from FIFO |
+| `0xA1` (0 B) | `FTS4_CMD_CLEAR_EVENT_STACK` | Flush pending event FIFO |
+| `0xC3 0x01` (write) | `FTS4_CMD_SWITCH_SENSE_MODE` | Select Finger mode (`0x01`) |
+| `0x93` (0 B) | `FTS4_CMD_MS_MT_SENSE_ON` | Enable Mutual-Sense Multi-Touch scanning |
+| `0x90` / `0x91` (0 B) | `SLEEP_IN` / `SLEEP_OUT` | Suspend / Resume scan engine |
+
+---
+
+## 2. 8-Byte Event Packet Decoding
+
+- `EventId = ev[0] & 0x0F`:
+  - `0x00` (`NO_EVENT`): FIFO empty
+  - `0x03` (`ENTER`), `0x05` (`MOTION`): finger active (`ev[0] >> 4` = finger slot `0..9`)
+  - `0x04` (`LEAVE`): finger lifted (`ev[0] >> 4` = finger slot `0..9`)
+  - `0x0F` (`ERROR`), `0x10` (`CONTROLLER_READY`)
+- Raw panel coordinates (reported in landscape sensor space `0..1279 x 0..719`):
+  - `RawX = ((uint16_t)ev[1] << 4) | ((ev[3] >> 4) & 0x0F)` (12-bit)
+  - `RawY = ((uint16_t)ev[2] << 4) | (ev[3] & 0x0F)` (12-bit)
+- **Portrait Coordinate Mapping (matching `SimpleFbDxe` native `720x1280` scanout under `BasicDisplay.sys`):**
+  - If `RawX >= 1280` clamp to `1279`; if `RawY >= 720` clamp to `719`.
+  - Standard Switch 6.2" panel (`BasicDisplay` portrait, `Rotation = 0`): `PortraitX = (719 - RawY)` or calibrated per display orientation (`Ftm4MapLandscapeToPortrait()`).
+
+---
+
+## 3. Windows HID Multitouch Descriptor (`Iowa` 6.2" Panel)
+
+- **Physical Dimensions:** `77.0 mm x 137.0 mm` (encoded in `UnitExponent(-1)` cm = `770 x 1370` tenths-of-mm: `0x0302` / `0x055A`, **distinct** from Switch Lite's 5.5" `68.5 x 121.8 mm`).
+- **Logical Range:** `X: 0..719` (`0x02CF`), `Y: 0..1279` (`0x04FF`), `ContactCountMax = 10`.
+- **HID Framework:** KMDF driver exposes a virtual HID source via inbox `vhf.sys` (`LowerFilters = "vhf"`), implementing Feature Report `0x02` (`ContactCountMax`) and Feature Report `0x03` (THQA 256-byte blob required by Windows Precision Touch).

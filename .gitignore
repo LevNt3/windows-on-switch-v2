@@ -1,0 +1,41 @@
+# Read-only upstream reference clones (nested .git repos)
+refs/
+
+# Vendored EDK2/TF-A trees and local firmware build artifacts
+# (Keeps edk2-switch-iowa/NintendoSwitchPkg/ and edk2-switch-iowa/out/hekate_ipl_iowa.ini tracked)
+edk2-switch-iowa/edk2/
+edk2-switch-iowa/atf/
+edk2-switch-iowa/Build/
+edk2-switch-iowa/out/*.fd
+edk2-switch-iowa/out/*.bin
+edk2-switch-iowa/out/*.efi
+
+# Graphify temporary extraction/cache files
+# (Keeps graphify-out/GRAPH_REPORT.md, graph.json, graph.html, manifest.json, cost.json tracked)
+graphify-out/.graphify_*
+graphify-out/.needs_update
+graphify-out/cache/
+*/**/graphify-out/
+
+# Windows WDK / Visual Studio build outputs
+*.obj
+*.pdb
+*.tlog
+ARM64/
+x64/
+.vs/
+drivers-iowa/build/
+drivers-iowa/obj/
+drivers-iowa/out/
+
+# Proprietary console-extracted firmware blobs (never commit)
+*xusb_firmware*
+*.hcd
+bpmpfw_b01.bin
+mtc_tbl_b01.bin
+
+# Host OS / Python artifacts
+__pycache__/
+*.pyc
+.DS_Store
+Thumbs.db

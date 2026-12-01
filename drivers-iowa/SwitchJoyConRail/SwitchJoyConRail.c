@@ -1,0 +1,289 @@
+/* SPDX-License-Identifier: MIT */
+/*
+ * Clean-room WDK KMDF + Virtual HID Framework (vhf.sys) Joy-Con Rail NWCP driver
+ * for Switch V2 (Iowa / T210b01). Supports Left rail (UART-C) & Right rail (UART-B).
+ */
+
+#include <ntddk.h>
+#include <wdf.h>
+#include <ntddser.h>
+#include <hidport.h>
+#include <vhf.h>
+#define RESHUB_USE_HELPER_ROUTINES
+#include <reshub.h>
+
+#include "JoyConNwcp.h"
+
+#define JC_POLL_INTERVAL_MS             15
+#define JC_IO_TIMEOUT_MS                50
+
+typedef struct _JC_RAIL_DEVICE {
+    WDFDEVICE           Device;
+    WDFIOTARGET         UartTarget;
+    WDFTIMER            PollTimer;
+    VHFHANDLE           VhfHandle;
+    LARGE_INTEGER       UartConnId;
+    BOOLEAN             HasUartConn;
+    BOOLEAN             Handshaked;
+    UCHAR               Side;           /* NWCP_SIDE_LEFT or NWCP_SIDE_RIGHT */
+    UCHAR               PktId;
+    NWCP_CALIB_AXIS     CalX;
+    NWCP_CALIB_AXIS     CalY;
+    NWCP_GAMEPAD_REPORT Report;
+} JC_RAIL_DEVICE, *PJC_RAIL_DEVICE;
+
+WDF_DECLARE_CONTEXT_TYPE_WITH_NAME(JC_RAIL_DEVICE, JcRailGetContext)
+
+DRIVER_INITIALIZE               DriverEntry;
+EVT_WDF_DRIVER_DEVICE_ADD       JcRailEvtDeviceAdd;
+EVT_WDF_DEVICE_PREPARE_HARDWARE JcRailEvtPrepareHardware;
+EVT_WDF_DEVICE_RELEASE_HARDWARE JcRailEvtReleaseHardware;
+EVT_WDF_DEVICE_D0_ENTRY         JcRailEvtD0Entry;
+EVT_WDF_DEVICE_D0_EXIT          JcRailEvtD0Exit;
+EVT_WDF_TIMER                   JcRailEvtPollTimer;
+
+static NTSTATUS JcUartWrite(WDFIOTARGET Target, const UCHAR *Buf, ULONG Len)
+{
+    WDF_MEMORY_DESCRIPTOR desc;
+    WDF_REQUEST_SEND_OPTIONS opts;
+    WDF_MEMORY_DESCRIPTOR_INIT_BUFFER(&desc, (PVOID)Buf, Len);
+    WDF_REQUEST_SEND_OPTIONS_INIT(&opts, WDF_REQUEST_SEND_OPTION_TIMEOUT);
+    WDF_REQUEST_SEND_OPTIONS_SET_TIMEOUT(&opts, WDF_REL_TIMEOUT_IN_MS(JC_IO_TIMEOUT_MS));
+    return WdfIoTargetSendWriteSynchronously(Target, NULL, &desc, NULL, &opts, NULL);
+}
+
+static NTSTATUS JcUartRead(WDFIOTARGET Target, UCHAR *Buf, ULONG Len, PULONG BytesRead)
+{
+    WDF_MEMORY_DESCRIPTOR desc;
+    WDF_REQUEST_SEND_OPTIONS opts;
+    ULONG_PTR info = 0;
+    NTSTATUS status;
+    WDF_MEMORY_DESCRIPTOR_INIT_BUFFER(&desc, Buf, Len);
+    WDF_REQUEST_SEND_OPTIONS_INIT(&opts, WDF_REQUEST_SEND_OPTION_TIMEOUT);
+    WDF_REQUEST_SEND_OPTIONS_SET_TIMEOUT(&opts, WDF_REL_TIMEOUT_IN_MS(JC_IO_TIMEOUT_MS));
+    status = WdfIoTargetSendReadSynchronously(Target, NULL, &desc, NULL, &opts, &info);
+    *BytesRead = (ULONG)info;
+    return status;
+}
+
+static NTSTATUS JcUartSetBaud(WDFIOTARGET Target, ULONG Baud)
+{
+    SERIAL_BAUD_RATE br;
+    WDF_MEMORY_DESCRIPTOR desc;
+    br.BaudRate = Baud;
+    WDF_MEMORY_DESCRIPTOR_INIT_BUFFER(&desc, &br, sizeof(br));
+    return WdfIoTargetSendIoctlSynchronously(Target, NULL, IOCTL_SERIAL_SET_BAUD_RATE, &desc, NULL, NULL, NULL);
+}
+
+static NTSTATUS JcRunHandshake(PJC_RAIL_DEVICE Dev)
+{
+    static const UCHAR wake[4]      = { 0xA1u, 0xA2u, 0xA3u, 0xA4u };
+    static const UCHAR handshake[12] = { 0x19u, 0x01u, 0x03u, 0x07u, 0x00u, 0xA5u, 0x02u, 0x01u, 0x7Eu, 0x00u, 0x00u, 0x00u };
+    UCHAR pkt[32], rx[64];
+    ULONG brateLe = NWCP_BAUD_HIGHSPEED;
+    UCHAR hidRate[4] = { 15u, 0u, 0u, 0u };
+    ULONG got = 0;
+    USHORT len;
+    NTSTATUS status;
+
+    (VOID)JcUartSetBaud(Dev->UartTarget, NWCP_BAUD_INITIAL);
+    status = JcUartWrite(Dev->UartTarget, wake, sizeof(wake));
+    if (!NT_SUCCESS(status)) return status;
+
+    status = JcUartWrite(Dev->UartTarget, handshake, sizeof(handshake));
+    if (!NT_SUCCESS(status)) return status;
+    (VOID)JcUartRead(Dev->UartTarget, rx, sizeof(rx), &got);
+
+    len = NwcpBuildPacket(pkt, NWCP_CMD_WIRED, NWCP_SUBCMD_GET_INFO, NULL, 0);
+    status = JcUartWrite(Dev->UartTarget, pkt, len);
+    if (!NT_SUCCESS(status)) return status;
+    status = JcUartRead(Dev->UartTarget, rx, sizeof(rx), &got);
+    if (NT_SUCCESS(status) && got >= sizeof(NWCP_WIRED_HDR) + 1) {
+        Dev->Side = rx[sizeof(NWCP_WIRED_HDR)];
+    }
+
+    len = NwcpBuildPacket(pkt, NWCP_CMD_WIRED, NWCP_SUBCMD_SET_BRATE, (const UCHAR *)&brateLe, sizeof(brateLe));
+    if (NT_SUCCESS(JcUartWrite(Dev->UartTarget, pkt, len))) {
+        (VOID)JcUartRead(Dev->UartTarget, rx, sizeof(rx), &got);
+        (VOID)JcUartSetBaud(Dev->UartTarget, NWCP_BAUD_HIGHSPEED);
+    }
+
+    len = NwcpBuildPacket(pkt, NWCP_CMD_WIRED, NWCP_SUBCMD_HID_CONN, NULL, 0);
+    (VOID)JcUartWrite(Dev->UartTarget, pkt, len);
+    (VOID)JcUartRead(Dev->UartTarget, rx, sizeof(rx), &got);
+
+    len = NwcpBuildPacket(pkt, NWCP_CMD_WIRED, NWCP_SUBCMD_SET_HIDRATE, hidRate, sizeof(hidRate));
+    (VOID)JcUartWrite(Dev->UartTarget, pkt, len);
+    (VOID)JcUartRead(Dev->UartTarget, rx, sizeof(rx), &got);
+
+    Dev->Handshaked = TRUE;
+    return STATUS_SUCCESS;
+}
+
+VOID JcRailEvtPollTimer(_In_ WDFTIMER Timer)
+{
+    PJC_RAIL_DEVICE Dev = JcRailGetContext(WdfTimerGetParentObject(Timer));
+    const UCHAR reqByte = 0x1Fu;
+    UCHAR pkt[32], rx[64];
+    ULONG got = 0;
+    USHORT len;
+
+    if (!Dev->Handshaked || Dev->VhfHandle == NULL) return;
+
+    len = NwcpBuildPacket(pkt, NWCP_CMD_HID, (UCHAR)(Dev->PktId++ & 0x0Fu), &reqByte, 1u);
+    if (!NT_SUCCESS(JcUartWrite(Dev->UartTarget, pkt, len))) return;
+    if (!NT_SUCCESS(JcUartRead(Dev->UartTarget, rx, sizeof(rx), &got))) return;
+    if (got < sizeof(NWCP_WIRED_HDR) + 12u) return;
+
+    {
+        const UCHAR *hid = &rx[sizeof(NWCP_WIRED_HDR)];
+        if (hid[0] == NWCP_HID_IN_STANDARD || hid[0] == NWCP_HID_IN_SUBCMD) {
+            ULONG btns = (ULONG)hid[3] | ((ULONG)hid[4] << 8) | ((ULONG)hid[5] << 16);
+            u16_t rx12 = 2048, ry12 = 2048;
+            HID_XFER_PACKET xfer;
+
+            RtlZeroMemory(&Dev->Report, sizeof(Dev->Report));
+            Dev->Report.ReportId = NWCP_GAMEPAD_REPORT_ID;
+
+            if (Dev->Side == NWCP_SIDE_LEFT) {
+                NwcpUnpackStick12(&hid[6], &rx12, &ry12);
+                Dev->Report.LeftX   = NwcpNormalizeAxis(rx12, &Dev->CalX, 0);
+                Dev->Report.LeftY   = NwcpNormalizeAxis(ry12, &Dev->CalY, 1);
+                Dev->Report.Buttons = (USHORT)((btns & NWCP_BTN_LEFT_MASK) >> 8);
+            } else {
+                NwcpUnpackStick12(&hid[9], &rx12, &ry12);
+                Dev->Report.RightX  = NwcpNormalizeAxis(rx12, &Dev->CalX, 0);
+                Dev->Report.RightY  = NwcpNormalizeAxis(ry12, &Dev->CalY, 1);
+                Dev->Report.Buttons = (USHORT)(btns & NWCP_BTN_RIGHT_MASK);
+            }
+
+            xfer.reportBuffer    = (PUCHAR)&Dev->Report;
+            xfer.reportBufferLen = sizeof(Dev->Report);
+            xfer.reportId        = NWCP_GAMEPAD_REPORT_ID;
+            (VOID)VhfReadReportSubmit(Dev->VhfHandle, &xfer);
+        }
+    }
+}
+
+NTSTATUS JcRailEvtPrepareHardware(
+    _In_ WDFDEVICE Device, _In_ WDFCMRESLIST ResourcesRaw, _In_ WDFCMRESLIST ResourcesTranslated)
+{
+    PJC_RAIL_DEVICE Dev = JcRailGetContext(Device);
+    WDF_IO_TARGET_OPEN_PARAMS openParams;
+    WDF_OBJECT_ATTRIBUTES attrs;
+    DECLARE_UNICODE_STRING_SIZE(path, RESOURCE_HUB_PATH_CHARS);
+    VHF_CONFIG vhfCfg;
+    ULONG i, count = WdfCmResourceListGetCount(ResourcesTranslated);
+    NTSTATUS status;
+    UNREFERENCED_PARAMETER(ResourcesRaw);
+
+    Dev->HasUartConn = FALSE;
+    for (i = 0; i < count; ++i) {
+        PCM_PARTIAL_RESOURCE_DESCRIPTOR desc = WdfCmResourceListGetDescriptor(ResourcesTranslated, i);
+        if (desc->Type == CmResourceTypeConnection &&
+            desc->u.Connection.Class == CM_RESOURCE_CONNECTION_CLASS_SERIAL &&
+            desc->u.Connection.Type == CM_RESOURCE_CONNECTION_TYPE_SERIAL_UART) {
+            Dev->UartConnId.LowPart  = desc->u.Connection.IdLowPart;
+            Dev->UartConnId.HighPart = desc->u.Connection.IdHighPart;
+            Dev->HasUartConn = TRUE;
+            break;
+        }
+    }
+    if (!Dev->HasUartConn) return STATUS_DEVICE_CONFIGURATION_ERROR;
+
+    status = RESOURCE_HUB_CREATE_PATH_FROM_ID(&path, Dev->UartConnId.LowPart, Dev->UartConnId.HighPart);
+    if (!NT_SUCCESS(status)) return status;
+
+    WDF_OBJECT_ATTRIBUTES_INIT(&attrs);
+    attrs.ParentObject = Device;
+    status = WdfIoTargetCreate(Device, &attrs, &Dev->UartTarget);
+    if (!NT_SUCCESS(status)) return status;
+
+    WDF_IO_TARGET_OPEN_PARAMS_INIT_OPEN_BY_NAME(&openParams, &path, GENERIC_READ | GENERIC_WRITE);
+    status = WdfIoTargetOpen(Dev->UartTarget, &openParams);
+    if (!NT_SUCCESS(status)) return status;
+
+    VHF_CONFIG_INIT(&vhfCfg, WdfDeviceWdmGetDeviceObject(Device),
+                    sizeof(gIowaGamepadHidDescriptor), (PUCHAR)gIowaGamepadHidDescriptor);
+    vhfCfg.VendorID      = 0x057Eu; /* Nintendo */
+    vhfCfg.ProductID     = 0x200Eu; /* Joy-Con Rail Composite */
+    vhfCfg.VersionNumber = 0x0100u;
+    status = VhfCreate(&vhfCfg, &Dev->VhfHandle);
+    if (!NT_SUCCESS(status)) return status;
+    return VhfStart(Dev->VhfHandle);
+}
+
+NTSTATUS JcRailEvtReleaseHardware(_In_ WDFDEVICE Device, _In_ WDFCMRESLIST ResourcesTranslated)
+{
+    PJC_RAIL_DEVICE Dev = JcRailGetContext(Device);
+    UNREFERENCED_PARAMETER(ResourcesTranslated);
+    if (Dev->VhfHandle != NULL) {
+        VhfDelete(Dev->VhfHandle, TRUE);
+        Dev->VhfHandle = NULL;
+    }
+    if (Dev->UartTarget != NULL) {
+        WdfIoTargetClose(Dev->UartTarget);
+        Dev->UartTarget = NULL;
+    }
+    return STATUS_SUCCESS;
+}
+
+NTSTATUS JcRailEvtD0Entry(_In_ WDFDEVICE Device, _In_ WDF_POWER_DEVICE_STATE PreviousState)
+{
+    PJC_RAIL_DEVICE Dev = JcRailGetContext(Device);
+    UNREFERENCED_PARAMETER(PreviousState);
+    Dev->CalX.Center = 2048u; Dev->CalX.MinDelta = 1200u; Dev->CalX.MaxDelta = 1200u;
+    Dev->CalY.Center = 2048u; Dev->CalY.MinDelta = 1200u; Dev->CalY.MaxDelta = 1200u;
+    (VOID)JcRunHandshake(Dev);
+    WdfTimerStart(Dev->PollTimer, WDF_REL_TIMEOUT_IN_MS(JC_POLL_INTERVAL_MS));
+    return STATUS_SUCCESS;
+}
+
+NTSTATUS JcRailEvtD0Exit(_In_ WDFDEVICE Device, _In_ WDF_POWER_DEVICE_STATE TargetState)
+{
+    PJC_RAIL_DEVICE Dev = JcRailGetContext(Device);
+    UNREFERENCED_PARAMETER(TargetState);
+    WdfTimerStop(Dev->PollTimer, TRUE);
+    Dev->Handshaked = FALSE;
+    return STATUS_SUCCESS;
+}
+
+NTSTATUS JcRailEvtDeviceAdd(_In_ WDFDRIVER Driver, _Inout_ PWDFDEVICE_INIT DeviceInit)
+{
+    WDF_PNPPOWER_EVENT_CALLBACKS pnpCallbacks;
+    WDF_OBJECT_ATTRIBUTES attrs;
+    WDF_TIMER_CONFIG timerCfg;
+    PJC_RAIL_DEVICE Dev;
+    WDFDEVICE device;
+    NTSTATUS status;
+    UNREFERENCED_PARAMETER(Driver);
+
+    WdfDeviceInitSetPowerPageable(DeviceInit);
+
+    WDF_PNPPOWER_EVENT_CALLBACKS_INIT(&pnpCallbacks);
+    pnpCallbacks.EvtDevicePrepareHardware = JcRailEvtPrepareHardware;
+    pnpCallbacks.EvtDeviceReleaseHardware = JcRailEvtReleaseHardware;
+    pnpCallbacks.EvtDeviceD0Entry         = JcRailEvtD0Entry;
+    pnpCallbacks.EvtDeviceD0Exit          = JcRailEvtD0Exit;
+    WdfDeviceInitSetPnpPowerEventCallbacks(DeviceInit, &pnpCallbacks);
+
+    WDF_OBJECT_ATTRIBUTES_INIT_CONTEXT_TYPE(&attrs, JC_RAIL_DEVICE);
+    status = WdfDeviceCreate(&DeviceInit, &attrs, &device);
+    if (!NT_SUCCESS(status)) return status;
+
+    Dev = JcRailGetContext(device);
+    Dev->Device = device;
+
+    WDF_TIMER_CONFIG_INIT_PERIODIC(&timerCfg, JcRailEvtPollTimer, JC_POLL_INTERVAL_MS);
+    WDF_OBJECT_ATTRIBUTES_INIT(&attrs);
+    attrs.ParentObject = device;
+    attrs.ExecutionLevel = WdfExecutionLevelPassive;
+    return WdfTimerCreate(&timerCfg, &attrs, &Dev->PollTimer);
+}
+
+NTSTATUS DriverEntry(_In_ PDRIVER_OBJECT DriverObject, _In_ PUNICODE_STRING RegistryPath)
+{
+    WDF_DRIVER_CONFIG config;
+    WDF_DRIVER_CONFIG_INIT(&config, JcRailEvtDeviceAdd);
+    return WdfDriverCreate(DriverObject, RegistryPath, WDF_NO_OBJECT_ATTRIBUTES, &config, WDF_NO_HANDLE);
+}
