@@ -17,7 +17,7 @@ Clean-room MIT-licensed Windows Driver Kit (WDK) driver scaffolds and VS 2022 / 
 | [`SwitchWireless/` (`SwitchWifiNet`)](SwitchWireless/SPEC.md) | KMDF 1.15 + `NetAdapterCx 2.0` | `SDMMC3` (`0x700B0400`, `PH0`/`PH1`/`PH2`) SDIO Wi-Fi scaffold* | `ACPI\IOWA0D03` (`SDM3`) |
 | [`SwitchAudio/`](SwitchAudio/SPEC.md) | WDM + `PortCls` (`WaveRT`) | `AHUB` (`0x702D0000`) + `ADMA` (`0x702E2000`) + `ALC5639` (`I2C1` `0x1C`, `PZ4` EN, `PV6` JD) | `ACPI\IOWA0C01` / `ACPI\SWOA0C01` (`AUD0`) |
 
-*\*Retail Switch V2 (`Iowa`) Wireless Note:* Retail consoles connect `BCM4356A3` Wi-Fi on `AFI` PCIe0 (`0x01003000`, `MAX77620` `LDO1 = 1.0V`, `PH0 = RF_DISABLE`) rather than `SDMMC3` (`SDM3`). `SDM3` (`ACPI\IOWA0D03`) is exposed in `Dsdt.asl` for `SwitchWifiNet` scaffold bring-up while preserving retail PCIe bring-up guidance in [`SwitchWireless/SPEC.md`](SwitchWireless/SPEC.md) and [`../milestone4b_peripherals_audit.md`](../milestone4b_peripherals_audit.md).
+*\*Retail Switch V2 (`Iowa`) Wireless Note:* Retail consoles connect `BCM4356A3` Wi-Fi on `AFI` PCIe0 (`0x01003000`, `MAX77620` `LDO1 = 1.0V`, `PH0 = RF_DISABLE`) rather than `SDMMC3` (`SDM3`). `SDM3` (`ACPI\IOWA0D03`) is exposed in `Dsdt.asl` for `SwitchWifiNet` scaffold bring-up while preserving retail PCIe bring-up guidance in [`SwitchWireless/SPEC.md`](SwitchWireless/SPEC.md) and [`../AGENTS.md`](../AGENTS.md).
 
 ## Provenance & License Hygiene
 

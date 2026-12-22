@@ -39,8 +39,7 @@ Bare-metal **Windows 11 ARM64** firmware, ACPI tables, clean-room Windows driver
 | [`edk2-switch-iowa/out/hekate_ipl_iowa.ini`](edk2-switch-iowa/out/hekate_ipl_iowa.ini) | Ready-to-merge `hekate` L4T boot stanza (`UART-A` enabled) |
 | [`drivers-iowa/`](drivers-iowa/) | Clean-room MIT WDK driver templates, `SwitchIowaDrivers.sln`, and ARM64 build/injection scripts ([details](drivers-iowa/README.md)) |
 | [`tools/`](tools/) | Offline Windows 11 23H2 ARM64 deployment scripts (`prepare_win11_23h2_iowa.sh` / `.ps1`) |
-| [`porting_research_dossier.md`](porting_research_dossier.md) | Hardware register map, `T210b01` vs. `T210`/`Hoag` delta analysis, and architecture specs |
-| [`milestone1_edk2_audit.md`](milestone1_edk2_audit.md) – [`milestone4b_peripherals_audit.md`](milestone4b_peripherals_audit.md) | Per-milestone implementation and verification audit logs |
+| [`AGENTS.md`](AGENTS.md) | Consolidated hardware/register reference, build commands, and bring-up traps (`CLAUDE.md` / `.cursorrules`) |
 
 ---
 
