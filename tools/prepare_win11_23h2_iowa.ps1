@@ -27,8 +27,10 @@ param(
     [Parameter(Mandatory = $true)]
     [string]$ImagePath,
 
+    [ValidateRange(1, 2147483647)]
     [int]$ImageIndex = 1,
 
+    [ValidateRange(1, 2147483647)]
     [int]$EspSizeMB = 512,
 
     [string]$FirmwareOutDir = "",
@@ -72,9 +74,12 @@ function Assert-Armv80CompatibleImage {
     }
 
     $text = $dismOut -join "`n"
+    # Ignore DISM's own Version line above the image metadata.
+    $sections = $text -split '(?im)^[ \t]*Index[ \t]*:[ \t]*\d+[ \t]*\r?$', 2
+    if ($sections.Count -ne 2) { throw 'DISM did not return an image index.' }
+    $text = $sections[1]
     $archMatch = [regex]::Match($text, "(?im)^\s*Architecture\s*:\s*(\S+)")
-    $verMatch  = [regex]::Match($text, "(?im)^\s*Version\s*:\s*([0-9]+\.[0-9]+\.([0-9]+)\.([0-9]+))")
-    $spMatch   = [regex]::Match($text, "(?im)^\s*ServicePack Build\s*:\s*([0-9]+)")
+    $verMatch = [regex]::Match($text, '(?im)^[ \t]*Version[ \t]*:[ \t]*10\.0\.(\d+)(?:\.\d+)?[ \t]*\r?$')
     $nameMatch = [regex]::Match($text, "(?im)^\s*Name\s*:\s*(.+)$")
 
     if (-not $archMatch.Success) {
@@ -85,30 +90,18 @@ function Assert-Armv80CompatibleImage {
         throw "Unsupported architecture '$arch'. Switch V2 (Iowa) requires ARM64 (AArch64)."
     }
 
-    $buildNumber = $null
-    if ($verMatch.Success) {
-        $buildNumber = [int]$verMatch.Groups[2].Value
-    } elseif ($spMatch.Success) {
-        $buildNumber = [int]$spMatch.Groups[1].Value
-    } else {
-        throw "Could not parse OS build version from DISM output.`n$text"
+    if (-not $verMatch.Success) {
+        throw "Could not parse DISM image Version."
     }
+    $buildNumber = [int]$verMatch.Groups[1].Value
 
     $imageName = if ($nameMatch.Success) { $nameMatch.Groups[1].Value.Trim() } else { "Unknown Edition" }
     Write-Host "      Edition      : $imageName"
     Write-Host "      Architecture : $arch"
     Write-Host "      OS Build     : $buildNumber"
 
-    # Enforce ARMv8.0-A hardware rule (woa-edk2-acpi-porting Rule 4)
-    if ($buildNumber -ge 26000) {
-        throw ("ABORTED: Build $buildNumber (Windows 11 24H2+ / 26100+) enforces ARMv8.1+ instructions " +
-               "(e.g., LSE atomics) incompatible with Cortex-A57 ARMv8.0-A silicon on Switch V2 (T210b01). " +
-               "Supply a Windows 11 23H2 ARM64 (Build 22631) or 22H2 (Build 22621) image instead.")
-    }
-    if ($buildNumber -lt 22000) {
-        Write-Warning "Build $buildNumber appears older than Windows 11 (22000+). Recommended: 22631 (23H2)."
-    } elseif ($buildNumber -ne 22631) {
-        Write-Warning "Build $buildNumber detected. Recommended validated target is Windows 11 23H2 ARM64 (Build 22631)."
+    if ($buildNumber -notin 22621, 22631) {
+        throw "Unsupported build $buildNumber. Use ARM64 build 22621 or 22631."
     }
 }
 
@@ -125,6 +118,19 @@ function Get-UnusedDriveLetter {
 $WimFile = Resolve-WimFile -InputPath $ImagePath
 Assert-Armv80CompatibleImage -WimFile $WimFile -Index $ImageIndex
 
+if ($FirmwareOutDir) {
+    foreach ($fw in @("bl31.bin", "bl33.bin")) {
+        $src = Join-Path $FirmwareOutDir $fw
+        if (-not (Test-Path -LiteralPath $src -PathType Leaf) -or (Get-Item -LiteralPath $src).Length -eq 0) {
+            throw "Missing or empty firmware: $src"
+        }
+    }
+}
+if ($DriverDir -and (-not (Test-Path -LiteralPath $DriverDir -PathType Container) -or
+    -not (Get-ChildItem -LiteralPath $DriverDir -Filter *.inf -File -Recurse | Select-Object -First 1))) {
+    throw "No driver INF files found in $DriverDir"
+}
+
 Write-Host "[2/6] Verifying target disk #$DiskNumber..." -ForegroundColor Cyan
 $disk = Get-Disk -Number $DiskNumber -ErrorAction Stop
 if ($disk.IsSystem -or $disk.IsBoot -or $DiskNumber -eq 0) {
@@ -134,6 +140,9 @@ if ($disk.IsSystem -or $disk.IsBoot -or $DiskNumber -eq 0) {
 Write-Host ("      Target Disk : #{0} | {1} | Bus={2} | Size={3:N2} GiB" -f `
     $disk.Number, $disk.FriendlyName, $disk.BusType, ($disk.Size / 1GB)) -ForegroundColor Yellow
 
+if (-not $PSCmdlet.ShouldProcess("Disk #$DiskNumber ($($disk.FriendlyName))", "Erase and provision Windows")) {
+    return
+}
 if (-not $Force) {
     $answer = Read-Host "ALL DATA ON DISK #$DiskNumber WILL BE ERASED. Type 'IOWA' to continue"
     if ($answer -ne "IOWA") {
@@ -175,9 +184,6 @@ if ($LASTEXITCODE -ne 0) {
 }
 
 if ($DriverDir) {
-    if (-not (Test-Path -LiteralPath $DriverDir)) {
-        throw "DriverDir not found: $DriverDir"
-    }
     Write-Host "      Injecting unsigned/test-signed ARM64 KMDF drivers from $DriverDir..."
     & dism.exe /English /Image:"$WinRoot\" /Add-Driver /Driver:"$DriverDir" /Recurse /ForceUnsigned
     if ($LASTEXITCODE -ne 0) {
@@ -221,33 +227,34 @@ if ($LASTEXITCODE -ne 0) {
 }
 
 try {
-    $currentIdx = (Get-ItemProperty -Path "Registry::$MountName\Select" -Name "Current").Current
+    $currentIdx = (Get-ItemProperty -Path "Registry::HKEY_LOCAL_MACHINE\IOWA_OFFLINE_SYS\Select" -Name "Current").Current
     $csName = ("ControlSet{0:D3}" -f [int]$currentIdx)
-    $csRoot = "Registry::$MountName\$csName"
+    $csRoot = "Registry::HKEY_LOCAL_MACHINE\IOWA_OFFLINE_SYS\$csName"
 
     # Fixed 3072 MiB pagefile on C: to protect 4 GiB LPDDR4X without dynamic resize thrashing
     $mmPath = "$csRoot\Control\Session Manager\Memory Management"
-    New-Item -Path $mmPath -Force | Out-Null
+    if (-not (Test-Path -LiteralPath $mmPath)) { New-Item -Path $mmPath -Force | Out-Null }
     Set-ItemProperty -Path $mmPath -Name "PagingFiles" -Type MultiString -Value @("C:\pagefile.sys 3072 3072")
     Set-ItemProperty -Path $mmPath -Name "ClearPageFileAtShutdown" -Type DWord -Value 0
 
     # Disable Hibernate (S4 unsupported; avoids hiberfil.sys eating flash capacity)
     $pwrPath = "$csRoot\Control\Power"
-    New-Item -Path $pwrPath -Force | Out-Null
+    if (-not (Test-Path -LiteralPath $pwrPath)) { New-Item -Path $pwrPath -Force | Out-Null }
     Set-ItemProperty -Path $pwrPath -Name "HibernateEnabled" -Type DWord -Value 0
 
     # Ensure VBS / HVCI stay disabled (ARMv8.0-A lacks Nested Virt + preserves 4 GiB RAM)
     $dgPath = "$csRoot\Control\DeviceGuard"
-    New-Item -Path $dgPath -Force | Out-Null
+    if (-not (Test-Path -LiteralPath $dgPath)) { New-Item -Path $dgPath -Force | Out-Null }
     Set-ItemProperty -Path $dgPath -Name "EnableVirtualizationBasedSecurity" -Type DWord -Value 0
     $hvciPath = "$dgPath\Scenarios\HypervisorEnforcedCodeIntegrity"
-    New-Item -Path $hvciPath -Force | Out-Null
+    if (-not (Test-Path -LiteralPath $hvciPath)) { New-Item -Path $hvciPath -Force | Out-Null }
     Set-ItemProperty -Path $hvciPath -Name "Enabled" -Type DWord -Value 0
 }
 finally {
     [GC]::Collect()
     [GC]::WaitForPendingFinalizers()
     & reg.exe unload $MountName | Out-Null
+    if ($LASTEXITCODE -ne 0) { throw "Failed to unload $MountName" }
 }
 
 # First-boot setup script to enforce Windows Memory Compression & Page Combining
@@ -271,9 +278,6 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%SystemRoot%\Setup\Scri
 Set-Content -Path "$SetupScriptsDir\SetupComplete.cmd" -Value $SetupCompleteCmd -Encoding ASCII
 
 if ($FirmwareOutDir) {
-    if (-not (Test-Path -LiteralPath $FirmwareOutDir)) {
-        throw "FirmwareOutDir does not exist: $FirmwareOutDir"
-    }
     Write-Host "      Staging Switch V2 firmware from $FirmwareOutDir onto ESP ($EspRoot\)..."
     $WinxDir = "$EspRoot\switchroot\winx-iowa"
     $IniDir  = "$EspRoot\bootloader\ini"
@@ -282,9 +286,6 @@ if ($FirmwareOutDir) {
 
     foreach ($fw in @("bl31.bin", "bl33.bin")) {
         $src = Join-Path $FirmwareOutDir $fw
-        if (-not (Test-Path -LiteralPath $src)) {
-            throw "Required firmware binary missing: $src"
-        }
         Copy-Item -LiteralPath $src -Destination (Join-Path $WinxDir $fw) -Force
     }
 

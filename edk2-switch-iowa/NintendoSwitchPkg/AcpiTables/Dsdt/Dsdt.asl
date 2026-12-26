@@ -68,7 +68,7 @@ DefinitionBlock("DsdtTable.aml", "DSDT", 1, "NVIDIA", "TEGRA210", EFI_ACPI_ARM_O
             })
             CreateDWordField (RSRC, \_SB.GCRS._Y00._BAS, MBAS)  // _BAS: Base Address
             CreateDWordField (RSRC, \_SB.GCRS._Y00._LEN, MBLE)  // _LEN: Length
-            CreateWordField (RSRC, \_SB.GCRS._Y01._INT, INTN)  // _INT: Interrupts
+            CreateDWordField (RSRC, \_SB.GCRS._Y01._INT, INTN)  // _INT: Interrupts
             MBAS = Arg0
             MBLE = Arg1
             INTN = Arg2

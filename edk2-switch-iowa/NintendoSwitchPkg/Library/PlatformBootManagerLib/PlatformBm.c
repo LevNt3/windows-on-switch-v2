@@ -399,6 +399,11 @@ PlatformRegisterFvBootOption (
     Status = EfiBootManagerAddLoadOptionVariable (&NewOption, Position);
     ASSERT_EFI_ERROR (Status);
   }
+#ifdef SWITCH_IOWA_DIAGNOSTICS
+  if (!EFI_ERROR (Status) && CompareGuid (FileGuid, &gUefiShellFileGuid)) {
+    IowaBootDiagnosticShell (&NewOption, BootOptionCount + (OptionIndex == -1));
+  }
+#endif
   EfiBootManagerFreeLoadOption (&NewOption);
   EfiBootManagerFreeLoadOptions (BootOptions, BootOptionCount);
 }

@@ -3,6 +3,7 @@
 #define WINX_SWITCH_BOOT_MENU_H
 
 #include <Uefi.h>
+#include <Library/UefiBootManagerLib.h>
 
 typedef EFI_STATUS (EFIAPI *WINX_SWITCH_MENU_ACTION)(IN VOID *Context);
 
@@ -12,5 +13,9 @@ SwitchBootMenuRun (
   IN WINX_SWITCH_MENU_ACTION  ExtraEntryAction OPTIONAL,
   IN VOID                     *ExtraEntryContext OPTIONAL
   );
+
+#ifdef SWITCH_IOWA_DIAGNOSTICS
+VOID IowaBootDiagnosticShell (IN EFI_BOOT_MANAGER_LOAD_OPTION *Shell, IN UINTN OptionCount);
+#endif
 
 #endif

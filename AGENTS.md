@@ -41,7 +41,7 @@ Before scanning raw files across the repository, query the persistent knowledge 
 | Path | Role & Status | Key Contents |
 |---|---|---|
 | [`edk2-switch-iowa/`](edk2-switch-iowa/) | Working `Iowa` firmware tree (`edk2-stable202402` + TF-A) | `NintendoSwitchPkg/NintendoSwitch.dsc`, `.fdf`, `AcpiTables/`, `Include/Device/MemoryMap.h`, `atf/` |
-| [`edk2-switch-iowa/out/`](edk2-switch-iowa/out/) | Compiled & statically verified firmware outputs | `bl31.bin` (`53,851` B, sha256 `48adc4b8...d74a7`), `bl33.bin` (`1,048,576` B, sha256 `e90b08ab...5e9e2d`), `TEGRA210_EFI.fd` (`1,044,480` B, sha256 `7363dc9a...74b90`), `UsbPrepare.efi` (`24,576` B, sha256 `5ae884ad...2d303`), `hekate_ipl_iowa.ini` (`844` B) |
+| [`edk2-switch-iowa/out/`](edk2-switch-iowa/out/) | Compiled & statically verified firmware outputs | `bl31.bin` (`53,851` B, sha256 `48adc4b8...d74a7`), `bl33.bin` (`1,048,576` B, sha256 `494c87dc...87dec8`), `TEGRA210_EFI.fd` (`1,044,480` B, sha256 `52364b7e...6d717`), `UsbPrepare.efi` (`24,576` B, sha256 `5ae884ad...2d303`), `hekate_ipl_iowa.ini` (`844` B) |
 | [`drivers-iowa/`](drivers-iowa/) | Clean-room MIT WDK driver templates + build scripts | `SwitchIowaDrivers.sln` (8 `.vcxproj` projects), `build_drivers_arm64.ps1`, `inject_drivers_offline.ps1`, `README.md`, `LICENSE` |
 | [`tools/`](tools/) | Offline Windows 11 23H2 ARM64 media provisioning | `prepare_win11_23h2_iowa.sh` (Linux), `prepare_win11_23h2_iowa.ps1` (Windows Admin) |
 | [`refs/`](refs/) | Read-only upstream references (**do not modify**) | `winx`, `windows-switch`, `hekate`, `hayato41200-Windows-for-Switch-Drivers`, `steck0714-Windows-for-Switch-Drivers` |
@@ -79,7 +79,7 @@ Before scanning raw files across the repository, query the persistent knowledge 
 3. **Build EL3 TF-A `bl31.bin`:**
    ```bash
    python3 edk2-switch-iowa/NintendoSwitchPkg/Tools/build-t214-atf.py \
-     edk2-switch-iowa/atf edk2-switch-iowa/out/bl31.bin \
+     edk2-switch-iowa/atf edk2-switch-iowa/out \
      --cross-prefix aarch64-linux-gnu-
    ```
 
@@ -153,7 +153,7 @@ Run from an Administrator Developer PowerShell prompt inside the repo:
 cd drivers-iowa
 .\build_drivers_arm64.ps1 -Configuration Release -OutputDir .\out\ARM64
 
-# 2. Deploy Windows 11 23H2 ARM64 (Build <= 22631) to target USB-C SSD / microSD + offline BCD/SYSTEM tuning
+# 2. Deploy Windows 11 23H2 ARM64 (Build 22631) to target USB-C SSD / microSD + offline BCD/SYSTEM tuning
 cd ..
 .\tools\prepare_win11_23h2_iowa.ps1 `
   -DiskNumber <N> `

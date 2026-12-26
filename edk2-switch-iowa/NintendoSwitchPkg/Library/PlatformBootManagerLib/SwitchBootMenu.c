@@ -329,7 +329,8 @@ DrawDiagnostics (
   IN UINTN                   BootOptionCount,
   IN UINTN                   CustomOptionCount,
   IN BOOLEAN                 Pinned,
-  IN BOOLEAN                 Matches
+  IN BOOLEAN                 Matches,
+  IN CONST CHAR16            *Footer
   )
 {
   EFI_GRAPHICS_OUTPUT_PROTOCOL  *Gop;
@@ -431,11 +432,40 @@ DrawDiagnostics (
   }
 
   WriteTextAt (Columns, 2, FooterRow, Columns > 4 ? Columns - 4 : Columns, EFI_CYAN | EFI_BRIGHT | EFI_BACKGROUND_BLACK,
-               L"Any key / tap / Joy-Con: return to boot menu");
+               Footer);
   DEBUG ((DEBUG_INFO, "WinX diagnostics: board=%u gop=%u abs=%u rel=%u joycon=%u fs=%u block=%u boot=%u custom=%u\n",
           Board.Board, HasGop, AbsolutePointers, RelativePointers, HasJoyCon,
           FileSystems, BlockDevices, BootOptionCount, CustomOptionCount));
 }
+
+#ifdef SWITCH_IOWA_DIAGNOSTICS
+// Run once before the input-driven menu. Only use the shell embedded in this firmware.
+VOID
+IowaBootDiagnosticShell (
+  IN EFI_BOOT_MANAGER_LOAD_OPTION *Shell,
+  IN UINTN                        OptionCount
+  )
+{
+  WINX_SWITCH_BOARD_INFO Board;
+  CHAR16 Args[] = L"-nostartup";
+
+  Board = WinxSwitchDetectBoard ();
+  if (gST->ConOut == NULL || !WinxSwitchBuildMatchesBoard (Board.Board)) {
+    return;
+  }
+
+  DrawDiagnostics (Board, OptionCount, 0, TRUE, TRUE, L"Iowa test: UEFI Shell starts in 10 seconds");
+  gBS->Stall (10000000);
+  WinxVisualsPrepareShell ();
+  Shell->OptionalData = (UINT8 *)Args;
+  Shell->OptionalDataSize = sizeof (Args);
+  EfiBootManagerBoot (Shell);
+  Shell->OptionalData = NULL;
+  Shell->OptionalDataSize = 0;
+  mLastBootStatus = Shell->Status;
+  mBootStatusValid = EFI_ERROR (Shell->Status);
+}
+#endif
 
 STATIC
 VOID
@@ -1078,7 +1108,8 @@ SwitchBootMenuRun (
     } else if (OpenDiagnostics ||
                (Activate && Items[Selected].Type == WinxMenuDiagnostics))
     {
-      DrawDiagnostics (Board, OptionCount, CustomEntryCount, Pinned, Matches);
+      DrawDiagnostics (Board, OptionCount, CustomEntryCount, Pinned, Matches,
+                       L"Any key / tap / Joy-Con: return to boot menu");
       GetConsoleDimensions (&Columns, &Rows);
       DebugSelected = 0;
       DebugCategory = Category;

@@ -25,7 +25,7 @@ Options:
   --esp-size-mb <mb>     FAT32 ESP size in MiB (default: 512)
   --firmware-out <dir>   Optional path to edk2-switch-iowa/out to stage bl31/bl33/hekate ini
   --media <sd|usb>       Target boot medium (default: usb)
-  --dry-run              Validate WIM build/arch & tools and print planned operations only
+  --dry-run              Check image metadata and supplied firmware without touching a disk
   --force                Skip interactive disk-wipe confirmation
   -h, --help             Show this help message
 EOF
@@ -54,6 +54,8 @@ if [[ "$DRY_RUN" -eq 0 && -z "$DISK" ]]; then
   usage
   die "--disk is required unless --dry-run is specified"
 fi
+[[ "$IMAGE_INDEX" =~ ^[1-9][0-9]*$ ]] || die "Image index must be a positive integer."
+[[ "$ESP_SIZE_MB" =~ ^[1-9][0-9]{0,8}$ ]] || die "ESP size must be a positive integer in MiB."
 if [[ "$TARGET_MEDIA" != "sd" && "$TARGET_MEDIA" != "usb" ]]; then
   die "--media must be 'sd' or 'usb'"
 fi
@@ -75,9 +77,9 @@ resolve_wim_path() {
 
 check_tools() {
   local missing=()
-  local required=(wiminfo wimapply)
+  local required=(wiminfo)
   if [[ "$DRY_RUN" -eq 0 ]]; then
-    required+=(parted mkfs.fat mkfs.ntfs lsblk mount umount)
+    required+=(wimapply partprobe parted mkfs.fat mkfs.ntfs lsblk mount umount mountpoint realpath)
   fi
   for cmd in "${required[@]}"; do
     command -v "$cmd" >/dev/null 2>&1 || missing+=("$cmd")
@@ -91,7 +93,7 @@ check_tools
 WIM_FILE="$(resolve_wim_path "$IMAGE")"
 
 log "Inspecting Windows image: $WIM_FILE (index $IMAGE_INDEX)"
-WIM_INFO="$(wiminfo "$WIM_FILE" "$IMAGE_INDEX")" || die "wiminfo failed on $WIM_FILE"
+WIM_INFO="$(LC_ALL=C wiminfo "$WIM_FILE" "$IMAGE_INDEX")" || die "wiminfo failed on $WIM_FILE"
 
 ARCH="$(printf '%s\n' "$WIM_INFO" | awk -F: '/^[[:space:]]*Architecture[[:space:]]*:/ {gsub(/^[[:space:]]+|[[:space:]]+$/,"",$2); print tolower($2); exit}')"
 BUILD="$(printf '%s\n' "$WIM_INFO" | awk -F: '/^[[:space:]]*Build[[:space:]]*:/ {gsub(/^[[:space:]]+|[[:space:]]+$/,"",$2); print $2; exit}')"
@@ -102,37 +104,34 @@ NAME="$(printf '%s\n' "$WIM_INFO" | awk -F: '/^[[:space:]]*Name[[:space:]]*:/ {g
 
 log "Edition: ${NAME:-Unknown} | Architecture: $ARCH | Build: $BUILD"
 
-# Enforce ARMv8.0-A hardware rule (woa-edk2-acpi-porting Rule 4)
-if (( BUILD >= 26000 )); then
-  die "ABORTED: Build $BUILD (Windows 11 24H2+) enforces ARMv8.1+ instructions (LSE atomics) unsupported by Switch V2 Cortex-A57 (ARMv8.0-A). Use Windows 11 23H2 ARM64 (Build 22631)."
-fi
-if (( BUILD != 22631 )); then
-  log "WARNING: Build $BUILD detected; validated Switch V2 target is Windows 11 23H2 ARM64 (Build 22631)."
+[[ "$BUILD" == 22621 || "$BUILD" == 22631 ]] || die "Unsupported build $BUILD. Use ARM64 build 22621 or 22631."
+
+if [[ -n "$FIRMWARE_OUT" ]]; then
+  for f in bl31.bin bl33.bin; do
+    [[ -f "$FIRMWARE_OUT/$f" && -r "$FIRMWARE_OUT/$f" && -s "$FIRMWARE_OUT/$f" ]] ||
+      die "Missing, empty or unreadable firmware: $FIRMWARE_OUT/$f"
+  done
 fi
 
 if [[ "$DRY_RUN" -eq 1 ]]; then
-  log "Dry run passed image gate successfully."
+  log "Dry run passed. No disk was modified."
   exit 0
 fi
 
 [[ $EUID -eq 0 ]] || die "Root privileges required for partitioning and mounting."
 [[ -b "$DISK" ]] || die "Target is not a block device: $DISK"
 
-ROOT_SRC="$(findmnt -n -o SOURCE / || true)"
-if [[ -n "$ROOT_SRC" && "$ROOT_SRC" == "$DISK"* ]]; then
-  die "Refusing to modify root filesystem device ($DISK)"
-fi
+DISK="$(realpath -e -- "$DISK")"
+[[ "$(lsblk -dnro TYPE "$DISK")" == disk ]] || die "Select a whole disk, not a partition."
+# Include device-mapper descendants, swap and all mount points. Never auto-unmount a live system.
+mounts="$(lsblk -nr -o MOUNTPOINTS "$DISK")" || die "Cannot inspect target mounts."
+[[ -z "${mounts//[[:space:]]/}" ]] || die "Target is in use. Unmount its filesystems first."
 
 lsblk -o NAME,SIZE,TYPE,MODEL,TRAN "$DISK"
 if [[ "$FORCE" -eq 0 ]]; then
   read -r -p "ALL DATA ON $DISK WILL BE ERASED. Type 'IOWA' to continue: " ans
   [[ "$ans" == "IOWA" ]] || die "Aborted by user."
 fi
-
-# Unmount any mounted partitions on target disk
-while read -r mnt; do
-  [[ -n "$mnt" ]] && umount "$mnt"
-done < <(lsblk -ln -o MOUNTPOINT "$DISK")
 
 part_path() {
   local dev="$1" num="$2"
@@ -152,7 +151,7 @@ parted -s "$DISK" mklabel gpt
 parted -s "$DISK" mkpart EFI fat32 1MiB "${ESP_END_MIB}MiB"
 parted -s "$DISK" set 1 esp on
 parted -s "$DISK" mkpart WIN11IOWA ntfs "${ESP_END_MIB}MiB" 100%
-partprobe "$DISK" || true
+partprobe "$DISK"
 sleep 1
 
 mkfs.fat -F 32 -n SWITCHESP "$ESP_PART"
@@ -263,11 +262,9 @@ echo BCD configured for Nintendo Switch V2 (Iowa) over UART-A.
 EOF
 
 if [[ -n "$FIRMWARE_OUT" ]]; then
-  [[ -d "$FIRMWARE_OUT" ]] || die "Firmware output directory not found: $FIRMWARE_OUT"
   log "Staging Switch V2 firmware from $FIRMWARE_OUT..."
   mkdir -p "$ESP_MNT/switchroot/winx-iowa" "$ESP_MNT/bootloader/ini"
   for f in bl31.bin bl33.bin; do
-    [[ -f "$FIRMWARE_OUT/$f" ]] || die "Missing firmware artifact: $FIRMWARE_OUT/$f"
     cp -f "$FIRMWARE_OUT/$f" "$ESP_MNT/switchroot/winx-iowa/$f"
   done
   if [[ -f "$FIRMWARE_OUT/hekate_ipl_iowa.ini" ]]; then
@@ -281,4 +278,4 @@ if [[ -n "$FIRMWARE_OUT" ]]; then
 fi
 
 log "Deployment complete."
-log "IMPORTANT: Run ESP:/apply_bcd_on_windows.cmd (or prepare_win11_23h2_iowa.ps1) on a Windows/WinPE host to generate & harden the binary BCD store."
+log "IMPORTANT: Run ESP:/apply_bcd_on_windows.cmd on a Windows/WinPE host to generate & harden the binary BCD store."

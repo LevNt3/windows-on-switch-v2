@@ -69,7 +69,7 @@ Build `BaseTools`, EL3 `bl31.bin`, EDK2 `TEGRA210_EFI.fd`, `UsbPrepare.efi`, and
 make -C edk2-switch-iowa/edk2/BaseTools BUILD_CFLAGS="-std=gnu17 -Wno-error"
 
 python3 edk2-switch-iowa/NintendoSwitchPkg/Tools/build-t214-atf.py \
-  edk2-switch-iowa/atf edk2-switch-iowa/out/bl31.bin \
+  edk2-switch-iowa/atf edk2-switch-iowa/out \
   --cross-prefix aarch64-linux-gnu-
 
 cd edk2-switch-iowa
@@ -117,7 +117,17 @@ See [`drivers-iowa/README.md`](drivers-iowa/README.md) for the full driver inven
 
 ## Deploying & Booting
 
+### Optional hands-free Iowa first boot
+
+Add `-D SWITCH_IOWA_DIAGNOSTICS=TRUE` to the Mariko firmware build and package BL33 as above. Keep the regular BL33 as a fallback. Use a separate Hekate entry with `boot_prefixes=switchroot/iowa-test/` and place BL31 and the diagnostic BL33 there. The embedded Shell needs no external EFI loader.
+
+On a matching Iowa board with console output, photograph the diagnostics during the ten-second pause. The embedded Shell then starts with `-nostartup`. Photograph its filesystem mappings and prompt. The diagnostic screen reports protocol presence only. Exiting the Shell returns to the usual menu.
+
 ### 1. Provision Windows 11 23H2 ARM64 Media
+
+Skip provisioning for a UEFI Shell test. **Both installers erase the whole target disk**, including any existing emuMMC. Keep the image, firmware, and drivers on another disk. Both scripts accept only ARM64 builds 22621 and 22631.
+
+Use `-WhatIf` on Windows to check inputs and identify the target before erasing it. On Linux, `--dry-run` checks the image and supplied firmware without inspecting a disk. Unmount all target filesystems before actual deployment. After Linux deployment run `apply_bcd_on_windows.cmd` from the ESP on Windows or WinPE to create the BCD store.
 
 **Windows (Administrator PowerShell):**
 ```powershell

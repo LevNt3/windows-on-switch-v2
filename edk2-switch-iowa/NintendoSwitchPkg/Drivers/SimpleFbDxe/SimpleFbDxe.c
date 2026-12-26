@@ -257,8 +257,6 @@ DisplayBltRotated
 	CONST UINTN  LH = mNativeWidth;
 	UINTN        Lx, Ly;
 	UINT32       *Src;
-	UINT32       *Tmp;
-	EFI_STATUS   Status;
 
 	if (Width == 0 || Height == 0) return EFI_SUCCESS;
 
@@ -302,22 +300,21 @@ DisplayBltRotated
 		break;
 
 	case EfiBltVideoToVideo:
-		if (SourceX + Width > LW || SourceY + Height > LH ||
-		    DestinationX + Width > LW || DestinationY + Height > LH)
+		if (Width > LW || Height > LH ||
+		    SourceX > LW - Width || SourceY > LH - Height ||
+		    DestinationX > LW - Width || DestinationY > LH - Height)
 			return EFI_INVALID_PARAMETER;
 
-		Status = gBS->AllocatePool(EfiBootServicesData, Width * Height * FB_BYTES_PER_PIXEL, (VOID **) &Tmp);
-		if (EFI_ERROR(Status)) return Status;
-
-		for (Ly = 0; Ly < Height; Ly++)
-			for (Lx = 0; Lx < Width; Lx++)
-				Tmp[Ly * Width + Lx] = *RotatedPixel(SourceX + Lx, SourceY + Ly);
-
-		for (Ly = 0; Ly < Height; Ly++)
-			for (Lx = 0; Lx < Width; Lx++)
-				*RotatedPixel(DestinationX + Lx, DestinationY + Ly) = Tmp[Ly * Width + Lx];
-
-		gBS->FreePool(Tmp);
+		// Each landscape column is one contiguous panel row. CopyMem handles overlap within it.
+#if !defined(SWITCH_FB_ROTATE) || (SWITCH_FB_ROTATE != 2)
+		SourceY += Height - 1;
+		DestinationY += Height - 1;
+#endif
+		for (Lx = 0; Lx < Width; Lx++) {
+			UINTN Column = DestinationX > SourceX ? Width - 1 - Lx : Lx;
+			CopyMem(RotatedPixel(DestinationX + Column, DestinationY),
+			        RotatedPixel(SourceX + Column, SourceY), Height * FB_BYTES_PER_PIXEL);
+		}
 		break;
 
 	default:

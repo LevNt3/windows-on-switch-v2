@@ -3,6 +3,13 @@
 #include <stdio.h>
 #include <assert.h>
 #include "Uefi.h"
+#include <Device/TouchPanel.h>
+EFI_GUID gEfiDevicePathProtocolGuid, gWinXMouseCursorProtocolGuid;
+static TOUCH_DEVICE_PATH touch = TOUCH_DEVICE_PATH_INIT;
+static int isTouch = 1;
+#define CompareGuid(a,b) (memcmp(a,b,sizeof(EFI_GUID)) == 0)
+#define TPL_APPLICATION 4
+#define EFI_NATIVE_INTERFACE 0
 #include "Protocol/GraphicsOutput.h"
 #include "Protocol/SimplePointer.h"
 EFI_GUID gEfiSimplePointerProtocolGuid, gEfiGraphicsOutputProtocolGuid;
@@ -25,11 +32,21 @@ static EFI_SIMPLE_POINTER_STATE Next; static int Have;
 static EFI_STATUS SGet(EFI_SIMPLE_POINTER_PROTOCOL*T, EFI_SIMPLE_POINTER_STATE*S){ if(!Have) return EFI_NOT_READY; *S=Next; Have=0; return 0; }
 static EFI_SIMPLE_POINTER_PROTOCOL Sp = {0,SGet,0,&SMode};
 static struct { EFI_STATUS (*LocateProtocol)(EFI_GUID*,void*,void**); EFI_STATUS (*LocateHandleBuffer)(int,EFI_GUID*,void*,UINTN*,EFI_HANDLE**);
-  EFI_STATUS (*HandleProtocol)(EFI_HANDLE,EFI_GUID*,void**); EFI_TPL (*RaiseTPL)(EFI_TPL); void (*RestoreTPL)(EFI_TPL); EFI_STATUS (*CreateEvent)(UINT32,UINTN,void*,void*,EFI_EVENT*); EFI_STATUS (*SetTimer)(EFI_EVENT,int,UINT64);} BSv;
+  EFI_STATUS (*HandleProtocol)(EFI_HANDLE,EFI_GUID*,void**); EFI_TPL (*RaiseTPL)(EFI_TPL); void (*RestoreTPL)(EFI_TPL); EFI_STATUS (*CreateEvent)(UINT32,UINTN,void*,void*,EFI_EVENT*); EFI_STATUS (*SetTimer)(EFI_EVENT,int,UINT64);
+  EFI_STATUS (*SignalEvent)(EFI_EVENT), (*CloseEvent)(EFI_EVENT);
+  EFI_STATUS (*InstallProtocolInterface)(EFI_HANDLE*, EFI_GUID*, int, void*);
+  EFI_STATUS (*UninstallProtocolInterface)(EFI_HANDLE, EFI_GUID*, void*);
+} BSv;
 static EFI_STATUS LP(EFI_GUID*g,void*r,void**i){*i=&Gop;return 0;}
 static int LHB_COUNT=1;
 static EFI_STATUS LHB(int t,EFI_GUID*g,void*r,UINTN*c,EFI_HANDLE**h){if(!LHB_COUNT) return 14; *c=1;*h=malloc(sizeof(void*));(*h)[0]=(EFI_HANDLE)1;return 0;}
-static EFI_STATUS HP(EFI_HANDLE h,EFI_GUID*g,void**i){*i=&Sp;return 0;}
+static EFI_STATUS HP(EFI_HANDLE h,EFI_GUID*g,void**i){
+  if (g == &gEfiDevicePathProtocolGuid) {
+    if (!isTouch) return EFI_NOT_READY;
+    *i = &touch;
+  } else *i = &Sp;
+  return 0;
+}
 static EFI_STATUS CE(UINT32 t,UINTN l,void*f,void*c,EFI_EVENT*e){return 0;}
 static EFI_STATUS ST(EFI_EVENT e,int t,UINT64 p){return 0;}
 static EFI_TPL RT(EFI_TPL t){return 4;}
@@ -44,13 +61,16 @@ int main(void){
   for (int i=0;i<64*48;i++){FB[i].Red=10;FB[i].Green=20;FB[i].Blue=30;}
   EFI_GRAPHICS_OUTPUT_BLT_PIXEL Ref[64*48]; memcpy(Ref,FB,sizeof FB);
   EFI_SIMPLE_POINTER_STATE St;
+  PollMouse(0,0); assert(Sp.GetState == SGet); // ignore touch panel's relative pointer
+  isTouch = 0;
   PollMouse(0,0); assert(memcmp(Ref,FB,sizeof FB)==0);                    // hidden until the first event
   assert(Sp.GetState==WrapGetState);                                      // hooked
-  Tick(0,0,0,0); assert(memcmp(Ref,FB,sizeof FB)!=0);                    // first event: cursor appears at the centre
+  Tick(0,0,0,0); assert(memcmp(Ref,FB,sizeof FB)==0);
+  Tick(0,0,1,0); assert(memcmp(Ref,FB,sizeof FB)!=0);                    // first event: cursor appears at the centre
   assert(mX==32 && mY==24);
 
   // consumers still get the events (no stealing): accumulated movement and button state
-  assert(Sp.GetState(&Sp,&St)==0 && St.RelativeMovementX==0);            // the (0,0) event itself is "pending" once
+  assert(Sp.GetState(&Sp,&St)==0 && St.RelativeMovementX==0);            // the click is "pending" once
   assert(Sp.GetState(&Sp,&St)==EFI_NOT_READY);
   Tick(2,0,0,0); Tick(3,1,1,0);
   assert(Sp.GetState(&Sp,&St)==0);
