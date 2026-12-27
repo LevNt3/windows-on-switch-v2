@@ -18,17 +18,27 @@ typedef struct _TEGRA_UART_DEVICE {
     volatile UCHAR *Regs;
     ULONG           RegsLength;
     ULONG           PhysLow;
-    volatile UCHAR *CarReg;
+    const TEGRA_UART_CAR *Car;
+    volatile UCHAR *CarRegs;
     ULONG           BaudRate;
     UCHAR           LineControl;
     UCHAR           ModemControl;
-    ULONG           IerShadow;
+    ULONG           IerShadow;  /* this and the two flags below: interrupt lock */
+    BOOLEAN         RxReady;
+    BOOLEAN         TxReady;
     SERCX2PIOTRANSMIT PioTransmit;
     SERCX2PIORECEIVE  PioReceive;
     ULONG           LineErrors;
 } TEGRA_UART_DEVICE, *PTEGRA_UART_DEVICE;
 
 WDF_DECLARE_CONTEXT_TYPE_WITH_NAME(TEGRA_UART_DEVICE, TegraUartGetContext)
+
+/* SerCx2 passes only its PIO object to the PIO callbacks */
+typedef struct _TEGRA_UART_PIO {
+    PTEGRA_UART_DEVICE Dev;
+} TEGRA_UART_PIO;
+
+WDF_DECLARE_CONTEXT_TYPE_WITH_NAME(TEGRA_UART_PIO, TegraUartGetPio)
 
 DRIVER_INITIALIZE                       DriverEntry;
 EVT_WDF_DRIVER_DEVICE_ADD               TegraUartEvtDeviceAdd;
@@ -58,24 +68,40 @@ static __forceinline VOID UartWr(PTEGRA_UART_DEVICE Dev, ULONG Off, ULONG Val)
     WRITE_REGISTER_ULONG((PULONG)(Dev->Regs + Off), Val);
 }
 
-static VOID TegraUartProgramHwLocked(PTEGRA_UART_DEVICE Dev, ULONG Baud, UCHAR LcrBase, UCHAR Mcr)
+static __forceinline ULONG CarRd(PTEGRA_UART_DEVICE Dev, ULONG Off)
+{
+    return READ_REGISTER_ULONG((PULONG)(Dev->CarRegs + Off));
+}
+
+static __forceinline VOID CarWr(PTEGRA_UART_DEVICE Dev, ULONG Off, ULONG Val)
+{
+    WRITE_REGISTER_ULONG((PULONG)(Dev->CarRegs + Off), Val);
+}
+
+/* Hekate gates UART-B and UART-C before the handoff. The CPU hangs on a UART register while its clock is off. */
+static VOID TegraUartEnableClock(PTEGRA_UART_DEVICE Dev)
+{
+    const TEGRA_UART_CAR *car = Dev->Car;
+
+    if ((CarRd(Dev, car->Enabled) & car->Bit) != 0 && (CarRd(Dev, car->Reset) & car->Bit) == 0) {
+        return;
+    }
+    CarWr(Dev, car->ResetSet, car->Bit);
+    CarWr(Dev, car->Source, 0);
+    CarWr(Dev, car->EnableSet, car->Bit);
+    (VOID)CarRd(Dev, car->Enabled);
+    KeStallExecutionProcessor(10);
+    CarWr(Dev, car->ResetClear, car->Bit);
+    (VOID)CarRd(Dev, car->Reset);
+    KeStallExecutionProcessor(10);
+}
+
+static VOID TegraUartProgramHw(PTEGRA_UART_DEVICE Dev, ULONG Baud, UCHAR LcrBase, UCHAR Mcr)
 {
     USHORT div;
-    ULONG carVal = 0;
 
-    if (Dev->CarReg != NULL) {
-        if (Baud >= 3000000u) {
-            carVal = TEGRA_UART_CAR_3M_OVR;
-            div = 1u;
-        } else {
-            carVal = 0u; /* PLLP 408 MHz */
-            div = TegraUartCalcDivisor(TEGRA_PLLP_HZ, Baud);
-        }
-        WRITE_REGISTER_ULONG((PULONG)Dev->CarReg, carVal);
-        KeStallExecutionProcessor(10);
-    } else {
-        div = TegraUartCalcDivisor(TEGRA_PLLP_HZ, Baud);
-    }
+    CarWr(Dev, Dev->Car->Source, TegraUartClockSource(Baud, &div));
+    KeStallExecutionProcessor(10);
 
     /* Above 1 Mbaud Tegra/Joy-Con/BCM high-speed mode requires 2 stop bits */
     if (Baud > 1000000u) {
@@ -99,21 +125,31 @@ static VOID TegraUartProgramHwLocked(PTEGRA_UART_DEVICE Dev, ULONG Baud, UCHAR L
     Dev->BaudRate     = Baud;
     Dev->LineControl  = LcrBase;
     Dev->ModemControl = Mcr;
+
+    /* A read or write that is waiting for its interrupt must survive a baud change */
+    UartWr(Dev, TEGRA_UART_IER, Dev->IerShadow);
 }
 
-NTSTATUS TegraUartEvtApplyConfig(
-    _In_ WDFDEVICE Device, _In_ PVOID ConnectionParameters, _In_ size_t ConnectionParametersLength)
+/* The divisor latch hides the FIFO and IER, so keep the PIO callbacks (RegLock) and the ISR out. */
+static VOID TegraUartReconfigure(PTEGRA_UART_DEVICE Dev, ULONG Baud, UCHAR LcrBase, UCHAR Mcr)
+{
+    WdfSpinLockAcquire(Dev->RegLock);
+    WdfInterruptAcquireLock(Dev->Interrupt);
+    TegraUartProgramHw(Dev, Baud, LcrBase, Mcr);
+    WdfInterruptReleaseLock(Dev->Interrupt);
+    WdfSpinLockRelease(Dev->RegLock);
+}
+
+NTSTATUS TegraUartEvtApplyConfig(_In_ WDFDEVICE Device, _In_ PVOID ConnectionParameters)
 {
     PTEGRA_UART_DEVICE Dev = TegraUartGetContext(Device);
 
     /* ACPI UartSerialBusV2 initial defaults; SerCx2 CONTROL IOCTLs tune exact baud/flow dynamically. */
-    if (ConnectionParametersLength == 0 || ConnectionParameters == NULL) {
+    if (ConnectionParameters == NULL) {
         return STATUS_INVALID_PARAMETER;
     }
 
-    WdfSpinLockAcquire(Dev->RegLock);
-    TegraUartProgramHwLocked(Dev, Dev->BaudRate, Dev->LineControl, Dev->ModemControl);
-    WdfSpinLockRelease(Dev->RegLock);
+    TegraUartReconfigure(Dev, Dev->BaudRate, Dev->LineControl, Dev->ModemControl);
     return STATUS_SUCCESS;
 }
 
@@ -134,9 +170,7 @@ NTSTATUS TegraUartEvtControl(
         if (!NT_SUCCESS(status)) break;
         br = (PSERIAL_BAUD_RATE)buf;
         if (br->BaudRate == 0) { status = STATUS_INVALID_PARAMETER; break; }
-        WdfSpinLockAcquire(Dev->RegLock);
-        TegraUartProgramHwLocked(Dev, br->BaudRate, Dev->LineControl & (UCHAR)~UART_LCR_STOP2, Dev->ModemControl);
-        WdfSpinLockRelease(Dev->RegLock);
+        TegraUartReconfigure(Dev, br->BaudRate, Dev->LineControl & (UCHAR)~UART_LCR_STOP2, Dev->ModemControl);
         break;
     }
     case IOCTL_SERIAL_GET_BAUD_RATE: {
@@ -160,9 +194,7 @@ NTSTATUS TegraUartEvtControl(
         if (lc->StopBits == STOP_BITS_2) newLcr |= UART_LCR_STOP2;
         if (lc->Parity == ODD_PARITY) newLcr |= UART_LCR_PARITY_EN;
         else if (lc->Parity == EVEN_PARITY) newLcr |= (UART_LCR_PARITY_EN | UART_LCR_EVEN_PARITY);
-        WdfSpinLockAcquire(Dev->RegLock);
-        TegraUartProgramHwLocked(Dev, Dev->BaudRate, newLcr, Dev->ModemControl);
-        WdfSpinLockRelease(Dev->RegLock);
+        TegraUartReconfigure(Dev, Dev->BaudRate, newLcr, Dev->ModemControl);
         break;
     }
     case IOCTL_SERIAL_SET_HANDFLOW: {
@@ -225,7 +257,7 @@ VOID TegraUartEvtPurgeFifos(_In_ WDFDEVICE Device, _In_ BOOLEAN PurgeRx, _In_ BO
 ULONG TegraUartEvtPioTransmitWriteBuffer(
     _In_ SERCX2PIOTRANSMIT PioTransmit, _In_reads_(Length) PUCHAR Buffer, _In_ ULONG Length)
 {
-    PTEGRA_UART_DEVICE Dev = TegraUartGetContext(SerCx2PioTransmitGetDevice(PioTransmit));
+    PTEGRA_UART_DEVICE Dev = TegraUartGetPio(PioTransmit)->Dev;
     ULONG written = 0;
 
     WdfSpinLockAcquire(Dev->RegLock);
@@ -239,10 +271,9 @@ ULONG TegraUartEvtPioTransmitWriteBuffer(
     return written;
 }
 
-VOID TegraUartEvtPioTxEnableNotify(_In_ SERCX2PIOTRANSMIT PioTransmit, _In_ ULONG Length)
+VOID TegraUartEvtPioTxEnableNotify(_In_ SERCX2PIOTRANSMIT PioTransmit)
 {
-    PTEGRA_UART_DEVICE Dev = TegraUartGetContext(SerCx2PioTransmitGetDevice(PioTransmit));
-    UNREFERENCED_PARAMETER(Length);
+    PTEGRA_UART_DEVICE Dev = TegraUartGetPio(PioTransmit)->Dev;
     WdfInterruptAcquireLock(Dev->Interrupt);
     Dev->IerShadow |= UART_IER_THRE;
     UartWr(Dev, TEGRA_UART_IER, Dev->IerShadow);
@@ -251,7 +282,7 @@ VOID TegraUartEvtPioTxEnableNotify(_In_ SERCX2PIOTRANSMIT PioTransmit, _In_ ULON
 
 BOOLEAN TegraUartEvtPioTxCancelNotify(_In_ SERCX2PIOTRANSMIT PioTransmit)
 {
-    PTEGRA_UART_DEVICE Dev = TegraUartGetContext(SerCx2PioTransmitGetDevice(PioTransmit));
+    PTEGRA_UART_DEVICE Dev = TegraUartGetPio(PioTransmit)->Dev;
     BOOLEAN cleared;
     WdfInterruptAcquireLock(Dev->Interrupt);
     cleared = (Dev->IerShadow & UART_IER_THRE) != 0;
@@ -264,7 +295,7 @@ BOOLEAN TegraUartEvtPioTxCancelNotify(_In_ SERCX2PIOTRANSMIT PioTransmit)
 ULONG TegraUartEvtPioReceiveReadBuffer(
     _In_ SERCX2PIORECEIVE PioReceive, _Out_writes_(Length) PUCHAR Buffer, _In_ ULONG Length)
 {
-    PTEGRA_UART_DEVICE Dev = TegraUartGetContext(SerCx2PioReceiveGetDevice(PioReceive));
+    PTEGRA_UART_DEVICE Dev = TegraUartGetPio(PioReceive)->Dev;
     ULONG read = 0;
 
     WdfSpinLockAcquire(Dev->RegLock);
@@ -282,10 +313,9 @@ ULONG TegraUartEvtPioReceiveReadBuffer(
     return read;
 }
 
-VOID TegraUartEvtPioRxEnableNotify(_In_ SERCX2PIORECEIVE PioReceive, _In_ ULONG Length)
+VOID TegraUartEvtPioRxEnableNotify(_In_ SERCX2PIORECEIVE PioReceive)
 {
-    PTEGRA_UART_DEVICE Dev = TegraUartGetContext(SerCx2PioReceiveGetDevice(PioReceive));
-    UNREFERENCED_PARAMETER(Length);
+    PTEGRA_UART_DEVICE Dev = TegraUartGetPio(PioReceive)->Dev;
     WdfInterruptAcquireLock(Dev->Interrupt);
     Dev->IerShadow |= (UART_IER_RDR | UART_IER_RX_TIMEOUT | UART_IER_RLS);
     UartWr(Dev, TEGRA_UART_IER, Dev->IerShadow);
@@ -294,7 +324,7 @@ VOID TegraUartEvtPioRxEnableNotify(_In_ SERCX2PIORECEIVE PioReceive, _In_ ULONG 
 
 BOOLEAN TegraUartEvtPioRxCancelNotify(_In_ SERCX2PIORECEIVE PioReceive)
 {
-    PTEGRA_UART_DEVICE Dev = TegraUartGetContext(SerCx2PioReceiveGetDevice(PioReceive));
+    PTEGRA_UART_DEVICE Dev = TegraUartGetPio(PioReceive)->Dev;
     BOOLEAN cleared;
     WdfInterruptAcquireLock(Dev->Interrupt);
     cleared = (Dev->IerShadow & UART_IER_RDR) != 0;
@@ -320,12 +350,14 @@ BOOLEAN TegraUartEvtIsr(_In_ WDFINTERRUPT Interrupt, _In_ ULONG MessageID)
         /* fallthrough */
     case UART_IIR_RDI:
     case UART_IIR_RX_TIMEOUT:
-        Dev->IerShadow &= ~(UART_IER_RDR | UART_IER_RX_TIMEOUT);
+        Dev->IerShadow &= ~(UART_IER_RDR | UART_IER_RX_TIMEOUT | UART_IER_RLS);
         UartWr(Dev, TEGRA_UART_IER, Dev->IerShadow);
+        Dev->RxReady = TRUE;
         break;
     case UART_IIR_THRI:
         Dev->IerShadow &= ~UART_IER_THRE;
         UartWr(Dev, TEGRA_UART_IER, Dev->IerShadow);
+        Dev->TxReady = TRUE;
         break;
     default:
         break;
@@ -337,14 +369,20 @@ BOOLEAN TegraUartEvtIsr(_In_ WDFINTERRUPT Interrupt, _In_ ULONG MessageID)
 VOID TegraUartEvtDpc(_In_ WDFINTERRUPT Interrupt, _In_ WDFOBJECT AssociatedObject)
 {
     PTEGRA_UART_DEVICE Dev = TegraUartGetContext(WdfInterruptGetDevice(Interrupt));
-    ULONG lsr;
+    BOOLEAN rx, tx;
     UNREFERENCED_PARAMETER(AssociatedObject);
 
-    lsr = UartRd(Dev, TEGRA_UART_LSR);
-    if ((lsr & UART_LSR_RDR) && Dev->PioReceive != NULL) {
+    /* SerCx2 expects exactly one call for each notification it enabled */
+    WdfInterruptAcquireLock(Interrupt);
+    rx = Dev->RxReady;
+    tx = Dev->TxReady;
+    Dev->RxReady = Dev->TxReady = FALSE;
+    WdfInterruptReleaseLock(Interrupt);
+
+    if (rx) {
         SerCx2PioReceiveReady(Dev->PioReceive);
     }
-    if ((lsr & UART_LSR_THRE) && Dev->PioTransmit != NULL) {
+    if (tx) {
         SerCx2PioTransmitReady(Dev->PioTransmit);
     }
 }
@@ -354,7 +392,7 @@ NTSTATUS TegraUartEvtPrepareHardware(
 {
     PTEGRA_UART_DEVICE Dev = TegraUartGetContext(Device);
     ULONG i, count = WdfCmResourceListGetCount(ResourcesTranslated);
-    ULONG carOff;
+    PHYSICAL_ADDRESS carPhys;
     UNREFERENCED_PARAMETER(ResourcesRaw);
 
     for (i = 0; i < count; ++i) {
@@ -368,22 +406,21 @@ NTSTATUS TegraUartEvtPrepareHardware(
     }
     if (Dev->Regs == NULL) return STATUS_DEVICE_CONFIGURATION_ERROR;
 
-    carOff = TegraUartCarOffsetFromPhys(Dev->PhysLow);
-    if (carOff != 0) {
-        PHYSICAL_ADDRESS pa;
-        pa.QuadPart = (LONGLONG)(TEGRA_CAR_PHYS_BASE + carOff);
-        Dev->CarReg = (volatile UCHAR *)MmMapIoSpaceEx(pa, sizeof(ULONG), PAGE_READWRITE | PAGE_NOCACHE);
-    }
-    return STATUS_SUCCESS;
+    Dev->Car = TegraUartCarFromPhys(Dev->PhysLow);
+    if (Dev->Car == NULL) return STATUS_NOT_SUPPORTED; /* UART-A is the debug console */
+
+    carPhys.QuadPart = TEGRA_CAR_PHYS_BASE;
+    Dev->CarRegs = (volatile UCHAR *)MmMapIoSpaceEx(carPhys, TEGRA_CAR_SIZE, PAGE_READWRITE | PAGE_NOCACHE);
+    return (Dev->CarRegs != NULL) ? STATUS_SUCCESS : STATUS_INSUFFICIENT_RESOURCES;
 }
 
 NTSTATUS TegraUartEvtReleaseHardware(_In_ WDFDEVICE Device, _In_ WDFCMRESLIST ResourcesTranslated)
 {
     PTEGRA_UART_DEVICE Dev = TegraUartGetContext(Device);
     UNREFERENCED_PARAMETER(ResourcesTranslated);
-    if (Dev->CarReg != NULL) {
-        MmUnmapIoSpace((PVOID)Dev->CarReg, sizeof(ULONG));
-        Dev->CarReg = NULL;
+    if (Dev->CarRegs != NULL) {
+        MmUnmapIoSpace((PVOID)Dev->CarRegs, TEGRA_CAR_SIZE);
+        Dev->CarRegs = NULL;
     }
     if (Dev->Regs != NULL) {
         MmUnmapIoSpace((PVOID)Dev->Regs, Dev->RegsLength);
@@ -396,9 +433,11 @@ NTSTATUS TegraUartEvtD0Entry(_In_ WDFDEVICE Device, _In_ WDF_POWER_DEVICE_STATE 
 {
     PTEGRA_UART_DEVICE Dev = TegraUartGetContext(Device);
     UNREFERENCED_PARAMETER(PreviousState);
-    WdfSpinLockAcquire(Dev->RegLock);
-    TegraUartProgramHwLocked(Dev, Dev->BaudRate, Dev->LineControl, Dev->ModemControl);
-    WdfSpinLockRelease(Dev->RegLock);
+    TegraUartEnableClock(Dev);
+    UartWr(Dev, TEGRA_UART_SPR, 0xA5u);
+    if ((UartRd(Dev, TEGRA_UART_SPR) & 0xFFu) != 0xA5u) return STATUS_DEVICE_HARDWARE_ERROR;
+    /* No lock: the interrupt is not connected yet and SerCx2 has no request running */
+    TegraUartProgramHw(Dev, Dev->BaudRate, Dev->LineControl, Dev->ModemControl);
     return STATUS_SUCCESS;
 }
 
@@ -463,14 +502,19 @@ NTSTATUS TegraUartEvtDeviceAdd(_In_ WDFDRIVER Driver, _Inout_ PWDFDEVICE_INIT De
                                     TegraUartEvtPioTransmitWriteBuffer,
                                     TegraUartEvtPioTxEnableNotify,
                                     TegraUartEvtPioTxCancelNotify);
-    status = SerCx2PioTransmitCreate(device, &txCfg, WDF_NO_OBJECT_ATTRIBUTES, &Dev->PioTransmit);
+    WDF_OBJECT_ATTRIBUTES_INIT_CONTEXT_TYPE(&attrs, TEGRA_UART_PIO);
+    status = SerCx2PioTransmitCreate(device, &txCfg, &attrs, &Dev->PioTransmit);
     if (!NT_SUCCESS(status)) return status;
+    TegraUartGetPio(Dev->PioTransmit)->Dev = Dev;
 
     SERCX2_PIO_RECEIVE_CONFIG_INIT(&rxCfg,
                                    TegraUartEvtPioReceiveReadBuffer,
                                    TegraUartEvtPioRxEnableNotify,
                                    TegraUartEvtPioRxCancelNotify);
-    return SerCx2PioReceiveCreate(device, &rxCfg, WDF_NO_OBJECT_ATTRIBUTES, &Dev->PioReceive);
+    status = SerCx2PioReceiveCreate(device, &rxCfg, &attrs, &Dev->PioReceive);
+    if (!NT_SUCCESS(status)) return status;
+    TegraUartGetPio(Dev->PioReceive)->Dev = Dev;
+    return STATUS_SUCCESS;
 }
 
 NTSTATUS DriverEntry(_In_ PDRIVER_OBJECT DriverObject, _In_ PUNICODE_STRING RegistryPath)

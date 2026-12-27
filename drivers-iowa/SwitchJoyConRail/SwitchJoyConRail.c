@@ -15,7 +15,10 @@
 #include "JoyConNwcp.h"
 
 #define JC_POLL_INTERVAL_MS             15
-#define JC_IO_TIMEOUT_MS                50
+#define JC_REPLY_TIMEOUT_MS             50
+#define JC_IO_TIMEOUT_MS                200     /* only if the UART driver itself hangs */
+#define JC_RETRY_MS                     500     /* no Joy-Con on this rail */
+#define JC_MAX_MISSES                   20
 
 typedef struct _JC_RAIL_DEVICE {
     WDFDEVICE           Device;
@@ -25,6 +28,8 @@ typedef struct _JC_RAIL_DEVICE {
     LARGE_INTEGER       UartConnId;
     BOOLEAN             HasUartConn;
     BOOLEAN             Handshaked;
+    BOOLEAN             Polling;
+    ULONG               Misses;         /* polls in a row without an answer */
     UCHAR               Side;           /* NWCP_SIDE_LEFT or NWCP_SIDE_RIGHT */
     UCHAR               PktId;
     NWCP_CALIB_AXIS     CalX;
@@ -75,6 +80,17 @@ static NTSTATUS JcUartSetBaud(WDFIOTARGET Target, ULONG Baud)
     return WdfIoTargetSendIoctlSynchronously(Target, NULL, IOCTL_SERIAL_SET_BAUD_RATE, &desc, NULL, NULL, NULL);
 }
 
+/* Without these a read waits for all 64 bytes, and a shorter answer would be lost with the timeout. */
+static NTSTATUS JcUartSetTimeouts(WDFIOTARGET Target)
+{
+    SERIAL_TIMEOUTS to = { 0 };
+    WDF_MEMORY_DESCRIPTOR desc;
+    to.ReadIntervalTimeout      = 2;
+    to.ReadTotalTimeoutConstant = JC_REPLY_TIMEOUT_MS;
+    WDF_MEMORY_DESCRIPTOR_INIT_BUFFER(&desc, &to, sizeof(to));
+    return WdfIoTargetSendIoctlSynchronously(Target, NULL, IOCTL_SERIAL_SET_TIMEOUTS, &desc, NULL, NULL, NULL);
+}
+
 static NTSTATUS JcRunHandshake(PJC_RAIL_DEVICE Dev)
 {
     static const UCHAR wake[4]      = { 0xA1u, 0xA2u, 0xA3u, 0xA4u };
@@ -82,10 +98,13 @@ static NTSTATUS JcRunHandshake(PJC_RAIL_DEVICE Dev)
     UCHAR pkt[32], rx[64];
     ULONG brateLe = NWCP_BAUD_HIGHSPEED;
     UCHAR hidRate[4] = { 15u, 0u, 0u, 0u };
+    const UCHAR *info;
     ULONG got = 0;
     USHORT len;
     NTSTATUS status;
 
+    status = JcUartSetTimeouts(Dev->UartTarget);
+    if (!NT_SUCCESS(status)) return status;
     (VOID)JcUartSetBaud(Dev->UartTarget, NWCP_BAUD_INITIAL);
     status = JcUartWrite(Dev->UartTarget, wake, sizeof(wake));
     if (!NT_SUCCESS(status)) return status;
@@ -98,9 +117,12 @@ static NTSTATUS JcRunHandshake(PJC_RAIL_DEVICE Dev)
     status = JcUartWrite(Dev->UartTarget, pkt, len);
     if (!NT_SUCCESS(status)) return status;
     status = JcUartRead(Dev->UartTarget, rx, sizeof(rx), &got);
-    if (NT_SUCCESS(status) && got >= sizeof(NWCP_WIRED_HDR) + 1) {
-        Dev->Side = rx[sizeof(NWCP_WIRED_HDR)];
+    if (!NT_SUCCESS(status)) return status;
+    info = NwcpGetPayload(rx, got, 1);
+    if (info == NULL || (info[0] != NWCP_SIDE_LEFT && info[0] != NWCP_SIDE_RIGHT)) {
+        return STATUS_DEVICE_NOT_CONNECTED;
     }
+    Dev->Side = info[0];
 
     len = NwcpBuildPacket(pkt, NWCP_CMD_WIRED, NWCP_SUBCMD_SET_BRATE, (const UCHAR *)&brateLe, sizeof(brateLe));
     if (NT_SUCCESS(JcUartWrite(Dev->UartTarget, pkt, len))) {
@@ -116,27 +138,32 @@ static NTSTATUS JcRunHandshake(PJC_RAIL_DEVICE Dev)
     (VOID)JcUartWrite(Dev->UartTarget, pkt, len);
     (VOID)JcUartRead(Dev->UartTarget, rx, sizeof(rx), &got);
 
+    Dev->Misses = 0;
     Dev->Handshaked = TRUE;
     return STATUS_SUCCESS;
 }
 
-VOID JcRailEvtPollTimer(_In_ WDFTIMER Timer)
+static VOID JcPollOnce(PJC_RAIL_DEVICE Dev)
 {
-    PJC_RAIL_DEVICE Dev = JcRailGetContext(WdfTimerGetParentObject(Timer));
     const UCHAR reqByte = 0x1Fu;
     UCHAR pkt[32], rx[64];
+    const UCHAR *hid;
     ULONG got = 0;
     USHORT len;
 
-    if (!Dev->Handshaked || Dev->VhfHandle == NULL) return;
+    if (++Dev->Misses > JC_MAX_MISSES) {
+        Dev->Handshaked = FALSE; /* pulled off the rail; start over */
+        return;
+    }
 
     len = NwcpBuildPacket(pkt, NWCP_CMD_HID, (UCHAR)(Dev->PktId++ & 0x0Fu), &reqByte, 1u);
     if (!NT_SUCCESS(JcUartWrite(Dev->UartTarget, pkt, len))) return;
     if (!NT_SUCCESS(JcUartRead(Dev->UartTarget, rx, sizeof(rx), &got))) return;
-    if (got < sizeof(NWCP_WIRED_HDR) + 12u) return;
+    hid = NwcpGetPayload(rx, got, 12);
+    if (hid == NULL) return;
+    Dev->Misses = 0;
 
     {
-        const UCHAR *hid = &rx[sizeof(NWCP_WIRED_HDR)];
         if (hid[0] == NWCP_HID_IN_STANDARD || hid[0] == NWCP_HID_IN_SUBCMD) {
             ULONG btns = (ULONG)hid[3] | ((ULONG)hid[4] << 8) | ((ULONG)hid[5] << 16);
             u16_t rx12 = 2048, ry12 = 2048;
@@ -162,6 +189,20 @@ VOID JcRailEvtPollTimer(_In_ WDFTIMER Timer)
             xfer.reportId        = NWCP_GAMEPAD_REPORT_ID;
             (VOID)VhfReadReportSubmit(Dev->VhfHandle, &xfer);
         }
+    }
+}
+
+VOID JcRailEvtPollTimer(_In_ WDFTIMER Timer)
+{
+    PJC_RAIL_DEVICE Dev = JcRailGetContext(WdfTimerGetParentObject(Timer));
+
+    if (Dev->Handshaked) {
+        JcPollOnce(Dev);
+    } else {
+        (VOID)JcRunHandshake(Dev);
+    }
+    if (Dev->Polling) {
+        WdfTimerStart(Timer, WDF_REL_TIMEOUT_IN_MS(Dev->Handshaked ? JC_POLL_INTERVAL_MS : JC_RETRY_MS));
     }
 }
 
@@ -200,6 +241,7 @@ NTSTATUS JcRailEvtPrepareHardware(
     if (!NT_SUCCESS(status)) return status;
 
     WDF_IO_TARGET_OPEN_PARAMS_INIT_OPEN_BY_NAME(&openParams, &path, GENERIC_READ | GENERIC_WRITE);
+    openParams.CreateDisposition = FILE_OPEN;
     status = WdfIoTargetOpen(Dev->UartTarget, &openParams);
     if (!NT_SUCCESS(status)) return status;
 
@@ -234,7 +276,8 @@ NTSTATUS JcRailEvtD0Entry(_In_ WDFDEVICE Device, _In_ WDF_POWER_DEVICE_STATE Pre
     UNREFERENCED_PARAMETER(PreviousState);
     Dev->CalX.Center = 2048u; Dev->CalX.MinDelta = 1200u; Dev->CalX.MaxDelta = 1200u;
     Dev->CalY.Center = 2048u; Dev->CalY.MinDelta = 1200u; Dev->CalY.MaxDelta = 1200u;
-    (VOID)JcRunHandshake(Dev);
+    Dev->Handshaked = FALSE;
+    Dev->Polling = TRUE;
     WdfTimerStart(Dev->PollTimer, WDF_REL_TIMEOUT_IN_MS(JC_POLL_INTERVAL_MS));
     return STATUS_SUCCESS;
 }
@@ -243,7 +286,9 @@ NTSTATUS JcRailEvtD0Exit(_In_ WDFDEVICE Device, _In_ WDF_POWER_DEVICE_STATE Targ
 {
     PJC_RAIL_DEVICE Dev = JcRailGetContext(Device);
     UNREFERENCED_PARAMETER(TargetState);
+    Dev->Polling = FALSE;
     WdfTimerStop(Dev->PollTimer, TRUE);
+    WdfTimerStop(Dev->PollTimer, TRUE); /* the callback that the first call waited for may have started it again */
     Dev->Handshaked = FALSE;
     return STATUS_SUCCESS;
 }
@@ -274,7 +319,9 @@ NTSTATUS JcRailEvtDeviceAdd(_In_ WDFDRIVER Driver, _Inout_ PWDFDEVICE_INIT Devic
     Dev = JcRailGetContext(device);
     Dev->Device = device;
 
-    WDF_TIMER_CONFIG_INIT_PERIODIC(&timerCfg, JcRailEvtPollTimer, JC_POLL_INTERVAL_MS);
+    /* The framework does not allow a period on a PASSIVE_LEVEL timer, so the callback restarts it. */
+    WDF_TIMER_CONFIG_INIT(&timerCfg, JcRailEvtPollTimer);
+    timerCfg.AutomaticSerialization = FALSE;
     WDF_OBJECT_ATTRIBUTES_INIT(&attrs);
     attrs.ParentObject = device;
     attrs.ExecutionLevel = WdfExecutionLevelPassive;

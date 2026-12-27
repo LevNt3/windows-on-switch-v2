@@ -17,6 +17,8 @@
 #define SWBT_HCD_PATH       L"\\SystemRoot\\System32\\drivers\\SwitchWOA\\BCM4356A3.hcd"
 #define SWBT_HCD_MAX_BYTES  (256u * 1024u)
 #define SWBT_POOL_TAG       'tBwI'
+#define SWBT_READ_WAIT_MS   100u
+#define SWBT_REPLY_TRIES    10u     /* times SWBT_READ_WAIT_MS */
 
 typedef struct _SWBT_DEVICE {
     WDFDEVICE       Device;
@@ -26,6 +28,15 @@ typedef struct _SWBT_DEVICE {
     BOOLEAN         HasUartConn;
     BOOLEAN         PatchLoaded;
     ULONG           ActiveBaud;
+    WDFQUEUE        EventReads;     /* BthMini reads that wait for an event or for ACL data */
+    WDFQUEUE        AclReads;
+    KEVENT          ReadQueued;
+    PETHREAD        Reader;
+    volatile BOOLEAN StopReader;
+    BCM_H4_RX       Rx;             /* used by D0Entry, then only by the reader thread */
+    UCHAR           Chunk[64];
+    ULONG           ChunkLen;
+    ULONG           ChunkPos;
 } SWBT_DEVICE, *PSWBT_DEVICE;
 
 typedef struct _SWBT_CHILD_PDO_ID {
@@ -42,14 +53,24 @@ EVT_WDF_DEVICE_RELEASE_HARDWARE         SwBtEvtReleaseHardware;
 EVT_WDF_DEVICE_D0_ENTRY                 SwBtEvtD0Entry;
 EVT_WDF_DEVICE_D0_EXIT                  SwBtEvtD0Exit;
 EVT_WDF_CHILD_LIST_CREATE_DEVICE        SwBtEvtCreateChildPdo;
-EVT_WDF_IO_QUEUE_IO_DEVICE_CONTROL      SwBtEvtChildIoDeviceControl;
+EVT_WDF_IO_QUEUE_IO_INTERNAL_DEVICE_CONTROL SwBtEvtChildIoctl;
+KSTART_ROUTINE                          SwBtReaderThread;
 
 static NTSTATUS BtSetUartBaud(WDFIOTARGET Target, ULONG Baud, BOOLEAN HwFlow)
 {
     SERIAL_BAUD_RATE br;
     SERIAL_HANDFLOW hf;
+    SERIAL_TIMEOUTS to = { 0 };
     WDF_MEMORY_DESCRIPTOR desc;
     NTSTATUS status;
+
+    /* A read returns what has arrived, or waits up to SWBT_READ_WAIT_MS for the first byte. */
+    to.ReadIntervalTimeout        = MAXULONG;
+    to.ReadTotalTimeoutMultiplier = MAXULONG;
+    to.ReadTotalTimeoutConstant   = SWBT_READ_WAIT_MS;
+    WDF_MEMORY_DESCRIPTOR_INIT_BUFFER(&desc, &to, sizeof(to));
+    status = WdfIoTargetSendIoctlSynchronously(Target, NULL, IOCTL_SERIAL_SET_TIMEOUTS, &desc, NULL, NULL, NULL);
+    if (!NT_SUCCESS(status)) return status;
 
     br.BaudRate = Baud;
     WDF_MEMORY_DESCRIPTOR_INIT_BUFFER(&desc, &br, sizeof(br));
@@ -67,26 +88,57 @@ static NTSTATUS BtSetUartBaud(WDFIOTARGET Target, ULONG Baud, BOOLEAN HwFlow)
     return WdfIoTargetSendIoctlSynchronously(Target, NULL, IOCTL_SERIAL_SET_HANDFLOW, &desc, NULL, NULL, NULL);
 }
 
-static NTSTATUS BtSendHciCmdSync(
-    WDFIOTARGET Target, const UCHAR *H4Cmd, ULONG CmdLen, UCHAR *EvtBuf, ULONG EvtCap, PULONG EvtLen)
+static VOID BtSleep(LONG Ms)
+{
+    LARGE_INTEGER delay;
+    delay.QuadPart = -10000LL * Ms;
+    KeDelayExecutionThread(KernelMode, FALSE, &delay);
+}
+
+static NTSTATUS BtWrite(PSWBT_DEVICE Dev, PVOID Data, ULONG Len)
 {
     WDF_MEMORY_DESCRIPTOR mem;
     WDF_REQUEST_SEND_OPTIONS opts;
-    ULONG_PTR got = 0;
-    NTSTATUS status;
-
-    WDF_MEMORY_DESCRIPTOR_INIT_BUFFER(&mem, (PVOID)H4Cmd, CmdLen);
+    WDF_MEMORY_DESCRIPTOR_INIT_BUFFER(&mem, Data, Len);
     WDF_REQUEST_SEND_OPTIONS_INIT(&opts, WDF_REQUEST_SEND_OPTION_TIMEOUT);
     WDF_REQUEST_SEND_OPTIONS_SET_TIMEOUT(&opts, WDF_REL_TIMEOUT_IN_MS(1000));
-    status = WdfIoTargetSendWriteSynchronously(Target, NULL, &mem, NULL, &opts, NULL);
-    if (!NT_SUCCESS(status)) return status;
+    return WdfIoTargetSendWriteSynchronously(Dev->UartTarget, NULL, &mem, NULL, &opts, NULL);
+}
 
-    WDF_MEMORY_DESCRIPTOR_INIT_BUFFER(&mem, EvtBuf, EvtCap);
-    status = WdfIoTargetSendReadSynchronously(Target, NULL, &mem, NULL, &opts, &got);
-    *EvtLen = (ULONG)got;
-    if (NT_SUCCESS(status) && got >= 7 && EvtBuf[0] == BCM_H4_EVT_PKT &&
-        EvtBuf[1] == HCI_EVT_COMMAND_COMPLETE && EvtBuf[6] == 0) {
-        return STATUS_SUCCESS;
+/* Fills Dev->Rx with the next packet. STATUS_TIMEOUT: nothing came for SWBT_READ_WAIT_MS, call again. */
+static NTSTATUS BtReadPacket(PSWBT_DEVICE Dev)
+{
+    for (;;) {
+        WDF_MEMORY_DESCRIPTOR mem;
+        ULONG_PTR got = 0;
+        NTSTATUS status;
+
+        while (Dev->ChunkPos < Dev->ChunkLen) {
+            if (BcmH4Feed(&Dev->Rx, Dev->Chunk[Dev->ChunkPos++])) return STATUS_SUCCESS;
+        }
+        WDF_MEMORY_DESCRIPTOR_INIT_BUFFER(&mem, Dev->Chunk, sizeof(Dev->Chunk));
+        status = WdfIoTargetSendReadSynchronously(Dev->UartTarget, NULL, &mem, NULL, NULL, &got);
+        if (!NT_SUCCESS(status)) return status;
+        Dev->ChunkPos = 0;
+        Dev->ChunkLen = (ULONG)got;
+        if (got == 0) return STATUS_TIMEOUT;
+    }
+}
+
+/* Only while the reader thread is not running */
+static NTSTATUS BtSendHciCmdSync(PSWBT_DEVICE Dev, UCHAR *H4Cmd, ULONG CmdLen)
+{
+    USHORT opcode = (USHORT)(H4Cmd[1] | (H4Cmd[2] << 8));
+    ULONG tries = 0;
+    NTSTATUS status = BtWrite(Dev, H4Cmd, CmdLen);
+
+    while (NT_SUCCESS(status) && tries++ < SWBT_REPLY_TRIES) {
+        BOOLEAN ok;
+        status = BtReadPacket(Dev);
+        if (status != STATUS_SUCCESS) continue;
+        ok = (BOOLEAN)BcmIsCommandOk(&Dev->Rx, opcode);
+        Dev->Rx.Type = 0;
+        if (ok) return STATUS_SUCCESS;
     }
     return NT_SUCCESS(status) ? STATUS_IO_DEVICE_ERROR : status;
 }
@@ -99,9 +151,9 @@ static NTSTATUS BtLoadAndFlashHcd(PSWBT_DEVICE Dev)
     FILE_STANDARD_INFORMATION fsi;
     HANDLE file = NULL;
     UCHAR *buf = NULL;
-    ULONG size = 0, recCount = 0, off = 0;
-    UCHAR h4[260], evt[260];
-    ULONG evtLen = 0;
+    ULONG size = 0, off = 0;
+    u32_t recCount = 0;
+    UCHAR h4[260];
     NTSTATUS status;
 
     RtlInitUnicodeString(&path, SWBT_HCD_PATH);
@@ -133,28 +185,70 @@ static NTSTATUS BtLoadAndFlashHcd(PSWBT_DEVICE Dev)
 
     {
         USHORT len = BcmBuildHciCommand(h4, BCM_OP_DOWNLOAD_MINIDRIVER, NULL, 0);
-        status = BtSendHciCmdSync(Dev->UartTarget, h4, len, evt, sizeof(evt), &evtLen);
+        status = BtSendHciCmdSync(Dev, h4, len);
+        BtSleep(50);
     }
 
     while (NT_SUCCESS(status) && off + 3u <= size) {
         USHORT op   = (USHORT)(buf[off] | ((USHORT)buf[off + 1u] << 8));
         UCHAR  plen = buf[off + 2u];
         USHORT len  = BcmBuildHciCommand(h4, op, &buf[off + 3u], plen);
-        status = BtSendHciCmdSync(Dev->UartTarget, h4, len, evt, sizeof(evt), &evtLen);
+        status = BtSendHciCmdSync(Dev, h4, len);
         off += 3u + plen;
     }
 
     ExFreePoolWithTag(buf, SWBT_POOL_TAG);
     if (NT_SUCCESS(status)) {
-        LARGE_INTEGER delay;
-        delay.QuadPart = -250LL * 10000LL;
-        KeDelayExecutionThread(KernelMode, FALSE, &delay);
-        Dev->PatchLoaded = TRUE;
+        USHORT len = BcmBuildHciCommand(h4, HCI_OP_RESET, NULL, 0);
+        BtSleep(250); /* the new firmware boots */
+        status = BtSendHciCmdSync(Dev, h4, len);
+        Dev->PatchLoaded = NT_SUCCESS(status);
     }
     return status;
 }
 
-VOID SwBtEvtChildIoDeviceControl(
+/* Hands Dev->Rx to a waiting BthMini read. While none waits, the UART's flow control holds the chip back. */
+static VOID BtDeliverPacket(PSWBT_DEVICE Dev)
+{
+    WDFQUEUE queue = (Dev->Rx.Type == BCM_H4_EVT_PKT) ? Dev->EventReads : Dev->AclReads;
+    size_t need = FIELD_OFFSET(BTHX_HCI_READ_WRITE_CONTEXT, Data) + Dev->Rx.Len;
+    PBTHX_HCI_READ_WRITE_CONTEXT ctx;
+    WDFREQUEST request;
+    NTSTATUS status;
+
+    while (!NT_SUCCESS(WdfIoQueueRetrieveNextRequest(queue, &request))) {
+        LARGE_INTEGER wait;
+        wait.QuadPart = -10000LL * SWBT_READ_WAIT_MS;
+        if (Dev->StopReader) return;
+        (VOID)KeWaitForSingleObject(&Dev->ReadQueued, Executive, KernelMode, FALSE, &wait);
+    }
+    status = WdfRequestRetrieveOutputBuffer(request, need, (PVOID *)&ctx, NULL);
+    if (NT_SUCCESS(status)) {
+        ctx->DataLen = Dev->Rx.Len;
+        ctx->Type    = Dev->Rx.Type;
+        RtlCopyMemory(ctx->Data, Dev->Rx.Data, Dev->Rx.Len);
+    }
+    WdfRequestCompleteWithInformation(request, status, NT_SUCCESS(status) ? need : 0);
+}
+
+VOID SwBtReaderThread(_In_ PVOID Context)
+{
+    PSWBT_DEVICE Dev = (PSWBT_DEVICE)Context;
+
+    while (!Dev->StopReader) {
+        NTSTATUS status = BtReadPacket(Dev);
+        if (status == STATUS_SUCCESS) {
+            BtDeliverPacket(Dev);
+            Dev->Rx.Type = 0;
+        } else if (!NT_SUCCESS(status)) {
+            BtSleep(SWBT_READ_WAIT_MS); /* do not spin on a broken UART */
+        }
+    }
+    PsTerminateSystemThread(STATUS_SUCCESS);
+}
+
+/* BthMini uses internal IOCTLs. The queue runs this at PASSIVE_LEVEL. */
+VOID SwBtEvtChildIoctl(
     _In_ WDFQUEUE Queue, _In_ WDFREQUEST Request,
     _In_ size_t OutputBufferLength, _In_ size_t InputBufferLength, _In_ ULONG IoControlCode)
 {
@@ -166,16 +260,13 @@ VOID SwBtEvtChildIoDeviceControl(
     UNREFERENCED_PARAMETER(InputBufferLength);
 
     switch (IoControlCode) {
-    case IOCTL_BTHX_GET_VERSION: {
-        PBTHX_VERSION ver;
+    case IOCTL_BTHX_GET_VERSION:
         status = WdfRequestRetrieveOutputBuffer(Request, sizeof(BTHX_VERSION), &outBuf, NULL);
         if (NT_SUCCESS(status)) {
-            ver = (PBTHX_VERSION)outBuf;
-            ver->Version = BTHX_DDI_VERSION_1;
+            ((PBTHX_VERSION)outBuf)->Version = BTHX_DDI_VERSION_1;
             info = sizeof(BTHX_VERSION);
         }
         break;
-    }
     case IOCTL_BTHX_SET_VERSION:
         status = STATUS_SUCCESS;
         break;
@@ -184,41 +275,60 @@ VOID SwBtEvtChildIoDeviceControl(
         status = WdfRequestRetrieveOutputBuffer(Request, sizeof(BTHX_CAPABILITIES), &outBuf, NULL);
         if (NT_SUCCESS(status)) {
             caps = (PBTHX_CAPABILITIES)outBuf;
-            RtlZeroMemory(caps, sizeof(*caps));
-            caps->MaxAclTransferInSize = 1021u;
-            caps->ScoSupport           = BthxScoSupportHciBypass;
+            RtlZeroMemory(caps, sizeof(*caps)); /* no idle or wake support */
+            caps->MaxAclTransferInSize = BCM_ACL_MAX_BYTES;
+            caps->ScoSupport           = ScoSupportHCIBypass;
             caps->MaxScoChannels       = 1u;
-            caps->IsDeviceIdleCapable  = TRUE;
-            caps->IsDeviceWakeCapable  = TRUE;
             info = sizeof(BTHX_CAPABILITIES);
         }
         break;
     }
     case IOCTL_BTHX_WRITE_HCI: {
+        const size_t head = FIELD_OFFSET(BTHX_HCI_READ_WRITE_CONTEXT, Data);
         PBTHX_HCI_READ_WRITE_CONTEXT ctx;
-        status = WdfRequestRetrieveInputBuffer(Request, sizeof(BTHX_HCI_READ_WRITE_CONTEXT), &inBuf, NULL);
-        if (NT_SUCCESS(status)) {
-            WDF_MEMORY_DESCRIPTOR mem;
-            ctx = (PBTHX_HCI_READ_WRITE_CONTEXT)inBuf;
-            WDF_MEMORY_DESCRIPTOR_INIT_BUFFER(&mem, ctx->Data, ctx->DataLen);
-            status = WdfIoTargetSendWriteSynchronously(Dev->UartTarget, NULL, &mem, NULL, NULL, NULL);
-            if (NT_SUCCESS(status)) info = ctx->DataLen;
+        UCHAR *h4;
+        size_t inLen = 0;
+        status = WdfRequestRetrieveInputBuffer(Request, head, &inBuf, &inLen);
+        if (!NT_SUCCESS(status)) break;
+        status = WdfRequestRetrieveOutputBuffer(Request, sizeof(ULONG), &outBuf, NULL);
+        if (!NT_SUCCESS(status)) break;
+        ctx = (PBTHX_HCI_READ_WRITE_CONTEXT)inBuf;
+        if (ctx->DataLen > inLen - head || ctx->DataLen > MAXUSHORT ||
+            (ctx->Type != HciPacketCommand && ctx->Type != HciPacketAclData)) {
+            status = STATUS_INVALID_PARAMETER;
+            break;
         }
+        h4 = (UCHAR *)ExAllocatePool2(POOL_FLAG_NON_PAGED, ctx->DataLen + 1u, SWBT_POOL_TAG);
+        if (h4 == NULL) {
+            status = STATUS_INSUFFICIENT_RESOURCES;
+            break;
+        }
+        h4[0] = ctx->Type; /* BTHX packet types are the H4 type bytes */
+        RtlCopyMemory(&h4[1], ctx->Data, ctx->DataLen);
+        status = BtWrite(Dev, h4, ctx->DataLen + 1u);
+        if (NT_SUCCESS(status)) {
+            *(PULONG)outBuf = ctx->DataLen;
+            info = sizeof(ULONG);
+        }
+        ExFreePoolWithTag(h4, SWBT_POOL_TAG);
         break;
     }
     case IOCTL_BTHX_READ_HCI: {
-        PBTHX_HCI_READ_WRITE_CONTEXT ctx;
-        status = WdfRequestRetrieveOutputBuffer(Request, sizeof(BTHX_HCI_READ_WRITE_CONTEXT), &outBuf, NULL);
+        WDF_REQUEST_FORWARD_OPTIONS fwd;
+        UCHAR type;
+        status = WdfRequestRetrieveInputBuffer(Request, sizeof(UCHAR), &inBuf, NULL);
+        if (!NT_SUCCESS(status)) break;
+        type = *(UCHAR *)inBuf;
+        if (type != HciPacketEvent && type != HciPacketAclData) {
+            status = STATUS_INVALID_PARAMETER;
+            break;
+        }
+        WDF_REQUEST_FORWARD_OPTIONS_INIT(&fwd);
+        status = WdfRequestForwardToParentDeviceIoQueue(
+            Request, type == HciPacketEvent ? Dev->EventReads : Dev->AclReads, &fwd);
         if (NT_SUCCESS(status)) {
-            WDF_MEMORY_DESCRIPTOR mem;
-            ULONG_PTR read = 0;
-            ctx = (PBTHX_HCI_READ_WRITE_CONTEXT)outBuf;
-            WDF_MEMORY_DESCRIPTOR_INIT_BUFFER(&mem, ctx->Data, ctx->DataLen);
-            status = WdfIoTargetSendReadSynchronously(Dev->UartTarget, NULL, &mem, NULL, NULL, &read);
-            if (NT_SUCCESS(status)) {
-                ctx->DataLen = (ULONG)read;
-                info = sizeof(BTHX_HCI_READ_WRITE_CONTEXT) + (size_t)read;
-            }
+            KeSetEvent(&Dev->ReadQueued, IO_NO_INCREMENT, FALSE);
+            return;
         }
         break;
     }
@@ -234,14 +344,16 @@ NTSTATUS SwBtEvtCreateChildPdo(
     _In_ PWDFDEVICE_INIT ChildInit)
 {
     WDF_IO_QUEUE_CONFIG qCfg;
+    WDF_OBJECT_ATTRIBUTES attrs;
     WDFDEVICE child;
+    DECLARE_CONST_UNICODE_STRING(devId, L"SwitchBtHci\\BthMini");
     DECLARE_CONST_UNICODE_STRING(hwId, L"MS_BTHX_BTHMINI");
     DECLARE_CONST_UNICODE_STRING(instId, L"SwitchV2IowaBthMini");
     NTSTATUS status;
     UNREFERENCED_PARAMETER(ChildList);
     UNREFERENCED_PARAMETER(IdentificationDescription);
 
-    status = WdfPdoInitAssignDeviceID(ChildInit, &hwId);
+    status = WdfPdoInitAssignDeviceID(ChildInit, &devId);
     if (!NT_SUCCESS(status)) return status;
     status = WdfPdoInitAddHardwareID(ChildInit, &hwId);
     if (!NT_SUCCESS(status)) return status;
@@ -256,8 +368,10 @@ NTSTATUS SwBtEvtCreateChildPdo(
 
     WDF_IO_QUEUE_CONFIG_INIT_DEFAULT_QUEUE(&qCfg, WdfIoQueueDispatchParallel);
     qCfg.PowerManaged = WdfFalse;
-    qCfg.EvtIoDeviceControl = SwBtEvtChildIoDeviceControl;
-    return WdfIoQueueCreate(child, &qCfg, WDF_NO_OBJECT_ATTRIBUTES, WDF_NO_HANDLE);
+    qCfg.EvtIoInternalDeviceControl = SwBtEvtChildIoctl;
+    WDF_OBJECT_ATTRIBUTES_INIT(&attrs);
+    attrs.ExecutionLevel = WdfExecutionLevelPassive;
+    return WdfIoQueueCreate(child, &qCfg, &attrs, WDF_NO_HANDLE);
 }
 
 NTSTATUS SwBtEvtPrepareHardware(
@@ -294,6 +408,7 @@ NTSTATUS SwBtEvtPrepareHardware(
     if (!NT_SUCCESS(status)) return status;
 
     WDF_IO_TARGET_OPEN_PARAMS_INIT_OPEN_BY_NAME(&openParams, &path, GENERIC_READ | GENERIC_WRITE);
+    openParams.CreateDisposition = FILE_OPEN;
     return WdfIoTargetOpen(Dev->UartTarget, &openParams);
 }
 
@@ -311,27 +426,37 @@ NTSTATUS SwBtEvtReleaseHardware(_In_ WDFDEVICE Device, _In_ WDFCMRESLIST Resourc
 NTSTATUS SwBtEvtD0Entry(_In_ WDFDEVICE Device, _In_ WDF_POWER_DEVICE_STATE PreviousState)
 {
     PSWBT_DEVICE Dev = SwBtGetContext(Device);
-    UCHAR cmd[16], evt[260];
-    ULONG evtLen = 0;
+    UCHAR cmd[16];
+    HANDLE thread;
     USHORT len;
     NTSTATUS status;
     UNREFERENCED_PARAMETER(PreviousState);
 
+    Dev->Rx.Type = 0;
+    Dev->ChunkLen = Dev->ChunkPos = 0;
     Dev->ActiveBaud = BCM_BT_BAUD_ROM;
-    (VOID)BtSetUartBaud(Dev->UartTarget, BCM_BT_BAUD_ROM, FALSE);
+    status = BtSetUartBaud(Dev->UartTarget, BCM_BT_BAUD_ROM, FALSE);
+    if (!NT_SUCCESS(status)) return status;
 
     len = BcmBuildHciCommand(cmd, HCI_OP_RESET, NULL, 0);
-    status = BtSendHciCmdSync(Dev->UartTarget, cmd, len, evt, sizeof(evt), &evtLen);
+    status = BtSendHciCmdSync(Dev, cmd, len);
     if (!NT_SUCCESS(status)) return status;
 
     status = BtLoadAndFlashHcd(Dev);
     if (!NT_SUCCESS(status)) return status;
 
     len = BcmBuildBaudUpdateCmd(cmd, BCM_BT_BAUD_HS);
-    if (NT_SUCCESS(BtSendHciCmdSync(Dev->UartTarget, cmd, len, evt, sizeof(evt), &evtLen))) {
-        (VOID)BtSetUartBaud(Dev->UartTarget, BCM_BT_BAUD_HS, TRUE);
+    if (NT_SUCCESS(BtSendHciCmdSync(Dev, cmd, len))) {
+        status = BtSetUartBaud(Dev->UartTarget, BCM_BT_BAUD_HS, TRUE);
+        if (!NT_SUCCESS(status)) return status;
         Dev->ActiveBaud = BCM_BT_BAUD_HS;
     }
+
+    Dev->StopReader = FALSE;
+    status = PsCreateSystemThread(&thread, THREAD_ALL_ACCESS, NULL, NULL, NULL, SwBtReaderThread, Dev);
+    if (!NT_SUCCESS(status)) return status;
+    (VOID)ObReferenceObjectByHandle(thread, SYNCHRONIZE, *PsThreadType, KernelMode, (PVOID *)&Dev->Reader, NULL);
+    ZwClose(thread);
 
     {
         SWBT_CHILD_PDO_ID childId;
@@ -346,11 +471,16 @@ NTSTATUS SwBtEvtD0Exit(_In_ WDFDEVICE Device, _In_ WDF_POWER_DEVICE_STATE Target
 {
     PSWBT_DEVICE Dev = SwBtGetContext(Device);
     UNREFERENCED_PARAMETER(TargetState);
+    if (Dev->Reader != NULL) {
+        Dev->StopReader = TRUE;
+        (VOID)KeWaitForSingleObject(Dev->Reader, Executive, KernelMode, FALSE, NULL);
+        ObDereferenceObject(Dev->Reader);
+        Dev->Reader = NULL;
+    }
     if (Dev->UartTarget != NULL && Dev->ActiveBaud != BCM_BT_BAUD_ROM) {
-        UCHAR cmd[16], evt[64];
-        ULONG evtLen = 0;
+        UCHAR cmd[16];
         USHORT len = BcmBuildBaudUpdateCmd(cmd, BCM_BT_BAUD_ROM);
-        (VOID)BtSendHciCmdSync(Dev->UartTarget, cmd, len, evt, sizeof(evt), &evtLen);
+        (VOID)BtSendHciCmdSync(Dev, cmd, len);
         (VOID)BtSetUartBaud(Dev->UartTarget, BCM_BT_BAUD_ROM, FALSE);
         Dev->ActiveBaud = BCM_BT_BAUD_ROM;
     }
@@ -361,6 +491,7 @@ NTSTATUS SwBtEvtDeviceAdd(_In_ WDFDRIVER Driver, _Inout_ PWDFDEVICE_INIT DeviceI
 {
     WDF_PNPPOWER_EVENT_CALLBACKS pnp;
     WDF_CHILD_LIST_CONFIG childCfg;
+    WDF_IO_QUEUE_CONFIG qCfg;
     WDF_OBJECT_ATTRIBUTES attrs;
     PSWBT_DEVICE Dev;
     WDFDEVICE device;
@@ -386,7 +517,13 @@ NTSTATUS SwBtEvtDeviceAdd(_In_ WDFDRIVER Driver, _Inout_ PWDFDEVICE_INIT DeviceI
     Dev = SwBtGetContext(device);
     Dev->Device    = device;
     Dev->ChildList = WdfFdoGetDefaultChildList(device);
-    return STATUS_SUCCESS;
+    KeInitializeEvent(&Dev->ReadQueued, SynchronizationEvent, FALSE);
+
+    WDF_IO_QUEUE_CONFIG_INIT(&qCfg, WdfIoQueueDispatchManual);
+    qCfg.PowerManaged = WdfFalse;
+    status = WdfIoQueueCreate(device, &qCfg, WDF_NO_OBJECT_ATTRIBUTES, &Dev->EventReads);
+    if (!NT_SUCCESS(status)) return status;
+    return WdfIoQueueCreate(device, &qCfg, WDF_NO_OBJECT_ATTRIBUTES, &Dev->AclReads);
 }
 
 NTSTATUS DriverEntry(_In_ PDRIVER_OBJECT DriverObject, _In_ PUNICODE_STRING RegistryPath)

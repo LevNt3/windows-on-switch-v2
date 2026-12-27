@@ -13,13 +13,13 @@
 
 #include "Max17050Regs.h"
 
-#define SWBAT_POOL_TAG                  'tBwS'
 #define SWBAT_MAX_CONNECTIONS           3u
 
 typedef struct _SWBAT_DEVICE {
     WDFDEVICE       Device;
     PVOID           ClassHandle;
     WDFIOTARGET     GaugeTarget;
+    WDFWAITLOCK     ClassLock; /* no IOCTL may be inside battc.sys while it unloads */
     LARGE_INTEGER   ConnIds[SWBAT_MAX_CONNECTIONS];
     ULONG           ConnCount;
     ULONG           BatteryTag;
@@ -35,14 +35,16 @@ EVT_WDF_DRIVER_DEVICE_ADD           SwBatEvtDeviceAdd;
 EVT_WDF_DEVICE_PREPARE_HARDWARE     SwBatEvtPrepareHardware;
 EVT_WDF_DEVICE_RELEASE_HARDWARE     SwBatEvtReleaseHardware;
 EVT_WDF_DEVICE_D0_ENTRY             SwBatEvtD0Entry;
-EVT_WDF_IO_QUEUE_IO_DEVICE_CONTROL  SwBatEvtIoDeviceControl;
+EVT_WDF_DEVICE_SELF_MANAGED_IO_INIT     SwBatEvtSelfManagedIoInit;
+EVT_WDF_DEVICE_SELF_MANAGED_IO_CLEANUP  SwBatEvtSelfManagedIoCleanup;
+EVT_WDFDEVICE_WDM_IRP_PREPROCESS    SwBatEvtDeviceControlIrp;
 
-BCLASS_QUERY_TAG                    SwBatQueryTag;
-BCLASS_QUERY_INFORMATION            SwBatQueryInformation;
-BCLASS_QUERY_STATUS                 SwBatQueryStatus;
-BCLASS_SET_STATUS_NOTIFY            SwBatSetStatusNotify;
-BCLASS_DISABLE_STATUS_NOTIFY        SwBatDisableStatusNotify;
-BCLASS_SET_INFORMATION              SwBatSetInformation;
+BCLASS_QUERY_TAG_CALLBACK SwBatQueryTag;
+BCLASS_QUERY_INFORMATION_CALLBACK SwBatQueryInformation;
+BCLASS_QUERY_STATUS_CALLBACK SwBatQueryStatus;
+BCLASS_SET_STATUS_NOTIFY_CALLBACK SwBatSetStatusNotify;
+BCLASS_DISABLE_STATUS_NOTIFY_CALLBACK SwBatDisableStatusNotify;
+BCLASS_SET_INFORMATION_CALLBACK SwBatSetInformation;
 
 static NTSTATUS SwBatReadReg16(WDFIOTARGET Target, UCHAR Reg, USHORT *OutVal)
 {
@@ -85,6 +87,7 @@ static NTSTATUS OpenResHubTarget(WDFDEVICE Device, LARGE_INTEGER ConnId, WDFIOTA
 
     WDF_IO_TARGET_OPEN_PARAMS_INIT_OPEN_BY_NAME(&openParams, &path, GENERIC_READ | GENERIC_WRITE);
     openParams.ShareAccess = FILE_SHARE_READ | FILE_SHARE_WRITE;
+    openParams.CreateDisposition = FILE_OPEN;
     status = WdfIoTargetOpen(target, &openParams);
     if (!NT_SUCCESS(status)) {
         WdfObjectDelete(target);
@@ -213,7 +216,9 @@ NTSTATUS SwBatQueryStatus(_In_ PVOID Context, _In_ ULONG BatteryTag, _Out_ PBATT
     if (!NT_SUCCESS(status)) return status;
     status = SwBatReadReg16(dev->GaugeTarget, MAX17050_REG_CURRENT, &rawCurr);
     if (!NT_SUCCESS(status)) return status;
-    (VOID)SwBatReadReg16(dev->GaugeTarget, MAX17050_REG_REPSOC, &rawSoc);
+    /* A failed read must not look like 0 %: Windows shuts down on BATTERY_CRITICAL. */
+    status = SwBatReadReg16(dev->GaugeTarget, MAX17050_REG_REPSOC, &rawSoc);
+    if (!NT_SUCCESS(status)) return status;
 
     vcellMv = Max17050RawToMv(rawVcell);
     capMwh  = Max17050MahToMwh(Max17050RawToMah(rawCap));
@@ -261,24 +266,23 @@ NTSTATUS SwBatSetInformation(_In_ PVOID Context, _In_ ULONG BatteryTag, _In_ BAT
     return STATUS_NOT_SUPPORTED;
 }
 
-VOID SwBatEvtIoDeviceControl(
-    _In_ WDFQUEUE Queue, _In_ WDFREQUEST Request,
-    _In_ size_t OutputBufferLength, _In_ size_t InputBufferLength, _In_ ULONG IoControlCode)
+/* battc.sys completes the IRPs it accepts by itself, so they must not become framework requests. */
+NTSTATUS SwBatEvtDeviceControlIrp(_In_ WDFDEVICE Device, _Inout_ PIRP Irp)
 {
-    PSWBAT_DEVICE dev = SwBatGetContext(WdfIoQueueGetDevice(Queue));
-    NTSTATUS status;
-    UNREFERENCED_PARAMETER(OutputBufferLength);
-    UNREFERENCED_PARAMETER(InputBufferLength);
-    UNREFERENCED_PARAMETER(IoControlCode);
+    PSWBAT_DEVICE dev = SwBatGetContext(Device);
+    NTSTATUS status = STATUS_NOT_SUPPORTED;
 
+    WdfWaitLockAcquire(dev->ClassLock, NULL);
     if (dev->ClassHandle != NULL) {
-        status = BatteryClassIoctl(dev->ClassHandle, WdfRequestWdmGetIrp(Request));
-        if (status != STATUS_NOT_SUPPORTED) {
-            WdfRequestComplete(Request, status);
-            return;
-        }
+        status = BatteryClassIoctl(dev->ClassHandle, Irp);
     }
-    WdfRequestComplete(Request, STATUS_INVALID_DEVICE_REQUEST);
+    WdfWaitLockRelease(dev->ClassLock);
+
+    if (status == STATUS_NOT_SUPPORTED) {
+        IoSkipCurrentIrpStackLocation(Irp);
+        status = WdfDeviceWdmDispatchPreprocessedIrp(Device, Irp);
+    }
+    return status;
 }
 
 NTSTATUS SwBatEvtPrepareHardware(
@@ -286,7 +290,6 @@ NTSTATUS SwBatEvtPrepareHardware(
 {
     PSWBAT_DEVICE dev = SwBatGetContext(Device);
     ULONG i, count = WdfCmResourceListGetCount(ResourcesTranslated);
-    NTSTATUS status;
     UNREFERENCED_PARAMETER(ResourcesRaw);
 
     dev->ConnCount = 0;
@@ -303,36 +306,51 @@ NTSTATUS SwBatEvtPrepareHardware(
     if (dev->ConnCount == 0) return STATUS_DEVICE_CONFIGURATION_ERROR;
 
     /* Connection 0 on _SB.BAT0 is MAX17050 (0x36 on I2C1) */
-    status = OpenResHubTarget(Device, dev->ConnIds[0], &dev->GaugeTarget);
-    if (!NT_SUCCESS(status)) return status;
+    return OpenResHubTarget(Device, dev->ConnIds[0], &dev->GaugeTarget);
+}
 
-    {
-        BATTERY_MINIPORT_INFO_V1_1 minfo;
-        RtlZeroMemory(&minfo, sizeof(minfo));
-        minfo.MajorVersion          = BATTERY_CLASS_MAJOR_VERSION;
-        minfo.MinorVersion          = BATTERY_CLASS_MINOR_VERSION_1;
-        minfo.Context               = dev;
-        minfo.QueryTag              = SwBatQueryTag;
-        minfo.QueryInformation      = SwBatQueryInformation;
-        minfo.SetInformation        = SwBatSetInformation;
-        minfo.QueryStatus           = SwBatQueryStatus;
-        minfo.SetStatusNotify       = SwBatSetStatusNotify;
-        minfo.DisableStatusNotify   = SwBatDisableStatusNotify;
-        minfo.Pdo                   = WdfDeviceWdmGetPhysicalDevice(Device);
-        minfo.DeviceName            = NULL;
-        status = BatteryClassInitializeDevice((PBATTERY_MINIPORT_INFO)&minfo, &dev->ClassHandle);
-    }
+/* Runs after the first D0Entry, so the gauge answers as soon as Windows sees the battery. */
+NTSTATUS SwBatEvtSelfManagedIoInit(_In_ WDFDEVICE Device)
+{
+    PSWBAT_DEVICE dev = SwBatGetContext(Device);
+    BATTERY_MINIPORT_INFO_V1_1 minfo;
+    NTSTATUS status;
+
+    RtlZeroMemory(&minfo, sizeof(minfo));
+    minfo.MajorVersion          = BATTERY_CLASS_MAJOR_VERSION;
+    minfo.MinorVersion          = BATTERY_CLASS_MINOR_VERSION_1;
+    minfo.Context               = dev;
+    minfo.QueryTag              = SwBatQueryTag;
+    minfo.QueryInformation      = SwBatQueryInformation;
+    minfo.SetInformation        = SwBatSetInformation;
+    minfo.QueryStatus           = SwBatQueryStatus;
+    minfo.SetStatusNotify       = SwBatSetStatusNotify;
+    minfo.DisableStatusNotify   = SwBatDisableStatusNotify;
+    minfo.Pdo                   = WdfDeviceWdmGetPhysicalDevice(Device);
+    minfo.DeviceName            = NULL;
+
+    WdfWaitLockAcquire(dev->ClassLock, NULL);
+    status = BatteryClassInitializeDevice((PBATTERY_MINIPORT_INFO)&minfo, &dev->ClassHandle);
+    WdfWaitLockRelease(dev->ClassLock);
     return status;
+}
+
+VOID SwBatEvtSelfManagedIoCleanup(_In_ WDFDEVICE Device)
+{
+    PSWBAT_DEVICE dev = SwBatGetContext(Device);
+
+    WdfWaitLockAcquire(dev->ClassLock, NULL);
+    if (dev->ClassHandle != NULL) {
+        (VOID)BatteryClassUnload(dev->ClassHandle);
+        dev->ClassHandle = NULL;
+    }
+    WdfWaitLockRelease(dev->ClassLock);
 }
 
 NTSTATUS SwBatEvtReleaseHardware(_In_ WDFDEVICE Device, _In_ WDFCMRESLIST ResourcesTranslated)
 {
     PSWBAT_DEVICE dev = SwBatGetContext(Device);
     UNREFERENCED_PARAMETER(ResourcesTranslated);
-    if (dev->ClassHandle != NULL) {
-        BatteryClassUnload(dev->ClassHandle);
-        dev->ClassHandle = NULL;
-    }
     if (dev->GaugeTarget != NULL) {
         WdfIoTargetClose(dev->GaugeTarget);
         dev->GaugeTarget = NULL;
@@ -375,7 +393,6 @@ NTSTATUS SwBatEvtDeviceAdd(_In_ WDFDRIVER Driver, _Inout_ PWDFDEVICE_INIT Device
 {
     WDF_PNPPOWER_EVENT_CALLBACKS pnpCallbacks;
     WDF_OBJECT_ATTRIBUTES attrs;
-    WDF_IO_QUEUE_CONFIG queueConfig;
     WDFDEVICE device;
     NTSTATUS status;
     UNREFERENCED_PARAMETER(Driver);
@@ -386,7 +403,13 @@ NTSTATUS SwBatEvtDeviceAdd(_In_ WDFDRIVER Driver, _Inout_ PWDFDEVICE_INIT Device
     pnpCallbacks.EvtDevicePrepareHardware = SwBatEvtPrepareHardware;
     pnpCallbacks.EvtDeviceReleaseHardware = SwBatEvtReleaseHardware;
     pnpCallbacks.EvtDeviceD0Entry         = SwBatEvtD0Entry;
+    pnpCallbacks.EvtDeviceSelfManagedIoInit    = SwBatEvtSelfManagedIoInit;
+    pnpCallbacks.EvtDeviceSelfManagedIoCleanup = SwBatEvtSelfManagedIoCleanup;
     WdfDeviceInitSetPnpPowerEventCallbacks(DeviceInit, &pnpCallbacks);
+
+    status = WdfDeviceInitAssignWdmIrpPreprocessCallback(DeviceInit, SwBatEvtDeviceControlIrp,
+                                                         IRP_MJ_DEVICE_CONTROL, NULL, 0);
+    if (!NT_SUCCESS(status)) return status;
 
     WDF_OBJECT_ATTRIBUTES_INIT_CONTEXT_TYPE(&attrs, SWBAT_DEVICE);
     status = WdfDeviceCreate(&DeviceInit, &attrs, &device);
@@ -394,9 +417,9 @@ NTSTATUS SwBatEvtDeviceAdd(_In_ WDFDRIVER Driver, _Inout_ PWDFDEVICE_INIT Device
 
     SwBatGetContext(device)->Device = device;
 
-    WDF_IO_QUEUE_CONFIG_INIT_DEFAULT_QUEUE(&queueConfig, WdfIoQueueDispatchSequential);
-    queueConfig.EvtIoDeviceControl = SwBatEvtIoDeviceControl;
-    return WdfIoQueueCreate(device, &queueConfig, WDF_NO_OBJECT_ATTRIBUTES, WDF_NO_HANDLE);
+    WDF_OBJECT_ATTRIBUTES_INIT(&attrs);
+    attrs.ParentObject = device;
+    return WdfWaitLockCreate(&attrs, &SwBatGetContext(device)->ClassLock);
 }
 
 NTSTATUS DriverEntry(_In_ PDRIVER_OBJECT DriverObject, _In_ PUNICODE_STRING RegistryPath)

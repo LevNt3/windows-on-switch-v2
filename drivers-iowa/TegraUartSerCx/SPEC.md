@@ -1,7 +1,7 @@
 # Clean-Room Specification: `TegraUartSerCx` (`SerCx2` APB/HSUART for `T210b01`)
 
 **Hardware:** NVIDIA Tegra X1+ (`T210b01` / *Iowa*) 16550-compatible APB/HSUART controllers  
-**ACPI Bindings:** `\_SB.UAR2` (`UART-B`), `\_SB.UAR3` (`UART-C`), `\_SB.UAR4` (`UART-D`) — `_HID "NVDA0100"`, `_CID "IOWA0100"`
+**ACPI Bindings:** `\_SB.UAR2` (`UART-B`), `\_SB.UAR3` (`UART-C`), `\_SB.UAR4` (`UART-D`) — `_HID "NVDA0100"`, `_CID "IOWA0100"`. The INF matches only `IOWA0100`, because `UAR1` (debug console) is `NVDA0100` too
 
 ---
 

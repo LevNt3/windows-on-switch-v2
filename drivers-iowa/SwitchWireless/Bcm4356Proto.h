@@ -80,6 +80,41 @@ static __inline u16_t BcmBuildBaudUpdateCmd(u8_t *OutBuf, u32_t BaudRate)
     return BcmBuildHciCommand(OutBuf, BCM_OP_UPDATE_UART_BAUD, params, 6u);
 }
 
+/* Collects H4 packets from the UART byte stream. Data is the HCI packet without the leading type byte. */
+#define BCM_ACL_MAX_BYTES               (4u + 1021u)
+typedef struct _BCM_H4_RX {
+    u32_t Len;                      /* bytes in Data */
+    u8_t  Type;                     /* 0 = waiting for a type byte */
+    u8_t  Data[BCM_ACL_MAX_BYTES];
+} BCM_H4_RX;
+
+/* Returns 1 when Type and Data hold a whole packet; set Type to 0 before the next call. */
+static __inline int BcmH4Feed(BCM_H4_RX *Rx, u8_t Byte)
+{
+    u32_t header, total;
+    if (Rx->Type == 0u) {
+        if (Byte == BCM_H4_EVT_PKT || Byte == BCM_H4_ACL_PKT) Rx->Type = Byte;
+        Rx->Len = 0u;
+        return 0;
+    }
+    Rx->Data[Rx->Len++] = Byte;
+    header = (Rx->Type == BCM_H4_EVT_PKT) ? 2u : 4u;
+    if (Rx->Len < header) return 0;
+    total = header + ((Rx->Type == BCM_H4_EVT_PKT) ? Rx->Data[1] : (u32_t)(Rx->Data[2] | (Rx->Data[3] << 8)));
+    if (total > BCM_ACL_MAX_BYTES) {
+        Rx->Type = 0u;              /* lost sync */
+        return 0;
+    }
+    return Rx->Len == total;
+}
+
+/* 1 if Data is the Command Complete event of Opcode with status 0 */
+static __inline int BcmIsCommandOk(const BCM_H4_RX *Rx, u16_t Opcode)
+{
+    return Rx->Type == BCM_H4_EVT_PKT && Rx->Len >= 6u && Rx->Data[0] == HCI_EVT_COMMAND_COMPLETE &&
+           Rx->Data[3] == (u8_t)Opcode && Rx->Data[4] == (u8_t)(Opcode >> 8) && Rx->Data[5] == 0u;
+}
+
 static __inline int BcmValidateHcdStream(const u8_t *Data, u32_t Length, u32_t *OutRecordCount)
 {
     u32_t off = 0u;

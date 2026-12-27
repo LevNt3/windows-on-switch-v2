@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: MIT */
 /*
  * Clean-room WDK KMDF + NetAdapterCx 2.x Wi-Fi adapter scaffold for Switch V2 (Iowa / T210b01).
+ * It only builds: there is no radio code, so the adapter always reports "disconnected". Do not install it.
  * Binds ACPI\IOWA0D03 (SDM3 SDMMC3 @ 0x700B0400 + PH0/PH1/PH2 GPIOs); see SPEC.md regarding retail AFI PCIe0.
  */
 
@@ -13,11 +14,8 @@
 typedef struct _SWWIFI_DEVICE {
     WDFDEVICE       Device;
     NETADAPTER      NetAdapter;
-    NETPACKETQUEUE  TxQueue;
-    NETPACKETQUEUE  RxQueue;
     volatile UCHAR *Regs;
     ULONG           RegsLength;
-    NET_LINK_STATE  LinkState;
 } SWWIFI_DEVICE, *PSWWIFI_DEVICE;
 
 WDF_DECLARE_CONTEXT_TYPE_WITH_NAME(SWWIFI_DEVICE, SwWifiGetContext)
@@ -30,57 +28,75 @@ EVT_NET_ADAPTER_CREATE_TXQUEUE      SwWifiEvtCreateTxQueue;
 EVT_NET_ADAPTER_CREATE_RXQUEUE      SwWifiEvtCreateRxQueue;
 EVT_PACKET_QUEUE_ADVANCE            SwWifiEvtTxAdvance;
 EVT_PACKET_QUEUE_ADVANCE            SwWifiEvtRxAdvance;
-EVT_PACKET_QUEUE_CANCEL             SwWifiEvtQueueCancel;
+EVT_PACKET_QUEUE_SET_NOTIFICATION_ENABLED SwWifiEvtQueueNotify;
+EVT_PACKET_QUEUE_CANCEL             SwWifiEvtTxCancel;
+EVT_PACKET_QUEUE_CANCEL             SwWifiEvtRxCancel;
 
 VOID SwWifiEvtTxAdvance(_In_ NETPACKETQUEUE Queue)
 {
+    /* Scaffold drain: submit the frame to the SDIO F2 / PCIe msgbuf ring here. */
     NET_RING_COLLECTION const *rings = NetTxQueueGetRingCollection(Queue);
-    NET_RING *pr = rings->Rings[0];
-    while (pr->BeginIndex != pr->EndIndex) {
-        /* Scaffold drain: submit 802.3/802.11 frame to SDIO F2 / PCIe msgbuf ring here. */
-        pr->BeginIndex = NetRingIncrementIndex(pr, pr->BeginIndex);
-    }
+    NET_RING *pr = NetRingCollectionGetPacketRing(rings);
+    NET_RING *fr = NetRingCollectionGetFragmentRing(rings);
+    pr->BeginIndex = pr->EndIndex;
+    fr->BeginIndex = fr->EndIndex;
 }
 
 VOID SwWifiEvtRxAdvance(_In_ NETPACKETQUEUE Queue)
 {
-    NET_RING_COLLECTION const *rings = NetRxQueueGetRingCollection(Queue);
-    NET_RING *pr = rings->Rings[0];
-    while (pr->BeginIndex != pr->EndIndex) {
-        NET_PACKET *pkt = NetRingGetPacketAtIndex(pr, pr->BeginIndex);
-        pkt->Ignore = 1;
-        pr->BeginIndex = NetRingIncrementIndex(pr, pr->BeginIndex);
-    }
+    /* Nothing is ever received. Returning the empty packets here would make Windows call again at once. */
+    UNREFERENCED_PARAMETER(Queue);
 }
 
-VOID SwWifiEvtQueueCancel(_In_ NETPACKETQUEUE Queue)
+VOID SwWifiEvtQueueNotify(_In_ NETPACKETQUEUE Queue, _In_ BOOLEAN NotificationEnabled)
 {
-    NET_RING_COLLECTION const *rings = NetTxQueueGetRingCollection(Queue);
-    NET_RING *pr = rings->Rings[0];
-    pr->BeginIndex = pr->EndIndex;
+    UNREFERENCED_PARAMETER(Queue);
+    UNREFERENCED_PARAMETER(NotificationEnabled);
+}
+
+VOID SwWifiEvtTxCancel(_In_ NETPACKETQUEUE Queue)
+{
+    SwWifiEvtTxAdvance(Queue);
+}
+
+VOID SwWifiEvtRxCancel(_In_ NETPACKETQUEUE Queue)
+{
+    NET_RING_COLLECTION const *rings = NetRxQueueGetRingCollection(Queue);
+    NET_RING *pr = NetRingCollectionGetPacketRing(rings);
+    NET_RING *fr = NetRingCollectionGetFragmentRing(rings);
+    while (pr->BeginIndex != pr->EndIndex) {
+        NetRingGetPacketAtIndex(pr, pr->BeginIndex)->Ignore = 1;
+        pr->BeginIndex = NetRingIncrementIndex(pr, pr->BeginIndex);
+    }
+    fr->BeginIndex = fr->EndIndex;
 }
 
 NTSTATUS SwWifiEvtCreateTxQueue(_In_ NETADAPTER Adapter, _Inout_ NETTXQUEUE_INIT *TxQueueInit)
 {
-    PSWWIFI_DEVICE Dev = SwWifiGetContext(NetAdapterGetWdfDevice(Adapter));
     NET_PACKET_QUEUE_CONFIG qCfg;
-    NET_PACKET_QUEUE_CONFIG_INIT(&qCfg, SwWifiEvtTxAdvance, SwWifiEvtQueueCancel);
-    return NetTxQueueCreate(TxQueueInit, &qCfg, WDF_NO_OBJECT_ATTRIBUTES, &Dev->TxQueue);
+    NETPACKETQUEUE queue;
+    UNREFERENCED_PARAMETER(Adapter);
+    NET_PACKET_QUEUE_CONFIG_INIT(&qCfg, SwWifiEvtTxAdvance, SwWifiEvtQueueNotify, SwWifiEvtTxCancel);
+    return NetTxQueueCreate(TxQueueInit, WDF_NO_OBJECT_ATTRIBUTES, &qCfg, &queue);
 }
 
 NTSTATUS SwWifiEvtCreateRxQueue(_In_ NETADAPTER Adapter, _Inout_ NETRXQUEUE_INIT *RxQueueInit)
 {
-    PSWWIFI_DEVICE Dev = SwWifiGetContext(NetAdapterGetWdfDevice(Adapter));
     NET_PACKET_QUEUE_CONFIG qCfg;
-    NET_PACKET_QUEUE_CONFIG_INIT(&qCfg, SwWifiEvtRxAdvance, SwWifiEvtQueueCancel);
-    return NetRxQueueCreate(RxQueueInit, &qCfg, WDF_NO_OBJECT_ATTRIBUTES, &Dev->RxQueue);
+    NETPACKETQUEUE queue;
+    UNREFERENCED_PARAMETER(Adapter);
+    NET_PACKET_QUEUE_CONFIG_INIT(&qCfg, SwWifiEvtRxAdvance, SwWifiEvtQueueNotify, SwWifiEvtRxCancel);
+    return NetRxQueueCreate(RxQueueInit, WDF_NO_OBJECT_ATTRIBUTES, &qCfg, &queue);
 }
 
 NTSTATUS SwWifiEvtPrepareHardware(
     _In_ WDFDEVICE Device, _In_ WDFCMRESLIST ResourcesRaw, _In_ WDFCMRESLIST ResourcesTranslated)
 {
     PSWWIFI_DEVICE Dev = SwWifiGetContext(Device);
-    PNETADAPTER_INIT adapterInit;
+    NETADAPTER_INIT *adapterInit;
+    NET_ADAPTER_TX_CAPABILITIES txCaps;
+    NET_ADAPTER_RX_CAPABILITIES rxCaps;
+    NET_ADAPTER_LINK_STATE linkState;
     NET_ADAPTER_DATAPATH_CALLBACKS dpCallbacks;
     NET_ADAPTER_LINK_LAYER_ADDRESS macAddr;
     NET_ADAPTER_LINK_LAYER_CAPABILITIES linkCaps;
@@ -120,10 +136,14 @@ NTSTATUS SwWifiEvtPrepareHardware(
         NetAdapterSetCurrentLinkLayerAddress(Dev->NetAdapter, &macAddr);
     }
 
-    NET_ADAPTER_LINK_STATE_INIT(&Dev->LinkState, NDIS_LINK_SPEED_UNKNOWN,
+    NET_ADAPTER_TX_CAPABILITIES_INIT(&txCaps, 1);
+    NET_ADAPTER_RX_CAPABILITIES_INIT_SYSTEM_MANAGED(&rxCaps, 1514u, 1);
+    NetAdapterSetDataPathCapabilities(Dev->NetAdapter, &txCaps, &rxCaps);
+
+    NET_ADAPTER_LINK_STATE_INIT(&linkState, NDIS_LINK_SPEED_UNKNOWN,
                                 MediaConnectStateDisconnected, MediaDuplexStateUnknown,
-                                NetAdapterPauseFunctionNone, NetAdapterAutoNegotiationFlagNone);
-    NetAdapterSetLinkState(Dev->NetAdapter, &Dev->LinkState);
+                                NetAdapterPauseFunctionTypeUnsupported, NetAdapterAutoNegotiationFlagNone);
+    NetAdapterSetLinkState(Dev->NetAdapter, &linkState);
 
     return NetAdapterStart(Dev->NetAdapter);
 }

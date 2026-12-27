@@ -2,6 +2,8 @@
 /*
  * Clean-room WDK PortCls WaveRT audio miniport for Switch V2 (Iowa / T210b01).
  * Drives ADMA ch0 -> AHUB/ADMAIF1/XBAR/I2S1 and Realtek ALC5639 codec (I2C1 0x1C).
+ * No sound yet: nothing sets up ADMAIF1, XBAR, I2S1 or the codec's output path, and the device does not
+ * start until the firmware has powered and clocked the APE.
  */
 
 #define INITGUID
@@ -11,6 +13,7 @@
 
 #include <ntddk.h>
 #include <portcls.h>
+#include <stdunk.h>
 #include <ksmedia.h>
 #include <ntstrsafe.h>
 #include <spb.h>
@@ -31,7 +34,7 @@ typedef struct _SWAUD_HW {
     BOOLEAN         ClocksReady;
 } SWAUD_HW;
 
-static SWAUD_HW gSwAudHw = { 0 };
+static SWAUD_HW gSwAudHw;
 
 static ULONG ReadPhys32(ULONG PhysAddr)
 {
@@ -117,7 +120,8 @@ static NTSTATUS SwAudOpenSpb(PRESOURCELIST ResourceList, PHANDLE OutSpb)
 }
 
 /* WaveRT Stream Descriptor & Minimal Render Stream Class */
-class CIowaWaveStream : public IMiniportWaveRTStreamNotification, public CUnknown {
+/* No IMiniportWaveRTStreamNotification: there is no interrupt that could signal its events */
+class CIowaWaveStream : public IMiniportWaveRTStream, public CUnknown {
 private:
     PPORTWAVERTSTREAM   m_PortStream;
     PMDL                m_Mdl;
@@ -148,13 +152,13 @@ public:
 
     STDMETHODIMP AllocateAudioBuffer(ULONG RequestedSize, PMDL *AudioBufferMdl, ULONG *ActualSize,
                                      ULONG *OffsetFromFirstPage, MEMORY_CACHING_TYPE *CacheType) {
-        PHYSICAL_ADDRESS low = { 0 }, high;
+        PHYSICAL_ADDRESS low, high;
+        low.QuadPart = 0;
         high.QuadPart = 0xFFFFFFFFLL; /* <= 4 GiB for ADMA 32-bit LOWER_SRC */
         m_PeriodBytes = AdmaCalcPeriodBytes(RequestedSize);
         m_BufBytes    = m_PeriodBytes * IOWA_AUDIO_PERIODS;
-        m_Mdl = m_PortStream->AllocatePagesForMdl(high, m_BufBytes);
+        m_Mdl = m_PortStream->AllocateContiguousPagesForMdl(low, high, m_BufBytes); /* ADMA takes one address */
         if (m_Mdl == NULL) return STATUS_INSUFFICIENT_RESOURCES;
-        (VOID)low;
 
         /* Mandatory on ARM64: Normal WriteCombined memory (never Device/MmNonCached) */
         m_DmaVa = m_PortStream->MapAllocatedPages(m_Mdl, MmWriteCombined);
@@ -232,30 +236,12 @@ public:
         m_State = State;
         return STATUS_SUCCESS;
     }
-
-    STDMETHODIMP AllocateBufferWithNotification(ULONG NotificationCount, ULONG RequestedSize, PMDL *AudioBufferMdl,
-                                                ULONG *ActualSize, ULONG *OffsetFromFirstPage, MEMORY_CACHING_TYPE *CacheType) {
-        UNREFERENCED_PARAMETER(NotificationCount);
-        return AllocateAudioBuffer(RequestedSize, AudioBufferMdl, ActualSize, OffsetFromFirstPage, CacheType);
-    }
-    STDMETHODIMP_(VOID) FreeBufferWithNotification(PMDL AudioBufferMdl, ULONG BufferSize) {
-        FreeAudioBuffer(AudioBufferMdl, BufferSize);
-    }
-    STDMETHODIMP RegisterNotificationEvent(PKEVENT NotificationEvent) {
-        UNREFERENCED_PARAMETER(NotificationEvent);
-        return STATUS_SUCCESS;
-    }
-    STDMETHODIMP UnregisterNotificationEvent(PKEVENT NotificationEvent) {
-        UNREFERENCED_PARAMETER(NotificationEvent);
-        return STATUS_SUCCESS;
-    }
 };
 
 STDMETHODIMP CIowaWaveStream::NonDelegatingQueryInterface(REFIID Interface, PVOID *Object) {
     if (IsEqualGUIDAligned(Interface, IID_IUnknown) ||
-        IsEqualGUIDAligned(Interface, IID_IMiniportWaveRTStream) ||
-        IsEqualGUIDAligned(Interface, IID_IMiniportWaveRTStreamNotification)) {
-        *Object = PVOID(PMINIPORTWAVERTSTREAMNOTIFICATION(this));
+        IsEqualGUIDAligned(Interface, IID_IMiniportWaveRTStream)) {
+        *Object = PVOID(PMINIPORTWAVERTSTREAM(this));
         PUNKNOWN(*Object)->AddRef();
         return STATUS_SUCCESS;
     }
@@ -362,6 +348,7 @@ STDMETHODIMP CIowaMiniportWaveRT::NonDelegatingQueryInterface(REFIID Interface, 
 static NTSTATUS SwAudStartDevice(PDEVICE_OBJECT DeviceObject, PIRP Irp, PRESOURCELIST ResourceList)
 {
     PCM_PARTIAL_RESOURCE_DESCRIPTOR mem0, mem1;
+    static WCHAR waveName[] = L"WaveSpeaker"; /* the same name as in the INF */
     PPORT wavePort = NULL;
     CIowaMiniportWaveRT *wave = NULL;
     USHORT id1 = 0, id2 = 0;
@@ -400,7 +387,7 @@ static NTSTATUS SwAudStartDevice(PDEVICE_OBJECT DeviceObject, PIRP Irp, PRESOURC
 
     status = wavePort->Init(DeviceObject, NULL, PUNKNOWN(wave), NULL, ResourceList);
     if (NT_SUCCESS(status)) {
-        status = PcRegisterSubdevice(DeviceObject, L"WaveSpeaker", wavePort);
+        status = PcRegisterSubdevice(DeviceObject, waveName, wavePort);
     }
     wave->Release();
     wavePort->Release();
@@ -409,7 +396,7 @@ static NTSTATUS SwAudStartDevice(PDEVICE_OBJECT DeviceObject, PIRP Irp, PRESOURC
 
 static NTSTATUS SwAudAddDevice(PDRIVER_OBJECT DriverObject, PDEVICE_OBJECT PhysicalDeviceObject)
 {
-    return PcAddAdapterDevice(DriverObject, PhysicalDeviceObject, PFNSTARTDEVICE(SwAudStartDevice), 1, 0);
+    return PcAddAdapterDevice(DriverObject, PhysicalDeviceObject, PCPFNSTARTDEVICE(SwAudStartDevice), 1, 0);
 }
 
 extern "C" NTSTATUS DriverEntry(PDRIVER_OBJECT DriverObject, PUNICODE_STRING RegistryPath)

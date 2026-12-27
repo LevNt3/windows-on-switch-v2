@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Build and test-sign the ARM64 drivers on Linux with Zig (its built-in clang and lld).
-#   build_drivers_linux.sh [driver...]      default: TegraI2cSpb SwitchTouchFtm4
+#   build_drivers_linux.sh [driver...]      default: all of them
 # IOWA_WDK holds the unpacked NuGet packages (Microsoft licence, never commit them):
 #   wdk/ = Microsoft.Windows.WDK.ARM64 10.0.26100.*   sdk/ = Microsoft.Windows.SDK.CPP 10.0.26100.*
 # ZIG is the zig program (the "ziglang" pip package has it). Signing needs osslsigncode and openssl.
@@ -10,8 +10,8 @@ wdk=${IOWA_WDK:-$HOME/.cache/iowa-wdk}
 zig=${ZIG:-$(command -v zig || echo "$wdk/tools/cc/ziglang/zig")}
 sign=$(command -v osslsigncode || echo "$wdk/tools/usr/bin/osslsigncode")
 inc=$wdk/wdk/c/Include/10.0.26100.0 lib=$wdk/wdk/c/Lib/10.0.26100.0/km/ARM64
-kmdf=$wdk/wdk/c/Lib/wdf/kmdf/ARM64/1.15 shared=$wdk/sdk/c/Include/10.0.26100.0/shared
-for need in "$zig" "$sign" "$inc/km/ntddk.h" "$lib/ntoskrnl.lib" "$kmdf/wdfldr.lib" "$shared/ntdef.h"; do
+shared=$wdk/sdk/c/Include/10.0.26100.0/shared
+for need in "$zig" "$sign" "$inc/km/ntddk.h" "$lib/ntoskrnl.lib" "$shared/ntdef.h"; do
     [ -e "$need" ] || { echo "missing: $need" >&2; exit 1; }
 done
 
@@ -33,33 +33,48 @@ if [ ! -e "$cert/test.key" ]; then
         -addext extendedKeyUsage=codeSigning -keyout "$cert/test.key" -out "$cert/test.crt" 2>/dev/null)
 fi
 
-[ $# -gt 0 ] || set -- TegraI2cSpb SwitchTouchFtm4
+[ $# -gt 0 ] || set -- TegraI2cSpb SwitchTouchFtm4 SwitchBattery TegraUartSerCx SwitchJoyConRail SwitchBtHci SwitchWifiNet SwitchAudio
 for name; do
-    libs=()
+    src=$name/$name.c minor=15 entry=FxDriverEntry flags=() libs=()
     case $name in
         TegraI2cSpb) libs=("$lib/spb/1.0/spbcxstubs.lib") ;;
-        SwitchTouchFtm4) libs=("$lib/vhfkm.lib" "$lib/libcntpr.lib") ;;
-        *) echo "$name is not set up for the Linux build yet" >&2; exit 1 ;;
+        SwitchTouchFtm4 | SwitchJoyConRail) libs=("$lib/vhfkm.lib" "$lib/libcntpr.lib") ;;
+        SwitchBattery) libs=("$lib/battc.lib") ;;
+        TegraUartSerCx) flags=("/imsvc$inc/km/sercx/2.0") libs=("$lib/sercx/2.0/sercxstubs.lib") ;;
+        SwitchBtHci) src=SwitchWireless/$name.c ;;
+        SwitchWifiNet)
+            src=SwitchWireless/$name.c minor=31
+            flags=("/imsvc$inc/km/netcx/kmdf/adapter/2.0" "/imsvc$shared/netcx/shared/1.0"
+                   /DNETADAPTER_VERSION_MAJOR=2 /DNETADAPTER_VERSION_MINOR=0)
+            libs=("$lib/netcx/kmdf/adapter/2.0/netadaptercxstub.lib") ;;
+        SwitchAudio)
+            src=$name/$name.cpp entry=GsDriverEntry
+            libs=("$lib/portcls.lib" "$lib/stdunk.lib" "$lib/libcntpr.lib") ;;
+        *) echo "unknown driver: $name" >&2; exit 1 ;;
     esac
+    if [ $entry = FxDriverEntry ]; then
+        kmdf=$wdk/wdk/c/Lib/wdf/kmdf/ARM64/1.$minor
+        libs+=("$kmdf/wdfdriverentry.lib" "$kmdf/wdfldr.lib")
+    fi
     obj=obj/linux/$name out=out/ARM64/$name
     mkdir -p "$obj" "$out"
     "$zig" clang --driver-mode=cl --target=aarch64-pc-windows-msvc /nologo /c /kernel /GS- /Zl /Gy /O2 /W4 /WX \
         -Wno-unused-parameter -Wno-microsoft -Wno-ignored-pragma-intrinsic -Wno-unknown-pragmas -Wno-pragma-pack \
         /D_ARM64_ /DARM64 /D_WIN64 /D_WIN32_WINNT=0x0A00 /DWINVER=0x0A00 /DNTDDI_VERSION=0x0A00000C \
-        /DKMDF_VERSION_MAJOR=1 /DKMDF_VERSION_MINOR=15 /DPOOL_NX_OPTIN=1 \
+        /DKMDF_VERSION_MAJOR=1 /DKMDF_VERSION_MINOR=$minor /DPOOL_NX_OPTIN=1 \
         -Xclang -ivfsoverlay -Xclang "$overlay" \
         "/imsvc$inc/km/crt" "/imsvc$inc/km" "/imsvc$inc/shared" "/imsvc$shared" "/imsvc$inc/km/spb/1.0" \
-        "/imsvc$wdk/wdk/c/Include/wdf/kmdf/1.15" "/Fo$obj/$name.obj" -- "$name/$name.c"
+        "/imsvc$wdk/wdk/c/Include/wdf/kmdf/1.$minor" "${flags[@]}" "/Fo$obj/$name.obj" -- "$src"
     # Windows refuses the file (code 39, C0000018) without the P (not paged) flags that link.exe sets itself.
-    "$zig" lld-link /nologo /driver /subsystem:native,10.0 /machine:arm64 /entry:FxDriverEntry /nodefaultlib \
+    "$zig" lld-link /nologo /driver /subsystem:native,10.0 /machine:arm64 /entry:$entry /nodefaultlib \
         /release /opt:ref /opt:icf /tsaware:no /merge:.impcall=.rdata \
         /section:.text,ERP /section:.rdata,RP /section:.data,RWP /section:.pdata,RP /section:INIT,ERD "/out:$obj/$name.sys" "$obj/$name.obj" \
-        "$kmdf/wdfdriverentry.lib" "$kmdf/wdfldr.lib" "$lib/ntoskrnl.lib" "$lib/hal.lib" \
+        "$lib/ntoskrnl.lib" "$lib/hal.lib" \
         "$lib/bufferoverflowfastfailk.lib" "${libs[@]}"
     rm -f "$out/$name".{sys,cat}
     "$sign" sign -certs "$cert/test.crt" -key "$cert/test.key" -h sha256 -ph \
         -in "$obj/$name.sys" -out "$out/$name.sys" >/dev/null
-    sed 's/\r*$/\r/' "$name/$name.inf" > "$out/$name.inf"
+    sed 's/\r*$/\r/' "${src%.*}.inf" > "$out/$name.inf"
     python3 make_cat.py "$obj/$name.cat" "$out/$name.sys" "$out/$name.inf"
     "$sign" sign -certs "$cert/test.crt" -key "$cert/test.key" -h sha256 \
         -in "$obj/$name.cat" -out "$out/$name.cat" >/dev/null

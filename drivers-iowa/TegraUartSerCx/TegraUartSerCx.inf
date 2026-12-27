@@ -23,8 +23,8 @@ TegraUartSerCx.sys = 1
 %Mfg% = IowaStd, NTarm64
 
 [IowaStd.NTarm64]
+; Not ACPI\NVDA0100: that also matches UAR1, the UART-A debug console
 %DeviceDesc% = TegraUart_Inst, ACPI\IOWA0100
-%DeviceDesc% = TegraUart_Inst, ACPI\NVDA0100
 
 [TegraUart_Inst.NT]
 CopyFiles = TegraUart_Copy

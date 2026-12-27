@@ -120,6 +120,14 @@ static __inline u16_t NwcpBuildPacket(
     return (u16_t)(sizeof(NWCP_WIRED_HDR) + PayloadLen);
 }
 
+/* Payload of a received packet, or 0 if it is not a whole Joy-Con packet with at least MinPayload bytes. */
+static __inline const u8_t *NwcpGetPayload(const u8_t *Rx, u32_t RxLen, u32_t MinPayload)
+{
+    if (RxLen < sizeof(NWCP_WIRED_HDR) + MinPayload) return 0;
+    if (Rx[0] != 0x19u || Rx[1] != 0x81u || Rx[2] != 0x03u) return 0;
+    return Rx + sizeof(NWCP_WIRED_HDR);
+}
+
 static __inline s16_t NwcpNormalizeAxis(u16_t Raw12, const NWCP_CALIB_AXIS *Cal, int Invert)
 {
     s32_t centered = (s32_t)Raw12 - (s32_t)Cal->Center;

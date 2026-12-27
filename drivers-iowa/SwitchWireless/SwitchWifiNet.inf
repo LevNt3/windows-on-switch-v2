@@ -28,9 +28,10 @@ SwitchWifiNet.sys = 1
 [IowaWifi_Inst.NT]
 Characteristics    = 0x84 ; NCF_PHYSICAL | NCF_HAS_UI
 BusType            = 0
-*IfType            = 71   ; IF_TYPE_IEEE80211
-*MediaType         = 16   ; NdisMediumNative802_11
-*PhysicalMediaType = 9    ; NdisPhysicalMediumNative802_11
+; Ethernet, because real Wi-Fi types need a WiFiCx driver
+*IfType            = 6    ; IF_TYPE_ETHERNET_CSMACD
+*MediaType         = 0    ; NdisMedium802_3
+*PhysicalMediaType = 14   ; NdisPhysicalMedium802_3
 CopyFiles          = IowaWifi_Copy
 
 [IowaWifi_Copy]
@@ -50,7 +51,7 @@ ServiceBinary = %13%\SwitchWifiNet.sys
 KmdfService = SwitchWifiNet, IowaWifi_WdfSection
 
 [IowaWifi_WdfSection]
-KmdfLibraryVersion = 1.15
+KmdfLibraryVersion = 1.31
 
 [Strings]
 Mfg         = "SwitchV2-Iowa-WOA"
