@@ -33,7 +33,7 @@ Without `SWITCH_FAN_DUTY`, `FAN0` has no `PWM1` register and there is no thermal
 
 ## 4. Not known yet
 
-- The SoC temperature during a test. Only the battery was measured (35.9 C).
+- The SoC temperature during a test. Only the battery was measured (35.9 C). `tools/winpe/sensor-log.h` is ready to measure it.
 - Whether the fan already runs now: `PA5` is an input with a pull-up, which could switch the regulator on.
 - Whether Windows lets the thermal zone and the driver share the sensor. Both ask for a shared connection.
 - A hardware limit in the SoC (`SOC_THERM`) would also work without Windows and I2C, but it needs calibration values from the fuses. A wrong one switches the console off for no reason, so it is not prepared.

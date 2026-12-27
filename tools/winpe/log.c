@@ -11,7 +11,8 @@ static int start(void) {
     SC_HANDLE m = OpenSCManagerA(NULL, NULL, SC_MANAGER_CREATE_SERVICE);
     SC_HANDLE s = n && n < MAX_PATH && m ? CreateServiceA(m, "IowaCrashLog", NULL, SERVICE_START, SERVICE_KERNEL_DRIVER,
         SERVICE_DEMAND_START, SERVICE_ERROR_NORMAL, path, NULL, NULL, NULL, NULL, NULL) : NULL;
-    if (!s || !StartServiceA(s, 0, NULL)) return printf("crash log: error %lu\n", GetLastError()), 1;
+    if (!s && m) s = OpenServiceA(m, "IowaCrashLog", SERVICE_START); // already in the image's registry
+    if (!s || (!StartServiceA(s, 0, NULL) && GetLastError() != ERROR_SERVICE_ALREADY_RUNNING)) return printf("crash log: error %lu\n", GetLastError()), 1;
     return printf("crash log: on\n"), 0;
 }
 

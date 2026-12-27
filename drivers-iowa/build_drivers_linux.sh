@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Build and test-sign the ARM64 drivers on Linux with Zig (its built-in clang and lld).
-#   build_drivers_linux.sh [driver...]      default: all of them, except the test tool IowaCrashLog
+#   build_drivers_linux.sh [driver...]      default: all of them, except the test tools IowaCrashLog and IowaSensorLog
 # IOWA_WDK holds the unpacked NuGet packages (Microsoft licence, never commit them):
 #   wdk/ = Microsoft.Windows.WDK.ARM64 10.0.26100.*   sdk/ = Microsoft.Windows.SDK.CPP 10.0.26100.*
 # ZIG is the zig program (the "ziglang" pip package has it). Signing needs osslsigncode and openssl.
@@ -54,6 +54,7 @@ for name; do
             [ -z "${SWITCH_AUDIO_SPEAKER:-}" ] || flags=(/DSWITCH_AUDIO_SPEAKER)   # see SwitchAudio/SPEC.md first
             libs=("$lib/portcls.lib" "$lib/stdunk.lib" "$lib/libcntpr.lib") ;;
         IowaCrashLog) src=../tools/winpe/crash-log.c entry=DriverEntry ;;
+        IowaSensorLog) src=../tools/winpe/crash-log.c entry=DriverEntry flags=(/DIOWA_SENSOR_LOG) ;;   # and temperature
         *) echo "unknown driver: $name" >&2; exit 1 ;;
     esac
     if [ $entry = FxDriverEntry ]; then

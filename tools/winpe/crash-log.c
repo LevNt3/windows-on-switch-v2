@@ -4,6 +4,11 @@
 // Build with drivers-iowa/build_drivers_linux.sh IowaCrashLog, start it with "log start" (log.c).
 #include <ntddk.h>
 #include "crash-log.h"
+#ifdef IOWA_SENSOR_LOG
+typedef struct { volatile UCHAR *Regs; } TEGRA_I2C_CONTROLLER, *PTEGRA_I2C_CONTROLLER;
+#include "../../drivers-iowa/TegraI2cSpb/TegraI2cXfer.h"
+#include "sensor-log.h"
+#endif
 
 // Keep in step with test_capture.c and PortCapture.c of the test firmware.
 #define SHARED        0xF6600000ull
@@ -103,6 +108,82 @@ static VOID AddLoadedModules(void)
     ExFreePoolWithTag(list, 'awoI');
 }
 
+#ifdef IOWA_SENSOR_LOG
+// Each part is written to a small buffer first, because "command | log" uses the RAM log too.
+static VOID Flush(CRASH_LOG *Part)
+{
+    KIRQL irql;
+    KeAcquireSpinLock(&LogLock, &irql);
+    CrashLogBytes(&Log, (const char *)Part->Text, *Part->Bytes);
+    KeReleaseSpinLock(&LogLock, irql);
+    *Part->Bytes = 0;
+}
+
+static ULONGLONG Now(void)
+{
+    return (ULONGLONG)_ReadStatusReg(ARM64_CNTVCT);
+}
+
+// Same start as TegraI2cSpb. A controller without a clock would hang the CPU, so check that first.
+static BOOLEAN OpenBus(PUCHAR Car, ULONG Word, ULONG Bit, ULONG Physical, TEGRA_I2C_CONTROLLER *Bus)
+{
+    PHYSICAL_ADDRESS address;
+    if ((READ_REGISTER_ULONG((PULONG)(Car + 0x10 + Word)) & Bit) == 0 ||
+        (READ_REGISTER_ULONG((PULONG)(Car + 0x04 + Word)) & Bit) != 0) return FALSE;
+    address.QuadPart = Physical;
+    Bus->Regs = MmMapIoSpaceEx(address, TEGRA_I2C_MMIO_SIZE, PAGE_READWRITE | PAGE_NOCACHE);
+    if (Bus->Regs == NULL) return FALSE;
+    RegWrite(Bus, TEGRA_I2C_INT_MASK, 0);
+    TegraI2cFlushFifos(Bus);
+    (VOID)TegraI2cWaitConfigLoad(Bus);
+    RegWrite(Bus, TEGRA_I2C_INT_STATUS, RegRead(Bus, TEGRA_I2C_INT_STATUS));
+    return TRUE;
+}
+
+static VOID SensorThread(PVOID Context)
+{
+    static UCHAR text[1024];
+    static volatile unsigned int bytes;
+    CRASH_LOG part = { text, &bytes, sizeof(text) };
+    TEGRA_I2C_CONTROLLER i2c1, i2c5;
+    SENSOR_SETTING settings[4];
+    PHYSICAL_ADDRESS address;
+    LARGE_INTEGER wait;
+    ULONGLONG end = SensorEnd(Now());
+    PUCHAR car;
+    UNREFERENCED_PARAMETER(Context);
+
+    address.QuadPart = 0x60006000;
+    car = MmMapIoSpaceEx(address, 0x1000, PAGE_READONLY | PAGE_NOCACHE);
+    if (car == NULL) return;
+    SensorTime(&part, Now());
+    CrashLogText(&part, "sensor log starts\n");
+    if (OpenBus(car, 0, I2C1_CAR_BIT, TEGRA_I2C1_PHYS_BASE, &i2c1)) {
+        if (!SensorStart(&part, &i2c1, settings)) i2c1.Regs = NULL;
+    } else {
+        i2c1.Regs = NULL;
+        CrashLogText(&part, "I2C1 has no clock\n");
+    }
+    Flush(&part);
+    if (OpenBus(car, 4, I2C5_CAR_BIT, TEGRA_I2C5_PHYS_BASE, &i2c5)) SensorPowerChip(&part, &i2c5);
+    else CrashLogText(&part, "I2C5 has no clock\n");
+    Flush(&part);
+    if (i2c1.Regs == NULL) return;
+
+    wait.QuadPart = -2 * 10000000ll;
+    for (;;) {
+        KeDelayExecutionThread(KernelMode, FALSE, &wait);
+        if (Now() >= end) break;
+        SensorTime(&part, Now());
+        SensorSample(&part, &i2c1);
+        Flush(&part);
+    }
+    SensorTime(&part, Now());
+    SensorRestore(&part, &i2c1, settings);
+    Flush(&part);
+}
+#endif
+
 static NTSTATUS OnIrp(PDEVICE_OBJECT Device, PIRP Irp)
 {
     PIO_STACK_LOCATION stack = IoGetCurrentIrpStackLocation(Irp);
@@ -157,6 +238,12 @@ NTSTATUS DriverEntry(_In_ PDRIVER_OBJECT Driver, _In_ PUNICODE_STRING RegistryPa
     (void)KeRegisterBugCheckCallback(&CrashRecord, OnCrash, CrashBuffer, sizeof(CrashBuffer), (PUCHAR)"IowaLog");
     Driver->MajorFunction[IRP_MJ_CREATE] = Driver->MajorFunction[IRP_MJ_CLOSE] =
         Driver->MajorFunction[IRP_MJ_WRITE] = OnIrp;
+#ifdef IOWA_SENSOR_LOG
+    {
+        HANDLE thread;
+        if (NT_SUCCESS(PsCreateSystemThread(&thread, THREAD_ALL_ACCESS, NULL, NULL, NULL, SensorThread, NULL))) ZwClose(thread);
+    }
+#endif
     return STATUS_SUCCESS;
 
 Delete:

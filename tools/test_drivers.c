@@ -4,6 +4,32 @@
 #include <stdio.h>
 #include <string.h>
 #include "winpe/crash-log.h"
+
+// Just enough of the Windows kernel for the I2C code and the sensor log.
+typedef unsigned int ULONG, *PULONG;
+typedef unsigned char UCHAR, BOOLEAN;
+typedef unsigned short USHORT;
+typedef size_t SIZE_T;
+typedef int NTSTATUS;
+#define VOID void
+#define TRUE 1
+#define FALSE 0
+#define __forceinline inline
+#define min(a, b) ((a) < (b) ? (a) : (b))
+#define RtlCopyMemory memcpy
+#define KeStallExecutionProcessor(us) ((void)(us))
+#define STATUS_SUCCESS 0
+#define STATUS_INVALID_PARAMETER 1
+#define STATUS_NO_SUCH_DEVICE 2
+#define STATUS_IO_DEVICE_ERROR 3
+typedef struct { volatile UCHAR *Regs; } TEGRA_I2C_CONTROLLER, *PTEGRA_I2C_CONTROLLER;
+static ULONG bus_read(volatile ULONG *reg);
+static void bus_write(volatile ULONG *reg, ULONG value);
+#define READ_REGISTER_ULONG(reg) bus_read(reg)
+#define WRITE_REGISTER_ULONG(reg, value) bus_write(reg, value)
+#include "TegraI2cSpb/TegraI2cXfer.h"
+#include "winpe/sensor-log.h"
+
 #include "SwitchAudio/Alc5639Ahub.h"
 #include "SwitchBattery/Max17050Regs.h"
 #include "SwitchFan/FanControl.h"
@@ -313,7 +339,132 @@ static void audio(void) {
     assert(!Alc5639Silence(0) && !(codec[0x61] & 1)); // mute failed: the amplifier still goes off
 }
 
+// Simulated I2C controllers: [0] = I2C1 with the sensor, [1] = I2C5 with the power chip.
+static struct {
+    _Alignas(4) UCHAR regs[0x100];
+    UCHAR address, chip[256], point, rx[4];
+    ULONG header[3], rx_ready, status, left;
+    int headers, first;
+    char sent[4096]; // every data byte that went to a chip, as text
+} bus[2];
+static int bus_transfers, bus_fail_at;
+
+static int bus_of(volatile ULONG *reg, unsigned *offset) {
+    int n = (volatile UCHAR *)reg >= bus[1].regs && (volatile UCHAR *)reg < bus[1].regs + 0x100;
+    *offset = (unsigned)((volatile UCHAR *)reg - bus[n].regs);
+    assert(*offset < 0x100);
+    return n;
+}
+
+static ULONG bus_read(volatile ULONG *reg) {
+    unsigned offset;
+    int n = bus_of(reg, &offset);
+    ULONG word;
+    switch (offset) {
+    case TEGRA_I2C_FIFO_STATUS: return 8u << 4 | bus[n].rx_ready;
+    case TEGRA_I2C_INT_STATUS: return bus[n].status;
+    case TEGRA_I2C_RX_FIFO: bus[n].rx_ready = 0; memcpy(&word, bus[n].rx, 4); return word;
+    default: return 0; // flush, configuration load and bus clear are done at once
+    }
+}
+
+static void bus_data(int n, UCHAR byte) {
+    sprintf(bus[n].sent + strlen(bus[n].sent), "%s%02x", bus[n].first ? " " : "", byte);
+    if (bus[n].first) bus[n].point = byte;
+    else {
+        // The TMP451 has other numbers for writing: 09 -> 03, 0A -> 04. The rest of ours are the same.
+        assert(n == 0);
+        bus[n].chip[bus[n].point == 0x09 ? 0x03 : bus[n].point == 0x0A ? 0x04 : bus[n].point] = byte;
+    }
+    bus[n].first = 0;
+}
+
+static void bus_write(volatile ULONG *reg, ULONG value) {
+    unsigned offset;
+    int n = bus_of(reg, &offset);
+    if (offset == TEGRA_I2C_INT_STATUS) bus[n].status &= ~value;
+    if (offset == TEGRA_I2C_FIFO_CONTROL) bus[n].headers = bus[n].left = 0;
+    if (offset != TEGRA_I2C_TX_FIFO || (bus[n].status & I2C_INT_NO_ACK)) return; // nothing goes out after an error
+    if (bus[n].left) {
+        for (int i = 0; i < 4 && bus[n].left; i++, bus[n].left--) bus_data(n, (UCHAR)(value >> 8 * i));
+        if (!bus[n].left && !(bus[n].header[2] & I2C_PKT_HDR2_REP_START)) bus[n].status |= I2C_INT_PACKET_COMPLETE;
+        return;
+    }
+    bus[n].header[bus[n].headers++] = value;
+    if (bus[n].headers < 3) return;
+    bus[n].headers = 0;
+    assert(bus[n].header[0] == I2C_PKT_HDR0_PROTO_I2C);
+    if (!(value & I2C_PKT_HDR2_READ)) bus_transfers++;
+    if (((value >> 1) & 0x7F) != bus[n].address || bus_transfers == bus_fail_at) { bus[n].status |= I2C_INT_NO_ACK; return; }
+    if (value & I2C_PKT_HDR2_READ) {
+        assert(bus[n].header[1] == 0);
+        strcat(bus[n].sent, "r");
+        bus[n].rx[0] = bus[n].chip[bus[n].point];
+        bus[n].rx_ready = 1;
+        bus[n].status |= I2C_INT_PACKET_COMPLETE;
+    } else {
+        bus[n].left = bus[n].header[1] + 1;
+        bus[n].first = 1;
+    }
+}
+
+static void sensors(void) {
+    static unsigned char text[4096], found[256];
+    volatile unsigned int bytes = 0;
+    CRASH_LOG log = { text, &bytes, sizeof text - 1 };
+    TEGRA_I2C_CONTROLLER i2c1 = { bus[0].regs }, i2c5 = { bus[1].regs };
+    SENSOR_SETTING settings[4];
+    int transfers;
+
+    bus[0].address = TMP451_ADDR;
+    bus[1].address = PMIC_ADDR;
+    bus[1].chip[0x40] = 0x51;
+    // As Hekate's menu leaves it: asleep, one measurement in 4 s.
+    static const UCHAR hekate[][2] = { {3, 0xC0}, {4, 2}, {0x11, 0xF3}, {0x12, 0x80}, {1, 41}, {0x10, 0x40}, {0, 38}, {0x15, 0x80}, {0xFE, 0x55} };
+    for (unsigned i = 0; i < sizeof hekate / 2; i++) bus[0].chip[hekate[i][0]] = hekate[i][1];
+    memcpy(found, bus[0].chip, 256);
+
+    // The power chip gets the number of the register and a read, nothing else.
+    SensorPowerChip(&log, &i2c5);
+    assert(!strcmp(bus[1].sent, " 40r") && strstr((char *)text, "register 40 = 51, 32 kHz clock on\n"));
+    bus[1].chip[0x40] = 0x40;
+    SensorPowerChip(&log, &i2c5);
+    assert(strstr((char *)text, "= 40, 32 kHz clock off\n") && !strcmp(bus[1].sent, " 40r 40r"));
+
+    bus_transfers = 0;
+    assert(SensorStart(&log, &i2c1, settings));
+    transfers = bus_transfers;
+    assert(bus[0].chip[3] == 0x80 && bus[0].chip[4] == 4 && bus[0].chip[0x11] == 0xF3 && bus[0].chip[0x12] == 0x80);
+    assert(strstr((char *)text, "sensor as found: fe=55 2=0 3=c0 4=2 "));
+    assert(strstr(bus[0].sent, " 0a04 0980") && !strstr(bus[0].sent, " 11f3")); // only what differs
+    bytes = 0; memset(text, 0, sizeof text);
+    SensorTime(&log, 19200000ull * 61 + 9600000);
+    SensorSample(&log, &i2c1);
+    assert(!strcmp((char *)text, "[t=61.5] SoC 41.2 board 38.5\n"));
+    SensorRestore(&log, &i2c1, settings);
+    assert(!memcmp(found, bus[0].chip, 256) && strstr((char *)text, "as found again"));
+
+    // One failed transfer at any step: the settings still end up as found.
+    for (int i = 1; i <= transfers; i++) {
+        memcpy(bus[0].chip, found, 256);
+        bus_transfers = 0; bus_fail_at = i; bytes = 0; bus[0].sent[0] = 0;
+        assert(!SensorStart(&log, &i2c1, settings) && !memcmp(found, bus[0].chip, 256));
+    }
+    bus_fail_at = 0;
+
+    // A sensor that already runs as needed is left alone.
+    bus[0].chip[3] = 0x80; bus[0].chip[4] = 8; bus[0].sent[0] = 0; bytes = 0; memset(text, 0, sizeof text);
+    assert(SensorStart(&log, &i2c1, settings) && !strstr((char *)text, "set to"));
+    for (char *p = bus[0].sent; *p; p += 4) assert(p[0] == ' ' && p[3] == 'r'); // reads only
+    bus[0].address = 0;
+    assert(!SensorStart(&log, &i2c1, settings) && strstr((char *)text, "no answer"));
+
+    assert(SensorEnd(50 * TICKS) == 176 * TICKS && SensorEnd(139 * TICKS) == 176 * TICKS);
+    assert(SensorEnd(140 * TICKS) == 240 * TICKS && SensorEnd(9000 * TICKS) == 9100 * TICKS);
+    assert(strlen(bus[1].sent) == 8); // still the two reads from above
+}
+
 int main(void) {
-    uart(); bluetooth(); joycon(); battery(); fan(); gpio(); rails(); audio(); crash_log();
+    uart(); bluetooth(); joycon(); battery(); fan(); gpio(); rails(); audio(); sensors(); crash_log();
     puts("ok");
 }
