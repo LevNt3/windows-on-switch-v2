@@ -277,7 +277,7 @@ static void crash_log(void) {
 }
 
 static void fan(void) {
-    FAN_STATE s = { FAN_DUTY_UNWATCHED, 0 };
+    FAN_STATE s = { FAN_DUTY_UNWATCHED, 0, 0 };
     // Same scale as Hekate: 235 is full speed, bit 24 is off.
     assert(FanPwmValue(0) == 0x81000000u && FanPwmValue(235) == 0x80010000u && FanPwmValue(255) == 0x80010000u);
     assert(FanPwmValue(102) == (0x80000000u | 134u << 16));
@@ -296,7 +296,9 @@ static void fan(void) {
     assert(FanUpdate(&s, 0, 0) == 60 && FanUpdate(&s, 0, 0) == 60 && FanUpdate(&s, 0, 0) == 235);
     for (int i = 0; i < 300; i++) assert(FanUpdate(&s, 0, 0) == 235);
     assert(FanUpdate(&s, 1, 45) < 235 && !s.Failures);
-    assert(FanTempValid(0, 45) && !FanTempValid(TMP451_STATUS_OPEN, 45) && !FanTempValid(0, 0) && !FanTempValid(0, 128));
+    assert(FanTempValid(0x80, 0, 45) && FanTempValid(0xBB, 0, 45) && !FanTempValid(0x80, TMP451_STATUS_OPEN, 45));
+    assert(!FanTempValid(0x80, 0, 0) && !FanTempValid(0x80, 0, 128));
+    assert(!FanTempValid(0xC0, 0, 45) && !FanTempValid(0x84, 0, 45) && !FanTempValid(0, 0, 45));
 }
 
 static u16_t codec[256];
@@ -340,129 +342,362 @@ static void audio(void) {
     assert(!Alc5639Silence(0) && !(codec[0x61] & 1)); // mute failed: the amplifier still goes off
 }
 
-// Simulated I2C controller with the sensor. Switched off within 20 us of the last byte, it cuts the stop
-// signal short and the next transfer fails (seen on the console on 2026-12-27).
+// Simulated I2C controller with one chip. Bytes take as long as on the wire. If packet mode ends before the
+// stop signal is out, the next transfer gets no answer (seen on the console on 2026-12-27). A transfer that
+// was given up in the middle leaves the bus stuck until the controller clears it.
+enum { NO_ANSWER, BUS_LOST, BUS_HANGS };
 static struct {
     _Alignas(4) UCHAR regs[0x100];
-    UCHAR address, chip[256], point, rx[4];
-    ULONG header[3], rx_ready, status, left;
-    int headers, first, broken;
-    unsigned long long stop;
-    char sent[4096]; // every data byte that went to a chip, as text
-} bus[1];
-static int bus_transfers, bus_fail_at, bus_fail_until;
+    UCHAR address, chip[256], point, first;
+    ULONG tx[8], rx[8], word, header, status, bit_us;
+    int tx_count, rx_count, size, done, go, busy, running, waited, open, halted, cut, stuck, clear, bytes, deaf;
+    unsigned long long at, stop;
+    int soc, board; // real temperatures, in sixteenths of a degree
+    int wrote[256];
+} bus;
+// The transfers from fail_at up to fail_until fail at their byte number fail_byte (0 = the address), but none
+// after the time fail_end.
+static int bus_transfers, fail_at, fail_until, fail_byte, fail_kind;
+static unsigned long long fail_end;
 
-static int bus_of(volatile ULONG *reg, unsigned *offset) {
-    int n = 0;
-    *offset = (unsigned)((volatile UCHAR *)reg - bus[n].regs);
-    assert(*offset < 0x100);
-    return n;
+static ULONG bus_pop(ULONG *fifo, int *count) {
+    ULONG word = fifo[0];
+    assert(*count > 0);
+    memmove(fifo, fifo + 1, 7 * sizeof *fifo);
+    --*count;
+    return word;
+}
+
+static void bus_fail(int kind) {
+    bus.status |= kind == NO_ANSWER ? I2C_INT_NO_ACK : I2C_INT_ARB_LOST;
+    if (kind == BUS_LOST) bus.stuck = 1;
+    bus.halted = 1; bus.busy = 0; bus.open = 0;
+    bus.stop = bus.at + 2 * bus.bit_us;
+}
+
+static UCHAR bus_chip_read(void) {
+    if (bus.address != TMP451_ADDR) return bus.chip[bus.point++];
+    if (!(bus.chip[3] & 0x40)) { // asleep, it keeps the last values
+        int soc = bus.soc + (signed char)bus.chip[0x11] * 16 + bus.chip[0x12] / 16;
+        bus.chip[0x01] = (UCHAR)(soc >> 4); bus.chip[0x10] = (UCHAR)(soc << 4);
+        bus.chip[0x00] = (UCHAR)(bus.board >> 4); bus.chip[0x15] = (UCHAR)(bus.board << 4);
+    }
+    return bus.chip[bus.point];
+}
+
+static void bus_chip_write(UCHAR byte) {
+    // The TMP451 has other numbers for writing: 09 -> 03, 0A -> 04. The rest of ours are the same.
+    int tmp = bus.address == TMP451_ADDR;
+    if (bus.first) { bus.point = byte; bus.first = 0; return; }
+    bus.wrote[bus.point]++;
+    if (bus.deaf) return; // answers, but keeps its value
+    bus.chip[tmp && bus.point == 0x09 ? 0x03 : tmp && bus.point == 0x0A ? 0x04 : bus.point] = byte;
+    if (!tmp) bus.point++;
+}
+
+static void bus_run(void) {
+    while (bus.go && !bus.halted) {
+        int read = (bus.header & I2C_PKT_HDR2_READ) != 0;
+        if (!bus.busy) {
+            if (bus.tx_count < 3) return;
+            assert(bus_pop(bus.tx, &bus.tx_count) == I2C_PKT_HDR0_PROTO_I2C);
+            bus.size = (int)bus_pop(bus.tx, &bus.tx_count) + 1;
+            bus.header = bus_pop(bus.tx, &bus.tx_count);
+            if (!bus.open) { bus_transfers++; bus.bytes = 0; }
+            bus.busy = 1; bus.done = -1; bus.running = 0; bus.waited = 1;
+            continue;
+        }
+        if (!bus.running) {
+            if (bus.done >= 0 && !read && bus.done % 4 == 0) {
+                if (!bus.tx_count) { bus.waited = 1; return; }
+                bus.word = bus_pop(bus.tx, &bus.tx_count);
+            }
+            if (bus.waited && bus.at < bus_us) bus.at = bus_us;
+            bus.waited = 0; bus.running = 1;
+            bus.at += 9 * bus.bit_us;
+        }
+        if (bus.at > bus_us) return;
+        if (bus_transfers >= fail_at && bus_transfers < fail_until && bus.bytes == fail_byte && bus_us < fail_end) {
+            if (fail_kind == BUS_HANGS) return;
+            bus_fail(fail_kind);
+            return;
+        }
+        if (bus.stuck) { bus_fail(BUS_LOST); return; }
+        bus.running = 0; bus.bytes++;
+        if (bus.done < 0) {
+            if (bus.cut || (bus.header >> 1 & 0x7F) != bus.address) { bus.cut = 0; bus_fail(NO_ANSWER); return; }
+            bus.word = 0; bus.first = 1;
+        } else if (read) {
+            bus.word |= (ULONG)bus_chip_read() << 8 * (bus.done % 4);
+            if (bus.done % 4 == 3 || bus.done == bus.size - 1) {
+                assert(bus.rx_count < 8);
+                bus.rx[bus.rx_count++] = bus.word;
+                bus.word = 0;
+            }
+        } else bus_chip_write((UCHAR)(bus.word >> 8 * (bus.done % 4)));
+        if (++bus.done < bus.size) continue;
+        bus.status |= I2C_INT_PACKET_COMPLETE;
+        bus.busy = 0;
+        bus.open = (bus.header & I2C_PKT_HDR2_REP_START) != 0;
+        if (!bus.open) bus.stop = bus.at + 2 * bus.bit_us;
+    }
+}
+
+static unsigned bus_offset(volatile ULONG *reg) {
+    unsigned offset = (unsigned)((volatile UCHAR *)reg - bus.regs);
+    assert(offset < sizeof bus.regs);
+    bus_run();
+    return offset;
 }
 
 static ULONG bus_read(volatile ULONG *reg) {
-    unsigned offset;
-    int n = bus_of(reg, &offset);
-    ULONG word;
-    switch (offset) {
-    case TEGRA_I2C_FIFO_STATUS: return 8u << 4 | bus[n].rx_ready;
-    case TEGRA_I2C_INT_STATUS: return bus[n].status;
-    case TEGRA_I2C_RX_FIFO: bus[n].rx_ready = 0; memcpy(&word, bus[n].rx, 4); return word;
-    default: return 0; // flush, configuration load and bus clear are done at once
+    switch (bus_offset(reg)) {
+    case TEGRA_I2C_FIFO_STATUS: return (ULONG)(8 - bus.tx_count) << 4 | (ULONG)bus.rx_count;
+    case TEGRA_I2C_INT_STATUS: return bus.status;
+    case TEGRA_I2C_RX_FIFO: return bus_pop(bus.rx, &bus.rx_count);
+    default: return 0; // flush and configuration load are done at once
     }
-}
-
-static void bus_data(int n, UCHAR byte) {
-    sprintf(bus[n].sent + strlen(bus[n].sent), "%s%02x", bus[n].first ? " " : "", byte);
-    if (bus[n].first) bus[n].point = byte;
-    else {
-        // The TMP451 has other numbers for writing: 09 -> 03, 0A -> 04. The rest of ours are the same.
-        assert(n == 0);
-        bus[n].chip[bus[n].point == 0x09 ? 0x03 : bus[n].point == 0x0A ? 0x04 : bus[n].point] = byte;
-    }
-    bus[n].first = 0;
 }
 
 static void bus_write(volatile ULONG *reg, ULONG value) {
-    unsigned offset;
-    int n = bus_of(reg, &offset);
-    if (offset == TEGRA_I2C_INT_STATUS) bus[n].status &= ~value;
-    if (offset == TEGRA_I2C_FIFO_CONTROL) bus[n].headers = bus[n].left = 0;
-    if (offset == TEGRA_I2C_CNFG && !(value & I2C_CNFG_PACKET_MODE_GO) && bus_us < bus[n].stop) bus[n].broken = 1;
-    if (offset != TEGRA_I2C_TX_FIFO || (bus[n].status & I2C_INT_NO_ACK)) return; // nothing goes out after an error
-    if (bus[n].left) {
-        for (int i = 0; i < 4 && bus[n].left; i++, bus[n].left--) bus_data(n, (UCHAR)(value >> 8 * i));
-        if (!bus[n].left) bus[n].status |= I2C_INT_PACKET_COMPLETE;
-        bus[n].stop = bus_us + 20;
-        return;
+    switch (bus_offset(reg)) {
+    case TEGRA_I2C_INT_STATUS: bus.status &= ~value; break;
+    case TEGRA_I2C_FIFO_CONTROL: bus.tx_count = bus.rx_count = bus.halted = 0; break;
+    case TEGRA_I2C_BUS_CLEAR_CONFIG: bus.clear = value & I2C_BUS_CLEAR_ENABLE; break;
+    case TEGRA_I2C_CONFIG_LOAD:
+        if (bus.clear) { bus.clear = bus.stuck = bus.cut = 0; bus.status |= I2C_INT_BUS_CLEAR_DONE; }
+        break;
+    case TEGRA_I2C_CNFG:
+        if (value & I2C_CNFG_PACKET_MODE_GO) { bus.go = 1; break; }
+        if (bus.go && (bus.busy || bus.open)) bus.stuck = 1;
+        else if (bus.go && bus_us < bus.stop) bus.cut = 1;
+        bus.go = bus.busy = bus.open = 0;
+        break;
+    case TEGRA_I2C_TX_FIFO: assert(bus.go && bus.tx_count < 8); bus.tx[bus.tx_count++] = value; break;
     }
-    bus[n].header[bus[n].headers++] = value;
-    if (bus[n].headers < 3) return;
-    bus[n].headers = 0;
-    assert(bus[n].header[0] == I2C_PKT_HDR0_PROTO_I2C);
-    if (!(value & I2C_PKT_HDR2_READ)) bus_transfers++;
-    if (((value >> 1) & 0x7F) != bus[n].address || (bus_transfers >= bus_fail_at && bus_transfers < bus_fail_until) || bus[n].broken) { bus[n].broken = 0; bus[n].status |= I2C_INT_NO_ACK; return; }
-    if (value & I2C_PKT_HDR2_READ) {
-        assert(bus[n].header[1] == 0);
-        strcat(bus[n].sent, "r");
-        bus[n].rx[0] = bus[n].chip[bus[n].point];
-        bus[n].rx_ready = 1;
-        bus[n].stop = bus_us + 20;
-        bus[n].status |= I2C_INT_PACKET_COMPLETE;
-    } else {
-        bus[n].left = bus[n].header[1] + 1;
-        bus[n].first = 1;
+}
+
+static TEGRA_I2C_CONTROLLER i2c1 = { bus.regs };
+
+static void bus_reset(UCHAR address) {
+    memset(&bus, 0, sizeof bus);
+    bus.address = address; bus.bit_us = 10; // 100 kHz, as set in Dsdt.asl
+    bus_us = 0; bus_transfers = fail_at = fail_until = fail_byte = 0; fail_end = ~0ull;
+}
+
+static void i2c(void) {
+    static const int shapes[][2] = { { 1, 1 }, { 2, 0 }, { 0, 2 }, { 1, 8 }, { 32, 0 }, { 32, 32 } };
+    UCHAR out[33], in[33];
+    SIZE_T done;
+    // Every length, each transfer right after the other, at 100 and 400 kHz and with every offset to the polls.
+    for (int fast = 0; fast < 2; fast++) for (ULONG tx = 0; tx <= 32; tx++) for (ULONG rx = 0; rx <= 32; rx++) {
+        if (!tx && !rx) continue;
+        if (!tx && rx == 1) { bus_reset(0x36); if (fast) bus.bit_us = 3; }
+        for (int i = 0; i < 33; i++) { out[i] = (UCHAR)(bus_us + tx * 7 + i); in[i] = 0xEE; }
+        out[0] = 5;
+        if (tx > 1) memset(bus.chip, 0, 256); else for (int i = 0; i < 256; i++) bus.chip[i] = (UCHAR)(i ^ rx);
+        UCHAR from = tx ? (UCHAR)(5 + tx - 1) : bus.point;
+        assert(TegraI2cPacketTransfer(&i2c1, 0x36, tx ? out : 0, tx, rx ? in : 0, rx, &done) == STATUS_SUCCESS);
+        assert(done == tx + rx && in[rx] == 0xEE);
+        assert(!memcmp(bus.chip + 5, out + 1, tx > 1 ? tx - 1 : 0));
+        for (ULONG i = 0; i < rx; i++) assert(in[i] == bus.chip[(UCHAR)(from + i)]);
+        bus_us += tx % 5;
     }
+    // One register again and again. The value is always the present one.
+    bus_reset(0x36);
+    out[0] = 9;
+    for (int i = 0; i < 20000; i++) {
+        bus.chip[9] = (UCHAR)(i * 31); bus.chip[10] = (UCHAR)i;
+        assert(TegraI2cPacketTransfer(&i2c1, 0x36, out, 1, in, 2, &done) == STATUS_SUCCESS);
+        assert(in[0] == bus.chip[9] && in[1] == bus.chip[10]);
+    }
+    assert(bus_transfers == 20000);
+    // A fault at any byte is an error, takes a limited time, and the very next transfer works again.
+    for (unsigned s = 0; s < sizeof shapes / sizeof *shapes; s++) for (int kind = NO_ANSWER; kind <= BUS_HANGS; kind++) {
+        ULONG tx = (ULONG)shapes[s][0], rx = (ULONG)shapes[s][1];
+        int total = (int)((tx ? tx + 1 : 0) + (rx ? rx + 1 : 0));
+        for (int byte = 0; byte < total; byte++) {
+            if (kind == NO_ANSWER && byte > (int)tx + (tx && rx)) break; // the controller answers read bytes itself
+            bus_reset(0x36);
+            fail_at = 1; fail_until = 2; fail_byte = byte; fail_kind = kind;
+            NTSTATUS status = TegraI2cPacketTransfer(&i2c1, 0x36, out, tx, in, rx, &done);
+            assert(status == (kind == NO_ANSWER ? STATUS_NO_SUCH_DEVICE : STATUS_IO_DEVICE_ERROR));
+            assert(bus_us < (kind == BUS_HANGS ? TEGRA_I2C_POLL_TIMEOUT_US + 2000 : 7000));
+            bus.chip[9] = 0x5A;
+            assert(TegraI2cPacketTransfer(&i2c1, 0x36, out, 1, in, 1, &done) == STATUS_SUCCESS && in[0] == 0x5A);
+        }
+    }
+    // What the firmware left behind in the controller does not matter.
+    bus_reset(0x36);
+    bus.rx_count = 3; bus.tx_count = 2; bus.status = ~0u; bus.chip[9] = 0x77;
+    assert(TegraI2cPacketTransfer(&i2c1, 0x36, out, 1, in, 1, &done) == STATUS_SUCCESS && in[0] == 0x77);
+    // Impossible lengths never reach the controller.
+    bus_reset(0x36);
+    assert(TegraI2cPacketTransfer(&i2c1, 0x36, out, 33, 0, 0, &done) == STATUS_INVALID_PARAMETER && !done);
+    assert(TegraI2cPacketTransfer(&i2c1, 0x36, out, 1, in, 33, &done) == STATUS_INVALID_PARAMETER);
+    assert(TegraI2cPacketTransfer(&i2c1, 0x36, 0, 0, 0, 0, &done) == STATUS_INVALID_PARAMETER && !bus_us);
+}
+
+// The sensor as it was found on the console on 2026-12-27 (results/2026-12-27-180003/log.txt).
+static void console_sensor(void) {
+    static const UCHAR as_found[][2] = { { 0xFE, 0x55 }, { 0x04, 8 }, { 0x05, 0x55 }, { 0x07, 0x55 }, { 0x19, 0x6C },
+                                         { 0x20, 0x55 }, { 0x21, 0x0A } };
+    bus_reset(TMP451_ADDR);
+    for (unsigned i = 0; i < sizeof as_found / 2; i++) bus.chip[as_found[i][0]] = as_found[i][1];
+    bus.soc = 0x31B; bus.board = 0x252;
+}
+
+static unsigned long long run_from;
+static char run_text[16384];
+static unsigned long long SensorNow(void) { return run_from * TICKS + bus_us * TICKS / 1000000; }
+static void SensorWait(unsigned int Seconds) { bus_us += Seconds * 1000000ull; }
+static void SensorFlush(CRASH_LOG *Log) {
+    assert(*Log->Bytes < Log->Limit); // nothing was cut off
+    strncat(run_text, (char *)Log->Text, *Log->Bytes);
+    assert(strlen(run_text) < sizeof run_text - 1024);
+    *Log->Bytes = 0;
+}
+
+// One whole run of the sensor log. Returns 1 if the sensor has all its settings back at the end.
+static int run_log(unsigned long long From) {
+    static unsigned char text[1024];
+    volatile unsigned int bytes = 0;
+    static const UCHAR settings[] = { 3, 4, 0x11, 0x12 };
+    UCHAR found[256];
+    CRASH_LOG log = { text, &bytes, sizeof text };
+    int same = 1;
+    memcpy(found, bus.chip, 256);
+    run_text[0] = 0; run_from = From;
+    SensorRun(&log, &i2c1);
+    assert(SensorNow() < (From < 140 ? LIMIT : From + 110) * TICKS);
+    // The simulated temperature stays the same, so any other value was read from a half set up sensor.
+    for (char *t = run_text; (t = strstr(t, " SoC ")); t++) assert(!strncmp(t, " SoC 37.1 board 37.1\n", 21));
+    for (int i = 0; i < 4; i++) same &= bus.chip[settings[i]] == found[settings[i]];
+    return same;
 }
 
 static void sensors(void) {
-    static unsigned char text[4096], found[256];
+    static unsigned char text[4096];
     volatile unsigned int bytes = 0;
     CRASH_LOG log = { text, &bytes, sizeof text - 1 };
-    TEGRA_I2C_CONTROLLER i2c1 = { bus[0].regs };
     SENSOR_SETTING settings[4];
     int transfers;
 
-    bus[0].address = TMP451_ADDR;
-    // As Hekate's menu leaves it: asleep, one measurement in 4 s.
-    static const UCHAR hekate[][2] = { {3, 0xC0}, {4, 2}, {0x11, 0xF3}, {0x12, 0x80}, {1, 41}, {0x10, 0x40}, {0, 38}, {0x15, 0x80}, {0xFE, 0x55} };
-    for (unsigned i = 0; i < sizeof hekate / 2; i++) bus[0].chip[hekate[i][0]] = hekate[i][1];
-    memcpy(found, bus[0].chip, 256);
-
-    bus_transfers = 0;
-    assert(SensorStart(&log, &i2c1, settings) == 1);
+    // The same start as in the console's log, then samples until shortly before the restart.
+    console_sensor();
+    assert(run_log(53) && strstr(run_text,
+        "sensor as found: fe=55 2=0 3=0 4=8 5=55 6=0 7=55 8=0 19=6c 20=55 21=a 11=0 12=0 0=25 15=20 1=31 10=b0\n"
+        "sensor: register 11 set to f3\nsensor: register 12 set to 80\n[t=55.0] SoC 37.1 board 37.1\n") == run_text);
+    assert(strstr(run_text, "[t=173.") && strstr(run_text, "] sensor: settings are as found again\n"));
+    assert(!strstr(run_text, "no answer") && !strstr(run_text, "could not"));
     transfers = bus_transfers;
-    assert(bus[0].chip[3] == 0x80 && bus[0].chip[4] == 4 && bus[0].chip[0x11] == 0xF3 && bus[0].chip[0x12] == 0x80);
-    assert(strstr((char *)text, "sensor as found: fe=55 2=0 3=c0 4=2 "));
-    assert(strstr(bus[0].sent, " 0a04 0980") && !strstr(bus[0].sent, " 11f3")); // only what differs
+    // One failed transfer is not even noticed.
+    for (int i = 1; i <= transfers; i += 5) {
+        console_sensor();
+        fail_at = i; fail_until = i + 1;
+        assert(run_log(53) && !strstr(run_text, "no answer") && !strstr(run_text, "could not"));
+    }
+    // Three in a row anywhere in the run: the log goes on, and the settings still end up as found.
+    for (int kind = NO_ANSWER; kind <= BUS_HANGS; kind++) for (int i = 1; i <= transfers; i++) {
+        console_sensor();
+        fail_at = i; fail_until = i + 3; fail_kind = kind; fail_byte = i % 3;
+        assert(run_log(53) && strstr(run_text, " SoC ") && strstr(run_text, "sensor: settings are as found again\n"));
+    }
+    // The bus fails for longer, up to 1 s after the first try to restore. The settings still come back.
+    for (int late = 0; late < 2; late++) for (int i = 1; i <= transfers; i += i < 30 ? 1 : 4) {
+        console_sensor();
+        fail_at = i; fail_until = 1 << 30; fail_kind = i % 3; fail_end = late ? 122000000 : 5000000;
+        assert(run_log(53));
+    }
+    // It never works again: no endless loop, and the log does not claim success.
+    for (int i = 1; i <= transfers; i += 7) {
+        console_sensor();
+        fail_at = i; fail_until = 1 << 30; fail_kind = BUS_HANGS;
+        (void)run_log(53);
+        assert(i <= 17 ? !strstr(run_text, "set to") : !!strstr(run_text, "could not put the settings back"));
+        assert(!strstr(run_text, "as found again"));
+    }
+    // A counter that did not start at this boot.
+    console_sensor();
+    assert(run_log(9000) && strstr(run_text, "[t=9098."));
+
+    // As Hekate's menu leaves it: asleep, one measurement in 4 s. Only what differs is written.
+    console_sensor();
+    bus.chip[3] = 0xC0; bus.chip[4] = 2; bus.chip[0x11] = 0xF3; bus.chip[0x12] = 0x80;
+    assert(SensorStart(&log, &i2c1, settings) == 1 && bus.chip[3] == 0x80 && bus.chip[4] == 4);
+    assert(bus.wrote[0x09] == 1 && bus.wrote[0x0A] == 1 && !bus.wrote[0x11] && !bus.wrote[0x12]);
+    bus.deaf = 1;
+    assert(!SensorRestore(&log, &i2c1, settings));
+    bus.deaf = 0;
+    assert(SensorRestore(&log, &i2c1, settings) && bus.chip[3] == 0xC0 && bus.chip[4] == 2);
+    // A sensor that already runs as needed is only read.
+    bus.chip[3] = 0x80; bus.chip[4] = 8; memset(bus.wrote, 0, sizeof bus.wrote);
+    assert(SensorStart(&log, &i2c1, settings) == 1);
+    for (int i = 0; i < 256; i++) assert(!bus.wrote[i]);
+
     bytes = 0; memset(text, 0, sizeof text);
     SensorTime(&log, 19200000ull * 61 + 9600000);
-    SensorSample(&log, &i2c1);
-    assert(!strcmp((char *)text, "[t=61.5] SoC 41.2 board 38.5\n"));
-    SensorRestore(&log, &i2c1, settings);
-    assert(!memcmp(found, bus[0].chip, 256) && strstr((char *)text, "as found again"));
-
-    // A single failed transfer is repeated. Three in a row are an error, and the settings end up as found.
-    bus_transfers = 0; bus_fail_at = 5; bus_fail_until = 7;
-    assert(SensorStart(&log, &i2c1, settings) == 1);
-    for (int i = 1; i <= transfers; i++) {
-        memcpy(bus[0].chip, found, 256);
-        bus_transfers = 0; bus_fail_at = i; bus_fail_until = i + 3; bytes = 0; bus[0].sent[0] = 0;
-        assert(SensorStart(&log, &i2c1, settings) == (i > transfers - 2 ? -1 : 0) && !memcmp(found, bus[0].chip, 256));
-    }
-    bus_fail_at = bus_fail_until = 0;
-
-    // A sensor that already runs as needed is left alone.
-    bus[0].chip[3] = 0x80; bus[0].chip[4] = 8; bus[0].sent[0] = 0; bytes = 0; memset(text, 0, sizeof text);
-    assert(SensorStart(&log, &i2c1, settings) == 1 && !strstr((char *)text, "set to"));
-    for (char *p = bus[0].sent; *p; p += 4) assert(p[0] == ' ' && p[3] == 'r'); // reads only
-    bus[0].address = 0;
-    assert(!SensorStart(&log, &i2c1, settings) && strstr((char *)text, "no answer"));
-
-    assert(SensorEnd(50 * TICKS) == 176 * TICKS && SensorEnd(139 * TICKS) == 176 * TICKS);
+    assert(!strcmp((char *)text, "[t=61.5] "));
+    assert(SensorEnd(50 * TICKS) == 174 * TICKS && SensorEnd(139 * TICKS) == 174 * TICKS);
     assert(SensorEnd(140 * TICKS) == 240 * TICKS && SensorEnd(9000 * TICKS) == 9100 * TICKS);
 }
 
+int FanSensorRead(void *c, u8_t reg, u8_t *v) {
+    SIZE_T done;
+    return TegraI2cPacketTransfer(c, TMP451_ADDR, &reg, 1, v, 1, &done) == STATUS_SUCCESS;
+}
+int FanSensorWrite(void *c, u8_t reg, u8_t v) {
+    UCHAR data[2] = { reg, v };
+    SIZE_T done;
+    return TegraI2cPacketTransfer(c, TMP451_ADDR, data, 2, 0, 0, &done) == STATUS_SUCCESS;
+}
+
+static void fan_sensor(void) {
+    FAN_STATE s;
+    u8_t soc, board;
+#define START() (console_sensor(), s.Duty = FAN_DUTY_UNWATCHED, s.Failures = 0, s.Ready = (u8_t)FanSensorSetup(&i2c1))
+#define HEAT(c) (bus.soc = ((c) * 2 + 25) * 8) /* 12.5 C more than the offset takes away */
+    START();
+    // 37 C is less than 3 C below the step at 40 C, so it does not stop yet.
+    assert(s.Ready && FanPoll(&i2c1, &s, &soc, &board) == FAN_DUTY_MIN && soc == 37 && board == 37);
+    for (int c = 1; c < 114; c++) { // 12.5 C later the sensor itself is at its end
+        HEAT(c);
+        assert(FanPoll(&i2c1, &s, &soc, &board) >= FanCurve((u32_t)c) && soc == c);
+    }
+    // The sensor falls asleep at 45 C, or loses power, while the SoC heats up to 80 C.
+    for (int reset = 0; reset < 2; reset++) {
+        START(); HEAT(45);
+        (void)FanPoll(&i2c1, &s, &soc, &board);
+        assert(soc == 45);
+        bus.chip[3] = reset ? 0 : 0xC0;
+        if (reset) bus.chip[0x11] = bus.chip[0x12] = 0;
+        HEAT(80);
+        (void)FanPoll(&i2c1, &s, &soc, &board);
+        assert(!soc && !board);
+        assert(FanPoll(&i2c1, &s, &soc, &board) == FAN_DUTY_MAX && soc == 80);
+    }
+    // A broken diode connection or a dead bus: full speed at the third poll, normal again afterwards.
+    for (int kind = NO_ANSWER; kind <= BUS_HANGS + 1; kind++) {
+        START();
+        assert(FanPoll(&i2c1, &s, &soc, &board) == FAN_DUTY_MIN);
+        if (kind > BUS_HANGS) bus.chip[2] = TMP451_STATUS_OPEN;
+        else { fail_at = bus_transfers + 1; fail_until = 1 << 30; fail_kind = kind; }
+        for (int i = 1; i <= 5; i++) assert(FanPoll(&i2c1, &s, &soc, &board) == (i < 3 ? FAN_DUTY_MIN : FAN_DUTY_MAX) && !soc);
+        bus.chip[2] = 0; fail_until = 0;
+        for (int i = 0; i < 2; i++) (void)FanPoll(&i2c1, &s, &soc, &board);
+        assert(soc == 37 && s.Duty == FAN_DUTY_MIN);
+    }
+    // One failed transfer anywhere costs one measurement at most and changes no speed.
+    for (int i = 1; i <= 4; i++) {
+        START(); HEAT(50);
+        u8_t duty = FanPoll(&i2c1, &s, &soc, &board);
+        fail_at = bus_transfers + i; fail_until = fail_at + 1; fail_kind = i % 3;
+        assert(FanPoll(&i2c1, &s, &soc, &board) == duty && !soc);
+        assert(FanPoll(&i2c1, &s, &soc, &board) == duty && soc == 50);
+    }
+}
+
 int main(void) {
-    uart(); bluetooth(); joycon(); battery(); fan(); gpio(); rails(); audio(); sensors(); crash_log();
+    uart(); bluetooth(); joycon(); battery(); fan(); gpio(); rails(); audio(); i2c(); sensors(); fan_sensor(); crash_log();
     puts("ok");
 }

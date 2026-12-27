@@ -22,7 +22,6 @@ typedef struct _FAN_DEVICE {
     WDFTIMER        PollTimer;
     volatile ULONG *Pwm;            /* NULL: measure only */
     BOOLEAN         Polling;
-    BOOLEAN         SensorReady;
     FAN_STATE       State;
 } FAN_DEVICE, *PFAN_DEVICE;
 
@@ -36,8 +35,9 @@ EVT_WDF_DEVICE_D0_ENTRY             FanEvtD0Entry;
 EVT_WDF_DEVICE_D0_EXIT              FanEvtD0Exit;
 EVT_WDF_TIMER                       FanEvtTimer;
 
-static NTSTATUS FanSensorRead(PFAN_DEVICE Dev, UCHAR Reg, UCHAR *Value)
+int FanSensorRead(void *Ctx, u8_t Reg, u8_t *Value)
 {
+    PFAN_DEVICE Dev = Ctx;
     SPB_TRANSFER_LIST_AND_ENTRIES(2) seq;
     WDF_MEMORY_DESCRIPTOR desc;
     WDF_REQUEST_SEND_OPTIONS opts;
@@ -48,21 +48,21 @@ static NTSTATUS FanSensorRead(PFAN_DEVICE Dev, UCHAR Reg, UCHAR *Value)
     WDF_MEMORY_DESCRIPTOR_INIT_BUFFER(&desc, &seq, sizeof(seq));
     WDF_REQUEST_SEND_OPTIONS_INIT(&opts, WDF_REQUEST_SEND_OPTION_TIMEOUT);
     WDF_REQUEST_SEND_OPTIONS_SET_TIMEOUT(&opts, WDF_REL_TIMEOUT_IN_MS(FAN_I2C_TIMEOUT_MS));
-    return WdfIoTargetSendIoctlSynchronously(Dev->Sensor, NULL, IOCTL_SPB_EXECUTE_SEQUENCE, &desc, NULL, &opts, NULL);
+    return NT_SUCCESS(WdfIoTargetSendIoctlSynchronously(Dev->Sensor, NULL, IOCTL_SPB_EXECUTE_SEQUENCE, &desc, NULL,
+                                                        &opts, NULL));
 }
 
-static BOOLEAN FanSensorSetup(PFAN_DEVICE Dev)
+int FanSensorWrite(void *Ctx, u8_t Reg, u8_t Value)
 {
-    ULONG i;
-    for (i = 0; i < ARRAYSIZE(gTmp451Setup); ++i) {
-        WDF_MEMORY_DESCRIPTOR desc;
-        WDF_REQUEST_SEND_OPTIONS opts;
-        WDF_MEMORY_DESCRIPTOR_INIT_BUFFER(&desc, (PVOID)gTmp451Setup[i], sizeof(gTmp451Setup[i]));
-        WDF_REQUEST_SEND_OPTIONS_INIT(&opts, WDF_REQUEST_SEND_OPTION_TIMEOUT);
-        WDF_REQUEST_SEND_OPTIONS_SET_TIMEOUT(&opts, WDF_REL_TIMEOUT_IN_MS(FAN_I2C_TIMEOUT_MS));
-        if (!NT_SUCCESS(WdfIoTargetSendWriteSynchronously(Dev->Sensor, NULL, &desc, NULL, &opts, NULL))) return FALSE;
-    }
-    return TRUE;
+    PFAN_DEVICE Dev = Ctx;
+    UCHAR data[2] = { Reg, Value };
+    WDF_MEMORY_DESCRIPTOR desc;
+    WDF_REQUEST_SEND_OPTIONS opts;
+
+    WDF_MEMORY_DESCRIPTOR_INIT_BUFFER(&desc, data, sizeof(data));
+    WDF_REQUEST_SEND_OPTIONS_INIT(&opts, WDF_REQUEST_SEND_OPTION_TIMEOUT);
+    WDF_REQUEST_SEND_OPTIONS_SET_TIMEOUT(&opts, WDF_REL_TIMEOUT_IN_MS(FAN_I2C_TIMEOUT_MS));
+    return NT_SUCCESS(WdfIoTargetSendWriteSynchronously(Dev->Sensor, NULL, &desc, NULL, &opts, NULL));
 }
 
 static VOID FanSetDuty(PFAN_DEVICE Dev, UCHAR Duty)
@@ -78,19 +78,12 @@ static VOID FanPublish(PCWSTR Name, ULONG Value)
 VOID FanEvtTimer(_In_ WDFTIMER Timer)
 {
     PFAN_DEVICE Dev = FanGetContext(WdfTimerGetParentObject(Timer));
-    UCHAR status = 0, soc = 0, board = 0;
-    BOOLEAN valid = FALSE;
+    UCHAR soc, board;
 
-    if (Dev->SensorReady) {
-        valid = NT_SUCCESS(FanSensorRead(Dev, TMP451_REG_STATUS, &status)) &&
-                NT_SUCCESS(FanSensorRead(Dev, TMP451_REG_SOC, &soc)) &&
-                NT_SUCCESS(FanSensorRead(Dev, TMP451_REG_BOARD, &board)) && FanTempValid(status, soc);
-    }
-    if (!valid) Dev->SensorReady = FanSensorSetup(Dev);
-    FanSetDuty(Dev, FanUpdate(&Dev->State, valid, soc));
+    FanSetDuty(Dev, FanPoll(Dev, &Dev->State, &soc, &board));
 
-    FanPublish(L"SocC", valid ? soc : 0);
-    FanPublish(L"BoardC", valid ? board : 0);
+    FanPublish(L"SocC", soc);
+    FanPublish(L"BoardC", board);
     FanPublish(L"Duty", Dev->Pwm != NULL ? Dev->State.Duty : 0);
 
     if (Dev->Polling) WdfTimerStart(Timer, WDF_REL_TIMEOUT_IN_MS(FAN_POLL_MS));
@@ -150,7 +143,7 @@ NTSTATUS FanEvtD0Entry(_In_ WDFDEVICE Device, _In_ WDF_POWER_DEVICE_STATE Previo
     Dev->State.Duty = FAN_DUTY_UNWATCHED;
     Dev->State.Failures = 0;
     FanSetDuty(Dev, Dev->State.Duty);
-    Dev->SensorReady = FanSensorSetup(Dev);
+    Dev->State.Ready = (UCHAR)FanSensorSetup(Dev);
     Dev->Polling = TRUE;
     WdfTimerStart(Dev->PollTimer, WDF_REL_TIMEOUT_IN_MS(FAN_POLL_MS));
     return STATUS_SUCCESS;

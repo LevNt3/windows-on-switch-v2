@@ -365,9 +365,13 @@ NTSTATUS SwBatEvtD0Entry(_In_ WDFDEVICE Device, _In_ WDF_POWER_DEVICE_STATE Prev
     PSWBAT_DEVICE dev = SwBatGetContext(Device);
     USHORT devName = 0, rawFull = 0, rawDesign = 0;
     NTSTATUS status;
+    ULONG tries = 0;
     UNREFERENCED_PARAMETER(PreviousState);
 
-    status = SwBatReadReg16(dev->GaugeTarget, MAX17050_REG_DEVNAME, &devName);
+    /* One failed transfer must not leave Windows without a battery. */
+    do {
+        status = SwBatReadReg16(dev->GaugeTarget, MAX17050_REG_DEVNAME, &devName);
+    } while (!NT_SUCCESS(status) && ++tries < 3);
     if (!NT_SUCCESS(status) || devName != MAX17050_DEVNAME_EXPECTED) {
         dev->GaugeReady = FALSE;
         return NT_SUCCESS(status) ? STATUS_DEVICE_DOES_NOT_EXIST : status;

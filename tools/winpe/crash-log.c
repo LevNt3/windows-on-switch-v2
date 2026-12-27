@@ -110,7 +110,7 @@ static VOID AddLoadedModules(void)
 
 #ifdef IOWA_SENSOR_LOG
 // Each part is written to a small buffer first, because "command | log" uses the RAM log too.
-static VOID Flush(CRASH_LOG *Part)
+static VOID SensorFlush(CRASH_LOG *Part)
 {
     KIRQL irql;
     KeAcquireSpinLock(&LogLock, &irql);
@@ -119,9 +119,16 @@ static VOID Flush(CRASH_LOG *Part)
     *Part->Bytes = 0;
 }
 
-static ULONGLONG Now(void)
+static ULONGLONG SensorNow(void)
 {
     return (ULONGLONG)_ReadStatusReg(ARM64_CNTVCT);
+}
+
+static VOID SensorWait(unsigned int Seconds)
+{
+    LARGE_INTEGER wait;
+    wait.QuadPart = Seconds * -10000000ll;
+    KeDelayExecutionThread(KernelMode, FALSE, &wait);
 }
 
 // Same start as TegraI2cSpb. A controller without a clock would hang the CPU, so check that first.
@@ -146,42 +153,21 @@ static VOID SensorThread(PVOID Context)
     static volatile unsigned int bytes;
     CRASH_LOG part = { text, &bytes, sizeof(text) };
     TEGRA_I2C_CONTROLLER i2c1;
-    SENSOR_SETTING settings[4];
     PHYSICAL_ADDRESS address;
-    LARGE_INTEGER wait;
-    ULONGLONG end = SensorEnd(Now());
     PUCHAR car;
-    int i, ready = 0;
     UNREFERENCED_PARAMETER(Context);
 
     address.QuadPart = 0x60006000;
     car = MmMapIoSpaceEx(address, 0x1000, PAGE_READONLY | PAGE_NOCACHE);
     if (car == NULL) return;
-    SensorTime(&part, Now());
+    SensorTime(&part, SensorNow());
     CrashLogText(&part, "sensor log starts\n");
     if (!OpenBus(car, &i2c1)) {
         CrashLogText(&part, "I2C1 has no clock\n");
-        Flush(&part);
+        SensorFlush(&part);
         return;
     }
-    wait.QuadPart = -2 * 10000000ll;
-    for (i = 0; i < 5 && ready == 0; i++) {
-        if (i) KeDelayExecutionThread(KernelMode, FALSE, &wait);
-        ready = SensorStart(&part, &i2c1, settings);
-        Flush(&part);
-    }
-    if (ready != 1) return;
-
-    for (;;) {
-        KeDelayExecutionThread(KernelMode, FALSE, &wait);
-        if (Now() >= end) break;
-        SensorTime(&part, Now());
-        SensorSample(&part, &i2c1);
-        Flush(&part);
-    }
-    SensorTime(&part, Now());
-    SensorRestore(&part, &i2c1, settings);
-    Flush(&part);
+    SensorRun(&part, &i2c1);
 }
 #endif
 

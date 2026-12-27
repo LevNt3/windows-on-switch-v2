@@ -260,7 +260,8 @@ NTSTATUS TegraI2cEvtD0Entry(_In_ WDFDEVICE Device, _In_ WDF_POWER_DEVICE_STATE P
     PTEGRA_I2C_CONTROLLER ctl = TegraI2cGetController(Device);
     UNREFERENCED_PARAMETER(PreviousState);
 
-    /* Keep firmware CAR/pinmux clock intact; flush FIFOs & recover bus only (never probe 0x1B on T210b01). */
+    /* Keep firmware CAR/pinmux clock intact; only flush the FIFOs (never probe 0x1B on T210b01).
+       A stuck bus is cleared by the first transfer that fails on it. */
     RegWrite(ctl, TEGRA_I2C_INT_MASK, 0);
     TegraI2cFlushFifos(ctl);
     (VOID)TegraI2cWaitConfigLoad(ctl);

@@ -223,9 +223,13 @@ NTSTATUS Ftm4EvtD0Entry(_In_ WDFDEVICE Device, _In_ WDF_POWER_DEVICE_STATE Previ
     UCHAR chipBuf[7] = { 0 };
     USHORT chipId;
     NTSTATUS status;
+    ULONG tries = 0;
     UNREFERENCED_PARAMETER(PreviousState);
 
-    status = Ftm4SpbWriteRead(dev->I2cTarget, readChipCmd, sizeof(readChipCmd), chipBuf, sizeof(chipBuf));
+    /* One failed transfer must not leave Windows without a touch screen. */
+    do {
+        status = Ftm4SpbWriteRead(dev->I2cTarget, readChipCmd, sizeof(readChipCmd), chipBuf, sizeof(chipBuf));
+    } while (!NT_SUCCESS(status) && ++tries < 3);
     if (!NT_SUCCESS(status)) return status;
 
     chipId = ((USHORT)chipBuf[1] << 8) | chipBuf[2];

@@ -20,8 +20,8 @@ So for a test the time limit is the only protection that is known to work. A ses
 ## 2. Three layers
 
 1. **Firmware (`FanDxe`):** `-D SWITCH_FAN_DUTY=102` switches the 5 V regulator on and runs the fan at a fixed speed. This keeps working when Windows hangs. Off by default. `Tools/test-fan-trace` checks that it writes the same registers in the same order as Hekate's fan code.
-2. **This driver:** follows the SoC temperature. Off below 40 C, 51 (slowest) at 40 C, 235 (full speed) from 70 C, slower only after 3 C less. Three failed measurements in a row mean full speed. If the driver is removed, the fan stays at 102.
-3. **ACPI thermal zone (`TSOC`):** Windows shuts down at 85 C, after two hot measurements in a row. It works without this driver, but needs `TegraI2cSpb`.
+2. **This driver:** follows the SoC temperature. Off below 40 C, 51 (slowest) at 40 C, 235 (full speed) from 70 C, slower only after 3 C less. Three failed measurements in a row mean full speed. A sensor that sleeps (it would keep giving its last value), has lost its settings or has no connection to the SoC counts as failed and is set up again. If the driver is removed, the fan stays at 102.
+3. **ACPI thermal zone (`TSOC`):** Windows shuts down at 85 C, after two hot measurements in a row. It needs `TegraI2cSpb`, and correct values need this driver, which sets the offset and wakes the sensor (section 4).
 
 Without `SWITCH_FAN_DUTY`, `FAN0` has no `PWM1` register and there is no thermal zone: the driver only measures.
 
@@ -35,6 +35,8 @@ Without `SWITCH_FAN_DUTY`, `FAN0` has no `PWM1` register and there is no thermal
 
 - The SoC temperature under load, or in an installed Windows. Only an idle WinPE was measured (section 5).
 - Whether the fan already runs now: `PA5` is an input with a pull-up, which could switch the regulator on.
+- **Gaps in the thermal zone, to fix before it is relied on (firmware change, not made):** when the sensor does not answer or sleeps, `TSOC` keeps reporting the last temperature, so Windows never shuts down for it. Only this driver reacts, with full speed. If this driver does not start, the offset stays as it was found: with the 0 seen on the console, `TSOC` reads 12.5 C too much and shuts down at 72.5 C.
+- If `TegraI2cSpb` is restarted while this driver runs, Windows closes the connection to the sensor, and the fan probably stays at full speed until this driver is restarted too.
 - Whether Windows lets the thermal zone and the driver share the sensor. Both ask for a shared connection.
 - A hardware limit in the SoC (`SOC_THERM`) would also work without Windows and I2C, but it needs calibration values from the fuses. A wrong one switches the console off for no reason, so it is not prepared.
 
@@ -50,3 +52,5 @@ Without `SWITCH_FAN_DUTY`, `FAN0` has no `PWM1` register and there is no thermal
 | 174.1 s (last) | 36.4 C | 36.6 C |
 
 It fell slowly, so an idle WinPE does not heat the console up. Whether the fan was turning is not known. The sensor was awake at its chip defaults, with offset 0. Without the -12.5 C offset it showed 49.7 C.
+
+`tools/test_drivers.c` simulates the I2C controller and this sensor as it was found, and gets the same first lines as the console's log. With these measurements the driver would run the fan at 51 at first and switch it off at 81.9 s.

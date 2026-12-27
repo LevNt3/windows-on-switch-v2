@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: MIT */
 // Test tool, part of crash-log.c: logs the temperature sensor (TMP451).
 // It must not change any power, clock or pin setting: every transfer goes to the sensor.
+// Do not load TegraI2cSpb at the same time: both would drive the same I2C controller.
 #ifndef SENSOR_LOG_H
 #define SENSOR_LOG_H
 
@@ -12,6 +13,11 @@
 typedef struct { unsigned char Read, Write, Found, Wanted; } SENSOR_SETTING;
 
 static NTSTATUS SensorError;
+
+// From the includer.
+static unsigned long long SensorNow(void);
+static void SensorWait(unsigned int Seconds);
+static void SensorFlush(CRASH_LOG *Log);
 
 static int SensorTransfer(PTEGRA_I2C_CONTROLLER I2c1, const unsigned char *Out, ULONG OutBytes,
                           unsigned char *In, ULONG InBytes)
@@ -68,7 +74,7 @@ static void SensorTime(CRASH_LOG *Log, unsigned long long Ticks)
     CrashLogText(Log, "] ");
 }
 
-static void SensorRestore(CRASH_LOG *Log, PTEGRA_I2C_CONTROLLER I2c1, const SENSOR_SETTING Settings[4])
+static int SensorRestore(CRASH_LOG *Log, PTEGRA_I2C_CONTROLLER I2c1, const SENSOR_SETTING Settings[4])
 {
     int i, ok = 1;
     for (i = 0; i < 4; i++) {
@@ -78,10 +84,11 @@ static void SensorRestore(CRASH_LOG *Log, PTEGRA_I2C_CONTROLLER I2c1, const SENS
               SensorRead(I2c1, Settings[i].Read, &value) && value == Settings[i].Found;
     }
     CrashLogText(Log, ok ? "sensor: settings are as found again\n" : "sensor: could not put the settings back\n");
+    return ok;
 }
 
 // Logs all settings, then changes only what a measurement needs.
-// 1 = the sensor can be used, 0 = no answer and nothing changed, -1 = a change failed.
+// 1 = the sensor can be used, 0 = it failed and nothing is changed, -1 = it failed and some settings are changed.
 static int SensorStart(CRASH_LOG *Log, PTEGRA_I2C_CONTROLLER I2c1, SENSOR_SETTING Settings[4])
 {
     // chip, status, configuration, rate, limits (local high/low, remote high/low, THERM remote/local, hysteresis),
@@ -123,8 +130,7 @@ static int SensorStart(CRASH_LOG *Log, PTEGRA_I2C_CONTROLLER I2c1, SENSOR_SETTIN
         ok &= SensorWrite(I2c1, Settings[i].Write, Settings[i].Wanted);
     }
     if (ok) return 1;
-    SensorRestore(Log, I2c1, Settings);
-    return -1;
+    return SensorRestore(Log, I2c1, Settings) ? 0 : -1;
 }
 
 static void SensorDegrees(CRASH_LOG *Log, const char *Name, unsigned char Whole, unsigned char Part)
@@ -151,11 +157,41 @@ static void SensorSample(CRASH_LOG *Log, PTEGRA_I2C_CONTROLLER I2c1)
     CrashLogText(Log, "\n");
 }
 
-// When to put the settings back: shortly before the earliest possible restart, or after 100 s if the
-// counter did not start at this boot.
+// When to put the settings back: before the earliest possible restart, with time to try again, or after
+// 100 s if the counter did not start at this boot.
 static unsigned long long SensorEnd(unsigned long long Start)
 {
-    return Start < (LIMIT - 40) * TICKS ? (LIMIT - 4) * TICKS : Start + 100 * TICKS;
+    return Start < (LIMIT - 40) * TICKS ? (LIMIT - 6) * TICKS : Start + 100 * TICKS;
+}
+
+static void SensorRun(CRASH_LOG *Log, PTEGRA_I2C_CONTROLLER I2c1)
+{
+    SENSOR_SETTING settings[4];
+    unsigned long long end = SensorEnd(SensorNow());
+    int i, ready = 0;
+
+    for (i = 0; i < 5 && ready == 0; i++) {
+        if (i) SensorWait(2);
+        ready = SensorStart(Log, I2c1, settings);
+        SensorFlush(Log);
+    }
+    if (ready == 0) return;
+
+    for (;;) {
+        SensorWait(2);
+        if (SensorNow() >= end) break;
+        if (ready < 0) continue; // half set up, so the values would be wrong
+        SensorTime(Log, SensorNow());
+        SensorSample(Log, I2c1);
+        SensorFlush(Log);
+    }
+    for (;;) {
+        SensorTime(Log, SensorNow());
+        ready = SensorRestore(Log, I2c1, settings);
+        SensorFlush(Log);
+        if (ready || SensorNow() >= end + 4 * TICKS) break;
+        SensorWait(1);
+    }
 }
 
 #endif
