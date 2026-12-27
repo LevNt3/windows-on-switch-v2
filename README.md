@@ -2,7 +2,7 @@
 
 Bare-metal **Windows 11 ARM64** firmware, ACPI tables, clean-room Windows drivers, and media provisioning tools for the **Nintendo Switch V2** (`HAD-001`, mainboard `HAD-CPU-10`, Switchroot codename **Iowa**, NVIDIA Tegra X1+ `T210b01` "Mariko").
 
-> **Project Status:** Experimental bring-up. Firmware (`bl31.bin`, `bl33.bin`, `UsbPrepare.efi`) and ACPI tables build and pass static verification on Linux, and all 8 clean-room drivers are scaffolded under [`drivers-iowa/`](drivers-iowa/). Compiling `.sys` binaries with the Windows 11 WDK (ARM64) and first bare-metal boot testing on retail `HAD-001` hardware are in progress.
+> **Project Status:** An Iowa test build booted ARM64 WinPE 10.0.22621.1 from a RAM disk on retail hardware. WinPE reported four logical CPUs, 3787 MiB usable RAM and a 720×1280 desktop. A later build also started the USB host controller, and WinPE loaded its root hub driver. The test build blocked UEFI SD writes and hid both SD and eMMC from Windows. Persistent Windows boot and the eight WDK driver projects remain unverified.
 
 ---
 
@@ -24,10 +24,11 @@ Bare-metal **Windows 11 ARM64** firmware, ACPI tables, clean-room Windows driver
 |---|---|---|
 | EL3 TF-A (`bl31.bin`) & EDK2 (`bl33.bin`) | Built & statically verified | `T210b01` `MAX77620` + `MAX77812` power/reset, 4x A57 `MPIDR 0x0..0x3`, `CNTVOFF_EL2 = 0`, `UART-A` (`0x70006000`) console/DBG2 |
 | ACPI 6.x (`MADT`, `GTDT`, `FADT`, `DBG2`, `PPTT`, `DSDT`) | Compiled & disassembled (`iasl -d`) | Non-coherent `SDM1` microSD, hidden eMMC (`SDM4`), `XHC0` Falcon safety gate, `PWRB` `_DEP { I2C5 }` |
-| Display & USB3 (`GOP` / `UsbPrepare.efi`) | Built | `720x1280` linear GOP (`0xF5A00000`, rotated to `1280x720` in UEFI), `UsbPrepare.efi` Falcon loader |
+| Display | WinPE output confirmed | Linear framebuffer at `0xF5A00000`. GPU acceleration unverified. |
+| XUSB | Host controller running in WinPE | `UsbPrepare.efi` switches on MAX77620 LDO1, starts the PLLs and the Falcon, then BL33 unhides `XHC0`. WinPE loaded the inbox USB 3 root hub driver with no error. Powering a device from the console (VBUS), USB3 speed and real devices remain unverified. |
 | Clean-Room Drivers ([`drivers-iowa/`](drivers-iowa/)) | Scaffolded & C11 header-checked | 8 MIT KMDF/WDM drivers (`I2C`, `Battery`, `Touch`, `UART`, `Joy-Con Rails`, `BT HCI`, `Wi-Fi`, `Audio`); requires Windows WDK ARM64 compile |
 | Media Provisioning ([`tools/`](tools/)) | Ready | Offline Windows 11 23H2 ARM64 partition/BCD/SYSTEM scripts for Linux & Windows |
-| Hardware Boot & Retail Wi-Fi (`AFI` PCIe0) | Next milestone | Needs `HAD-001` `UART-A` boot logs and replacing `SDM3` Wi-Fi scaffold with `T210b01` `AFI` PCIe0 (`0x01003000`) |
+| Retail Wi-Fi (`AFI` PCIe0) | Next milestone | Needs `HAD-001` `UART-A` boot logs and replacing `SDM3` Wi-Fi scaffold with `T210b01` `AFI` PCIe0 (`0x01003000`) |
 
 ---
 

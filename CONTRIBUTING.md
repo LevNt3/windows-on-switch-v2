@@ -57,6 +57,7 @@ Run the checks relevant to the files you touched:
 
 ### Provisioning Scripts (`tools/`)
 - Run `tools/test_media_preflight.sh` with wimlib installed to check supported and rejected images using synthetic WIMs without a target disk.
+- Run `tools/test_usb_clocks.sh` with GCC to check the Iowa USB clock and reset prerequisites without hardware access.
 - Run `tools/test_rotated_blt.sh` with GCC to check overlapping UEFI framebuffer moves in both rotations.
 
 ---

@@ -34,6 +34,7 @@
 [Sources]
   PlatformBm.c
   LiteHomeBoot.c
+  PrepareWindowsDevice.c
   SwitchBootMenu.c
   SwitchBootMenu.h
   SwitchBootEntries.c

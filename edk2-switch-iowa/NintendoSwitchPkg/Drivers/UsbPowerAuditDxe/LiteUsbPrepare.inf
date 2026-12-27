@@ -9,6 +9,7 @@
 [Sources.common]
   UsbPowerAudit.c
   t214/usb-host.h
+  t214/iowa-clocks.h
 
 [Packages]
   MdePkg/MdePkg.dec

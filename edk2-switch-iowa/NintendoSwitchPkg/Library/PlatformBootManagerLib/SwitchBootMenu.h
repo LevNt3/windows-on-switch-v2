@@ -14,6 +14,8 @@ SwitchBootMenuRun (
   IN VOID                     *ExtraEntryContext OPTIONAL
   );
 
+EFI_STATUS PrepareWindowsDevice (EFI_HANDLE Volume, CHAR16 *FileName, CONST CHAR8 Name[4]);
+
 #ifdef SWITCH_IOWA_DIAGNOSTICS
 VOID IowaBootDiagnosticShell (IN EFI_BOOT_MANAGER_LOAD_OPTION *Shell, IN UINTN OptionCount);
 #endif

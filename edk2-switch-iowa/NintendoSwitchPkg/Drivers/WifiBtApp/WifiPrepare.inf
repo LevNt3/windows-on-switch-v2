@@ -12,6 +12,7 @@
   WifiPrepareCommon.h
   PowerState.h
   WifiPcie.h
+  TegraUphy.h
   WifiPexStages.h
   WifiPciLayout.h
   WifiNvram.h

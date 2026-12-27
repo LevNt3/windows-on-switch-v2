@@ -61,7 +61,8 @@ STATIC BOOLEAN LiteUsbPlls (VOID)
   /* On this B01 the crystal is 38.4 MHz. Retain an already running PLL. */
   if ((MmioRead32 (CAR_BASE + 0x50) >> 28) != 5) return FALSE;
   if (!(MmioRead32 (CAR_BASE + 0xC0) & BIT27)) {
-    MmioOr32 (CAR_BASE + 0xCC, BIT29);
+    MmioAndThenOr32 (CAR_BASE + 0xCC, ~BIT31, BIT29); /* IDDQ off, lock detect on */
+    gBS->Stall (5);
     MmioAndThenOr32 (CAR_BASE + 0xC0, 0xFFE00000, BIT24 | 0x11902);
     MmioOr32 (CAR_BASE + 0xC0, BIT30);
     if (!LiteUsbWait (CAR_BASE + 0xC0, BIT27, BIT27)) return FALSE;
@@ -69,10 +70,16 @@ STATIC BOOLEAN LiteUsbPlls (VOID)
   MmioOr32 (CAR_BASE + 0xC0, 0x02E00000);
   MmioOr32 (CAR_BASE + 0xC4, BIT0);
   if (!(MmioRead32 (CAR_BASE + 0x52C) & BIT31)) {
+    /* Hekate parks UTMIPLL in IDDQ before it starts BL33. */
+    MmioAndThenOr32 (CAR_BASE + 0x52C, ~3U, 1);
+    gBS->Stall (10);
     MmioAndThenOr32 (CAR_BASE + 0x480, 0xFF0000FF, (25U << 16) | BIT8);
     MmioAndThenOr32 (CAR_BASE + 0x488, 0xFF00003F, 24U << 18);
     MmioAndThenOr32 (CAR_BASE + 0x484, 0x07FFA000, BIT15 | 375U);
     if (!LiteUsbWait (CAR_BASE + 0x52C, BIT31, BIT31)) return FALSE;
+    /* Power up the A, B, C and D samplers. */
+    MmioAndThenOr32 (CAR_BASE + 0x488, ~(BIT0 | BIT2 | BIT4 | BIT24), BIT1 | BIT3 | BIT5 | BIT25);
+    gBS->Stall (2);
   }
   return TRUE;
 }
@@ -139,6 +146,10 @@ STATIC BOOLEAN LiteUsbPads (VOID)
          (MmioRead32 (Pad + 0x028) & ((3U << 22) | BIT6)) == ((1U << 22) | BIT6);
 }
 
+#ifdef SWITCH_BOARD_IOWA
+#include "iowa-clocks.h"
+#endif
+
 EFI_STATUS EFIAPI LiteUsbPrepareMain (EFI_HANDLE Image, EFI_SYSTEM_TABLE *SystemTable)
 {
   EFI_PHYSICAL_ADDRESS Address = 0;
@@ -150,7 +161,15 @@ EFI_STATUS EFIAPI LiteUsbPrepareMain (EFI_HANDLE Image, EFI_SYSTEM_TABLE *System
   (VOID)SystemTable;
   if ((MmioRead32 (0x70000804) & 0xFFF0) != 0x2120) return EFI_UNSUPPORTED;
   Status = LiteReadXusb (Image, &Address, &Size);
-  if (EFI_ERROR (Status)) return Status;
+  if (EFI_ERROR (Status)) {
+    Print (L"%s: %r\r\n", LITE_XUSB_FILE, Status);
+    return Status;
+  }
+#ifdef SWITCH_BOARD_IOWA
+  Stage = L"shared PLLE and UPHY";
+  Status = IowaUsbPrepareClocks ();
+  if (EFI_ERROR (Status)) goto Failed;
+#endif
   Status = EFI_DEVICE_ERROR;
   Stage = L"USB PLL lock";
   if (!LiteUsbPlls ()) goto Failed;

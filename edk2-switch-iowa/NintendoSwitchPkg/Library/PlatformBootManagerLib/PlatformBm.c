@@ -28,6 +28,7 @@
 #include <Protocol/EsrtManagement.h>
 #include <Protocol/GraphicsOutput.h>
 #include <Protocol/LoadedImage.h>
+#include <Protocol/SimpleFileSystem.h>
 
 #include <Protocol/PciIo.h>
 #include <Protocol/PciRootBridgeIo.h>
@@ -564,6 +565,35 @@ PlatformBootManagerBeforeConsole (
 }
 
 #ifndef SWITCH_LITE_BOOT_SD
+#ifdef SWITCH_BOARD_IOWA
+// Start USB for Windows if a volume holds the helper. Without it, or on failure, XHC0 stays hidden.
+STATIC
+VOID
+IowaPrepareUsb (
+  VOID
+  )
+{
+  EFI_HANDLE  *Volumes;
+  UINTN       Count;
+  UINTN       Index;
+  EFI_STATUS  Status;
+
+  if (EFI_ERROR (gBS->LocateHandleBuffer (ByProtocol, &gEfiSimpleFileSystemProtocolGuid, NULL, &Count, &Volumes))) {
+    return;
+  }
+
+  Status = EFI_NOT_FOUND;
+  for (Index = 0; Index < Count && Status == EFI_NOT_FOUND; ++Index) {
+    Status = PrepareWindowsDevice (Volumes[Index], L"\\SwitchWOA\\Usb\\UsbPrepare.efi", "XSTA");
+  }
+
+  FreePool (Volumes);
+  if (Status != EFI_NOT_FOUND) {
+    Print (L"USB host for Windows: %r\r\n", Status);
+  }
+}
+#endif
+
 #define VERSION_STRING_PREFIX    L"Tianocore/EDK2 firmware version "
 
 /**
@@ -623,6 +653,10 @@ PlatformBootManagerAfterConsole (
   // Connect the rest of the devices.
   //
   EfiBootManagerConnectAll ();
+
+#ifdef SWITCH_BOARD_IOWA
+  IowaPrepareUsb ();
+#endif
 
   Status = gBS->LocateProtocol (&gEsrtManagementProtocolGuid, NULL,
                   (VOID **)&EsrtManagement);

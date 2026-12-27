@@ -9,6 +9,7 @@
 [Sources]
   WifiBt.c
   WifiPcie.h
+  TegraUphy.h
   WifiPexStages.h
   WifiPciLayout.h
   WifiNvram.h
