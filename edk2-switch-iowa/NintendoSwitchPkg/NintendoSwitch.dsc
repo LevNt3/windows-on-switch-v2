@@ -198,9 +198,11 @@
   DEFINE LITE_AUDIO_FLAGS       =
 !ifdef SWITCH_LITE_AUDIO
   DEFINE LITE_AUDIO_FLAGS       = -DSWITCH_LITE_AUDIO=1
+!ifndef SWITCH_SOC_T210B01
   !ifndef SWITCH_LITE_FAN
     !error "SWITCH_LITE_AUDIO requires the I2C1 fan profile"
   !endif
+!endif
 !endif
   DEFINE LITE_DISPLAY_FLAGS     =
 !ifdef SWITCH_LITE_DISPLAY

@@ -3960,6 +3960,13 @@ STATIC UINTN R390UartEvent (UINT8 *Buf, UINTN Max, UINTN TimeoutMs) {
 // at boot is unmuted. switchaudio.sys follows the jack after that.
 #define R403_HP_VOL          0x1818U
 #define R403_MUTE            0x8080U       // L and R mute bits of SPK_VOL / HP_VOL
+// Iowa: set the path up, but leave the outputs muted and the speaker amplifier
+// off. SwitchAudio switches it on after its safety checks.
+#ifdef SWITCH_SOC_T210B01
+#define AUDIO_START_SILENT   1
+#else
+#define AUDIO_START_SILENT   0
+#endif
 #define GPIO_PV_OFFSET       0x504U        // port V: bank 5, port 1
 #define PINMUX_TOUCH_RST_PV6 0x214U
 #define RT5640_HP_VOL        0x02
@@ -4189,7 +4196,8 @@ STATIC BOOLEAN R395CodecSetup (VOID) {
   // AIF1: slave, I2S, 16 bit (reset default 0x8000); ADDA_CLK1 keeps pre-div /2 and BCLK 32 fs (0x1114).
   Ok &= R395CodecWrite (RT5640_I2S1_SDP, 0x8000);
   // Power: I2S1, DAC L1/R1, class D amp.
-  Ok &= R395CodecUpdate (RT5640_PWR_DIG1, 0, (1U << 15) | (1U << 12) | (1U << 11) | 1U);
+  Ok &= R395CodecUpdate (RT5640_PWR_DIG1, 0,
+                         (1U << 15) | (1U << 12) | (1U << 11) | (AUDIO_START_SILENT ? 0 : 1U));
   // Mixers: DAC L1/R1 into the stereo DAC mixer, DAC into SPK MIX, SPKVOL into SPO L/R.
   Ok &= R395CodecUpdate (RT5640_STO_DAC_MIXER, (1U << 14) | (1U << 6), 0);
   Ok &= R395CodecUpdate (RT5640_SPK_L_MIXER, 1U << 3, 0);
@@ -4199,7 +4207,7 @@ STATIC BOOLEAN R395CodecSetup (VOID) {
   Ok &= R395CodecUpdate (RT5640_PWR_MIXER, 0, (1U << 13) | (1U << 12));
   Ok &= R395CodecUpdate (RT5640_PWR_VOL, 0, (1U << 15) | (1U << 14));
   // Speaker volume 0 dB (register 8 of 0..39, +12 dB down to -46.5 dB in 1.5 dB steps), unmuted.
-  Ok &= R395CodecWrite (RT5640_SPK_VOL, 0x0808);
+  Ok &= R395CodecWrite (RT5640_SPK_VOL, AUDIO_START_SILENT ? 0x2727U | R403_MUTE : 0x0808);
   return Ok;
 }
 
@@ -4410,6 +4418,8 @@ STATIC BOOLEAN R395AudioTone (BOOLEAN PlayTone) {
   Print (L"R395 audio tone: done; ADMAIF st=%08x I2S st=%08x fifo=%08x\r\n",
          Admaif[ADMAIF_TX1_STATUS / 4], I2s[I2S_RX_STATUS / 4], I2s[I2S_RX_CIF_FIFO_STATUS / 4]);
 
+  if (AUDIO_START_SILENT) return CodecOk;      // the headphone output is still off and muted from the codec reset
+
   // R402: leave the path running for Windows; only the speaker level changes.
   Print (L"R402 audio: left running for Windows, speaker volume %04x: %s\r\n", R402_SPK_VOL,
          R395CodecWrite (RT5640_SPK_VOL, (UINT16)R402_SPK_VOL) ? L"ok" : L"I2C FAIL");
@@ -4558,6 +4568,7 @@ EFI_STATUS EFIAPI LiteAudioInitialize (EFI_HANDLE Image, EFI_SYSTEM_TABLE *Syste
   R393AudioProbe ();
   if (!mR395CodecAnswers) return EFI_NOT_FOUND;
   if (!R395AudioTone (FALSE)) return EFI_DEVICE_ERROR;
+  if (AUDIO_START_SILENT) return EFI_SUCCESS;
   return InstallWinXAudioOutputProtocol ();
 }
 

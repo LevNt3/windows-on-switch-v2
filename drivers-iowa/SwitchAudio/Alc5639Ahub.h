@@ -79,15 +79,25 @@ typedef uint32_t u32_t;
 #define ALC5639_REG_SPK_VOL             0x01u
 #define ALC5639_REG_HP_VOL              0x02u
 #define ALC5639_REG_HPO_MIXER           0x45u
+#define ALC5639_REG_PWR_DIG1            0x61u
+#define ALC5639_REG_ADDA_CLK2           0x74u
+#define ALC5639_REG_CLS_D_OVCD          0x8Cu
+#define ALC5639_REG_STATUS              0xBFu
 #define ALC5639_REG_VENDOR_ID1          0xFEu
 #define ALC5639_REG_VENDOR_ID2          0xFFu
 
 #define ALC5639_VENDOR_ID1_EXPECTED     0x10ECu
 #define ALC5639_VENDOR_ID2_EXPECTED     0x6231u
-#define ALC5639_SPK_VOL_18DB            0x1414u
-#define ALC5639_HP_VOL_24DB             0x1818u
+/* Volume registers: 12 dB - 1.5 dB * value. The speaker never gets more than -36 dB, see SPEC.md. */
+#define ALC5639_SPK_VOL_LIMIT           0x2020u
+#define ALC5639_VOL_LOWEST              0x2727u
 #define ALC5639_VOL_MUTE                0x8080u
 #define ALC5639_HPO_M_HPVOL_HM          (1u << 13)
+#define ALC5639_PWR_CLS_D               (1u << 0)
+#define ALC5639_DAC_HPF_EN              (1u << 11)
+#define ALC5639_CLS_D_OC_MASK           0x023Fu   /* switch off on overload, and the current it takes */
+#define ALC5639_CLS_D_OC_RESET          0x0228u   /* reset value of these bits */
+#define ALC5639_STATUS_FAULT            ((1u << 3) | (1u << 0)) /* too hot, speaker overload */
 
 /* Jack Detect GPIO PV6 = port V (21) * 8 + 6 = 174, LDO1_EN PZ4 = port Z (25) * 8 + 4 = 204 */
 #define IOWA_GPIO_HP_DET_PV6            174u
@@ -105,6 +115,39 @@ static __inline void Alc5639EncodeBe16(u8_t Reg, u16_t Val, u8_t Out[3])
 static __inline u16_t Alc5639DecodeBe16(const u8_t In[2])
 {
     return (u16_t)(((u16_t)In[0] << 8) | In[1]);
+}
+
+/* Codec register access, nonzero = worked. The driver and the test each have their own. */
+int Alc5639Read(void *Context, u8_t Reg, u16_t *Value);
+int Alc5639Write(void *Context, u8_t Reg, u16_t Value);
+
+/* Mute everything and switch the speaker amplifier off. Tries every step, even after a failed one. */
+static __inline int Alc5639Silence(void *Context)
+{
+    u16_t power;
+    int ok = Alc5639Write(Context, ALC5639_REG_SPK_VOL, ALC5639_VOL_LOWEST | ALC5639_VOL_MUTE);
+    ok &= Alc5639Write(Context, ALC5639_REG_HP_VOL, ALC5639_VOL_LOWEST | ALC5639_VOL_MUTE);
+    return Alc5639Read(Context, ALC5639_REG_PWR_DIG1, &power) &&
+           Alc5639Write(Context, ALC5639_REG_PWR_DIG1, (u16_t)(power & ~ALC5639_PWR_CLS_D)) && ok;
+}
+
+/* Amplifier on while muted, then unmute only if all of the codec's own protections are on and quiet. */
+static __inline int Alc5639SpeakerOn(void *Context)
+{
+    u16_t power, filter, overload, status, volume;
+    if (Alc5639Silence(Context) &&
+        Alc5639Read(Context, ALC5639_REG_PWR_DIG1, &power) &&
+        Alc5639Write(Context, ALC5639_REG_PWR_DIG1, (u16_t)(power | ALC5639_PWR_CLS_D)) &&
+        Alc5639Read(Context, ALC5639_REG_ADDA_CLK2, &filter) && (filter & ALC5639_DAC_HPF_EN) != 0 &&
+        Alc5639Read(Context, ALC5639_REG_CLS_D_OVCD, &overload) &&
+        (overload & ALC5639_CLS_D_OC_MASK) == ALC5639_CLS_D_OC_RESET &&
+        Alc5639Read(Context, ALC5639_REG_STATUS, &status) && (status & ALC5639_STATUS_FAULT) == 0 &&
+        Alc5639Write(Context, ALC5639_REG_SPK_VOL, ALC5639_SPK_VOL_LIMIT) &&
+        Alc5639Read(Context, ALC5639_REG_SPK_VOL, &volume) && volume == ALC5639_SPK_VOL_LIMIT) {
+        return 1;
+    }
+    (void)Alc5639Silence(Context);
+    return 0;
 }
 
 static __inline u32_t AdmaCalcPeriodBytes(u32_t TotalBufBytes)

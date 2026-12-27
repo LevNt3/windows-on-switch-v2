@@ -2,8 +2,8 @@
 /*
  * Clean-room WDK PortCls WaveRT audio miniport for Switch V2 (Iowa / T210b01).
  * Drives ADMA ch0 -> AHUB/ADMAIF1/XBAR/I2S1 and Realtek ALC5639 codec (I2C1 0x1C).
- * No sound yet: nothing sets up ADMAIF1, XBAR, I2S1 or the codec's output path, and the device does not
- * start until the firmware has powered and clocked the APE.
+ * The firmware must have set up the APE, ADMAIF1, XBAR, I2S1 and the codec (-D SWITCH_LITE_AUDIO=1), or the
+ * device does not start. The speaker stays off unless this is built with SWITCH_AUDIO_SPEAKER, see SPEC.md.
  */
 
 #define INITGUID
@@ -29,7 +29,7 @@ typedef struct _SWAUD_HW {
     ULONG           AhubLen;
     volatile UCHAR *Adma;
     ULONG           AdmaLen;
-    HANDLE          SpbHandle;
+    LARGE_INTEGER   SpbId;
     KSPIN_LOCK      Lock;
     BOOLEAN         ClocksReady;
 } SWAUD_HW;
@@ -62,61 +62,54 @@ static BOOLEAN SwAudVerifyApeClocks(VOID)
     return TRUE;
 }
 
-static NTSTATUS SwAudCodecRead16(HANDLE Spb, UCHAR Reg, USHORT *OutVal)
+int Alc5639Read(void *Context, u8_t Reg, u16_t *Value)
 {
     SPB_TRANSFER_LIST_AND_ENTRIES(2) seq;
     IO_STATUS_BLOCK iosb;
     UCHAR rx[2] = { 0, 0 };
-    NTSTATUS status;
 
-    if (Spb == NULL) return STATUS_INVALID_HANDLE;
     SPB_TRANSFER_LIST_INIT(&seq.List, 2);
     seq.List.Transfers[0] = SPB_TRANSFER_LIST_ENTRY_INIT_SIMPLE(SpbTransferDirectionToDevice, 0, &Reg, 1);
     seq.List.Transfers[1] = SPB_TRANSFER_LIST_ENTRY_INIT_SIMPLE(SpbTransferDirectionFromDevice, 0, rx, 2);
-    status = ZwDeviceIoControlFile(Spb, NULL, NULL, NULL, &iosb, IOCTL_SPB_EXECUTE_SEQUENCE,
-                                   &seq, sizeof(seq), NULL, 0);
-    if (NT_SUCCESS(status)) {
-        *OutVal = Alc5639DecodeBe16(rx);
-    }
-    return status;
+    if (!NT_SUCCESS(ZwDeviceIoControlFile((HANDLE)Context, NULL, NULL, NULL, &iosb, IOCTL_SPB_EXECUTE_SEQUENCE,
+                                          &seq, sizeof(seq), NULL, 0)) || iosb.Information != 3) return 0;
+    *Value = Alc5639DecodeBe16(rx);
+    return 1;
 }
 
-static NTSTATUS SwAudCodecWrite16(HANDLE Spb, UCHAR Reg, USHORT Val)
+int Alc5639Write(void *Context, u8_t Reg, u16_t Value)
 {
     IO_STATUS_BLOCK iosb;
     UCHAR tx[3];
-    if (Spb == NULL) return STATUS_INVALID_HANDLE;
-    Alc5639EncodeBe16(Reg, Val, tx);
-    return ZwWriteFile(Spb, NULL, NULL, NULL, &iosb, tx, sizeof(tx), NULL, NULL);
+    Alc5639EncodeBe16(Reg, Value, tx);
+    return NT_SUCCESS(ZwWriteFile((HANDLE)Context, NULL, NULL, NULL, &iosb, tx, sizeof(tx), NULL, NULL)) &&
+           iosb.Information == sizeof(tx);
 }
 
-static NTSTATUS SwAudOpenSpb(PRESOURCELIST ResourceList, PHANDLE OutSpb)
+/* Opened for each use: an open handle would keep the codec busy after the driver is gone. */
+static NTSTATUS SwAudOpenSpb(PHANDLE OutSpb)
 {
-    ULONG i, count = ResourceList->NumberOfEntries();
-    for (i = 0; i < count; ++i) {
-        PCM_PARTIAL_RESOURCE_DESCRIPTOR desc = ResourceList->FindTranslatedEntry(CmResourceTypeConnection, i);
-        if (desc != NULL &&
-            desc->u.Connection.Class == CM_RESOURCE_CONNECTION_CLASS_SERIAL &&
-            desc->u.Connection.Type == CM_RESOURCE_CONNECTION_TYPE_SERIAL_I2C) {
-            WCHAR pathBuf[RESOURCE_HUB_PATH_CHARS];
-            UNICODE_STRING path;
-            OBJECT_ATTRIBUTES oa;
-            IO_STATUS_BLOCK iosb;
-            NTSTATUS status;
+    DECLARE_UNICODE_STRING_SIZE(path, RESOURCE_HUB_PATH_CHARS);
+    OBJECT_ATTRIBUTES oa;
+    IO_STATUS_BLOCK iosb;
+    NTSTATUS status = RESOURCE_HUB_CREATE_PATH_FROM_ID(&path, gSwAudHw.SpbId.LowPart, (ULONG)gSwAudHw.SpbId.HighPart);
+    if (!NT_SUCCESS(status)) return status;
+    InitializeObjectAttributes(&oa, &path, OBJ_KERNEL_HANDLE | OBJ_CASE_INSENSITIVE, NULL, NULL);
+    return ZwCreateFile(OutSpb, GENERIC_READ | GENERIC_WRITE | SYNCHRONIZE, &oa, &iosb, NULL, 0, 0,
+                        FILE_OPEN, FILE_NON_DIRECTORY_FILE | FILE_SYNCHRONOUS_IO_NONALERT, NULL, 0);
+}
 
-            RtlZeroMemory(pathBuf, sizeof(pathBuf));
-            path.Buffer        = pathBuf;
-            path.Length        = 0;
-            path.MaximumLength = sizeof(pathBuf);
-            status = RESOURCE_HUB_CREATE_PATH_FROM_ID(&path, desc->u.Connection.IdLowPart, desc->u.Connection.IdHighPart);
-            if (!NT_SUCCESS(status)) return status;
-
-            InitializeObjectAttributes(&oa, &path, OBJ_KERNEL_HANDLE | OBJ_CASE_INSENSITIVE, NULL, NULL);
-            return ZwCreateFile(OutSpb, GENERIC_READ | GENERIC_WRITE | SYNCHRONIZE, &oa, &iosb, NULL, 0, 0,
-                                FILE_OPEN, FILE_NON_DIRECTORY_FILE | FILE_SYNCHRONOUS_IO_NONALERT, NULL, 0);
-        }
-    }
-    return STATUS_DEVICE_CONFIGURATION_ERROR;
+static NTSTATUS SwAudSpeaker(BOOLEAN On)
+{
+    HANDLE spb;
+    NTSTATUS status = SwAudOpenSpb(&spb);
+    if (!NT_SUCCESS(status)) return status;
+#ifndef SWITCH_AUDIO_SPEAKER
+    On = FALSE; /* the normal build never makes a sound */
+#endif
+    if (!(On ? Alc5639SpeakerOn(spb) : Alc5639Silence(spb))) status = STATUS_DEVICE_HARDWARE_ERROR;
+    ZwClose(spb);
+    return status;
 }
 
 /* WaveRT Stream Descriptor & Minimal Render Stream Class */
@@ -140,6 +133,7 @@ public:
         m_DmaPa.QuadPart = 0;
     }
     ~CIowaWaveStream() {
+        (VOID)SetState(KSSTATE_STOP);
         FreeAudioBuffer(m_Mdl, m_BufBytes);
         if (m_PortStream != NULL) m_PortStream->Release();
     }
@@ -220,6 +214,7 @@ public:
     }
 
     STDMETHODIMP SetState(KSSTATE State) {
+        NTSTATUS status = STATUS_SUCCESS;
         if (State == KSSTATE_RUN && m_State != KSSTATE_RUN && gSwAudHw.Adma != NULL && m_DmaPa.LowPart != 0) {
             WRITE_REGISTER_ULONG((PULONG)(gSwAudHw.Adma + ADMA_CH0_CMD), 0);
             WRITE_REGISTER_ULONG((PULONG)(gSwAudHw.Adma + ADMA_CH0_LOWER_SRC), m_DmaPa.LowPart);
@@ -230,11 +225,17 @@ public:
             WRITE_REGISTER_ULONG((PULONG)(gSwAudHw.Adma + ADMA_CH0_FIFO_CTRL), ADMA_FIFO_TX3);
             WRITE_REGISTER_ULONG((PULONG)(gSwAudHw.Adma + ADMA_CH0_CMD), 1);
             m_BaseXferPeriods = READ_REGISTER_ULONG((PULONG)(gSwAudHw.Adma + ADMA_CH0_XFER_STATUS)) & 0xFFFFu;
+            status = SwAudSpeaker(TRUE);
+            if (!NT_SUCCESS(status)) {
+                WRITE_REGISTER_ULONG((PULONG)(gSwAudHw.Adma + ADMA_CH0_CMD), 0);
+                return status;
+            }
         } else if (State != KSSTATE_RUN && m_State == KSSTATE_RUN && gSwAudHw.Adma != NULL) {
+            (VOID)SwAudSpeaker(FALSE);
             WRITE_REGISTER_ULONG((PULONG)(gSwAudHw.Adma + ADMA_CH0_CMD), 0);
         }
         m_State = State;
-        return STATUS_SUCCESS;
+        return status;
     }
 };
 
@@ -347,7 +348,8 @@ STDMETHODIMP CIowaMiniportWaveRT::NonDelegatingQueryInterface(REFIID Interface, 
 
 static NTSTATUS SwAudStartDevice(PDEVICE_OBJECT DeviceObject, PIRP Irp, PRESOURCELIST ResourceList)
 {
-    PCM_PARTIAL_RESOURCE_DESCRIPTOR mem0, mem1;
+    PCM_PARTIAL_RESOURCE_DESCRIPTOR mem0, mem1, spb = NULL;
+    HANDLE codec;
     static WCHAR waveName[] = L"WaveSpeaker"; /* the same name as in the INF */
     PPORT wavePort = NULL;
     CIowaMiniportWaveRT *wave = NULL;
@@ -361,22 +363,28 @@ static NTSTATUS SwAudStartDevice(PDEVICE_OBJECT DeviceObject, PIRP Irp, PRESOURC
 
     mem0 = ResourceList->FindTranslatedEntry(CmResourceTypeMemory, 0);
     mem1 = ResourceList->FindTranslatedEntry(CmResourceTypeMemory, 1);
-    if (mem0 == NULL || mem1 == NULL) return STATUS_DEVICE_CONFIGURATION_ERROR;
+    for (ULONG i = 0; i < ResourceList->NumberOfEntries() && spb == NULL; ++i) {
+        spb = ResourceList->FindTranslatedEntry(CmResourceTypeConnection, i);
+        if (spb != NULL && (spb->u.Connection.Class != CM_RESOURCE_CONNECTION_CLASS_SERIAL ||
+                            spb->u.Connection.Type != CM_RESOURCE_CONNECTION_TYPE_SERIAL_I2C)) spb = NULL;
+    }
+    if (mem0 == NULL || mem1 == NULL || spb == NULL) return STATUS_DEVICE_CONFIGURATION_ERROR;
+    gSwAudHw.SpbId.LowPart  = spb->u.Connection.IdLowPart;
+    gSwAudHw.SpbId.HighPart = (LONG)spb->u.Connection.IdHighPart;
+
+    status = SwAudOpenSpb(&codec);
+    if (!NT_SUCCESS(status)) return status;
+    if (!Alc5639Read(codec, ALC5639_REG_VENDOR_ID1, &id1) || id1 != ALC5639_VENDOR_ID1_EXPECTED ||
+        !Alc5639Read(codec, ALC5639_REG_VENDOR_ID2, &id2) || id2 != ALC5639_VENDOR_ID2_EXPECTED ||
+        !Alc5639Silence(codec)) status = STATUS_DEVICE_HARDWARE_ERROR;
+    ZwClose(codec);
+    if (!NT_SUCCESS(status)) return status;
 
     gSwAudHw.AhubLen = mem0->u.Memory.Length;
     gSwAudHw.AdmaLen = mem1->u.Memory.Length;
     gSwAudHw.Ahub = (volatile UCHAR *)MmMapIoSpaceEx(mem0->u.Memory.Start, gSwAudHw.AhubLen, PAGE_READWRITE | PAGE_NOCACHE);
     gSwAudHw.Adma = (volatile UCHAR *)MmMapIoSpaceEx(mem1->u.Memory.Start, gSwAudHw.AdmaLen, PAGE_READWRITE | PAGE_NOCACHE);
     if (gSwAudHw.Ahub == NULL || gSwAudHw.Adma == NULL) return STATUS_INSUFFICIENT_RESOURCES;
-
-    if (NT_SUCCESS(SwAudOpenSpb(ResourceList, &gSwAudHw.SpbHandle))) {
-        if (NT_SUCCESS(SwAudCodecRead16(gSwAudHw.SpbHandle, ALC5639_REG_VENDOR_ID1, &id1)) &&
-            NT_SUCCESS(SwAudCodecRead16(gSwAudHw.SpbHandle, ALC5639_REG_VENDOR_ID2, &id2)) &&
-            id1 == ALC5639_VENDOR_ID1_EXPECTED && id2 == ALC5639_VENDOR_ID2_EXPECTED) {
-            (VOID)SwAudCodecWrite16(gSwAudHw.SpbHandle, ALC5639_REG_SPK_VOL, ALC5639_SPK_VOL_18DB);
-            (VOID)SwAudCodecWrite16(gSwAudHw.SpbHandle, ALC5639_REG_HP_VOL, ALC5639_HP_VOL_24DB | ALC5639_VOL_MUTE);
-        }
-    }
 
     status = PcNewPort(&wavePort, CLSID_PortWaveRT);
     if (!NT_SUCCESS(status)) return status;

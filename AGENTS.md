@@ -60,7 +60,7 @@ Before scanning raw files across the repository, query the persistent knowledge 
 | `SwitchJoyConRail` | KMDF 1.15 + `VHF` | `NWCP` rails (`JCNL` `UAR3` + `PE6`/`PCC3`, `JCNR` `UAR2` + `PH6`/`PK3`, shared `PA5`) | `ACPI\IOWA0A01` (`JCNL`), `ACPI\IOWA0A02` (`JCNR`) |
 | `SwitchBtHci` | KMDF 1.15 + `SerialHCI` | `BCM4356A3` BT on `\_SB.UAR4` (`PH4`/`PH3`/`PH5`) | `ACPI\IOWA0B01` / `ACPI\SWOA0B01` (`BTH0`) |
 | `SwitchWifiNet` | KMDF 1.31 + `NetAdapterCx 2.0` | `SDMMC3` (`0x700B0400`, `PH0`..`PH2`) SDIO scaffold | `ACPI\IOWA0D03` (`SDM3`) |
-| `SwitchAudio` | WDM + `PortCls` (`WaveRT`) | `AHUB` (`0x702D0000`) + `ADMA` (`0x702E2000`) + `ALC5639` (`I2C1` `0x1C`) | `ACPI\IOWA0C01` / `ACPI\SWOA0C01` (`AUD0`) |
+| `SwitchAudio` | WDM + `PortCls` (`WaveRT`) | `AHUB` (`0x702D0000`) + `ADMA` (`0x702E2000`) + `ALC5639` (`I2C1` `0x1C`); silent unless built with `SWITCH_AUDIO_SPEAKER` ([SPEC](drivers-iowa/SwitchAudio/SPEC.md)) | `ACPI\IOWA0C01` / `ACPI\SWOA0C01` (`AUD0`) |
 
 ---
 
@@ -153,7 +153,7 @@ Before scanning raw files across the repository, query the persistent knowledge 
 Run from an Administrator Developer PowerShell prompt inside the repo:
 
 ```powershell
-# 1. Compile all 8 ARM64 drivers (.sys), generate 10_VB_ARM64 catalogs (.cat), and test-sign
+# 1. Compile all 10 ARM64 drivers (.sys), generate 10_VB_ARM64 catalogs (.cat), and test-sign
 cd drivers-iowa
 .\build_drivers_arm64.ps1 -Configuration Release -OutputDir .\out\ARM64
 
@@ -208,7 +208,7 @@ sld_type=1
 - **Knowledge Graph (`/graphify`):** Built & labeled `graphify-out/` (`464` nodes, `873` edges, `25` communities).
 
 ### Immediate Next Tasks (Windows WDK Laptop & Console Hardware)
-1. **Compile & Test-Sign Drivers on Windows 10/11 WDK:** Run `drivers-iowa\build_drivers_arm64.ps1`, fix any MSVC/WDK ARM64 SAL or header compatibility issues across the 10 `.sys` targets. On Linux `drivers-iowa/build_drivers_linux.sh` builds and test-signs all 10 including their `.cat`, and `tools/test_drivers.c` checks the hardware-independent parts. `TegraI2cSpb`, `SwitchTouchFtm4`, `SwitchBattery` (99.96 % at 4185 mV while Horizon showed 100 %), `TegraGpio` (started, no pin used) and `TegraUartSerCx` (all three ports started, no data sent; without the later `TXD` inversion) have run on `HAD-001` (WinPE, `drvload`). The other five have only been compiled, and none has run in an installed Windows. `SwitchWifiNet` has no radio code and `SwitchAudio` makes no sound yet. `JCNL`/`JCNR`, `BTH0` and `AUD0` need `TegraGpio`. `SwitchJoyConRail` switches its 5 V itself; `SwitchBtHci` switches its chip on itself, but the firmware does not switch on its 32 kHz clock on Iowa yet (`SwitchWireless/SPEC.md`); the audio driver still has to open its codec power pin. Running `SwitchJoyConRail` on the console switches real 5 V and needs the user's approval first. Keep the WDK/SDK files outside the repository.
+1. **Compile & Test-Sign Drivers on Windows 10/11 WDK:** Run `drivers-iowa\build_drivers_arm64.ps1`, fix any MSVC/WDK ARM64 SAL or header compatibility issues across the 10 `.sys` targets. On Linux `drivers-iowa/build_drivers_linux.sh` builds and test-signs all 10 including their `.cat`, and `tools/test_drivers.c` checks the hardware-independent parts. `TegraI2cSpb`, `SwitchTouchFtm4`, `SwitchBattery` (99.96 % at 4185 mV while Horizon showed 100 %), `TegraGpio` (started, no pin used) and `TegraUartSerCx` (all three ports started, no data sent; without the later `TXD` inversion) have run on `HAD-001` (WinPE, `drvload`). The other five have only been compiled, and none has run in an installed Windows. `SwitchWifiNet` has no radio code and `SwitchAudio` stays silent by default and needs firmware built with `-D SWITCH_LITE_AUDIO=1` (neither has run on the console, and both need the user's approval). `JCNL`/`JCNR`, `BTH0` and `AUD0` need `TegraGpio`. `SwitchJoyConRail` switches its 5 V itself; `SwitchBtHci` switches its chip on itself, but the firmware does not switch on its 32 kHz clock on Iowa yet (`SwitchWireless/SPEC.md`). Running `SwitchJoyConRail` on the console switches real 5 V and needs the user's approval first. Keep the WDK/SDK files outside the repository.
 2. **Deploy Windows 11 23H2 ARM64 (Build 22631) Media:** Provision microSD or USB-C SSD via `prepare_win11_23h2_iowa.ps1` + `inject_drivers_offline.ps1`, stage `bl31.bin`/`bl33.bin`/`hekate_ipl_iowa.ini`, and (if using `XHC0` USB3 host) supply user-extracted `tegra210b01_xusb_firmware` (version `0x51`) for `UsbPrepare.efi` and optional `BCM4356A3.hcd`.
 3. **First Hardware Boot & Serial Telemetry (`Iowa` `HAD-001`):** Connect a 1.8V UART adapter to the Cluster C `UART-A` (`0x70006000`) pads, boot via `hekate`, and capture UEFI Shell (`memmap`), `winload.efi`, and WinDbg (`kd`) logs to validate 4-core bring-up, `BasicDisplay.sys`, `sdbus.sys`/`USBXHCI.SYS`, and clean-room PnP driver attach.
 4. **Adapt `SwitchWifiNet` for Retail `AFI` PCIe0 (`0x01003000`):** Replace the `SDM3` (`SDMMC3`) SDIO transport scaffold in `SwitchWifiNet.c` + add a `T210b01` PCIe root complex node in `Dsdt.asl` (`MAX77620` `LDO1 = 1.0V`, `PH0 = RF_DISABLE`) to match retail Switch V2 `BCM4356A3` hardware wiring.

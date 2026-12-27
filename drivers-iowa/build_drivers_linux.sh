@@ -51,6 +51,7 @@ for name; do
             libs=("$lib/netcx/kmdf/adapter/2.0/netadaptercxstub.lib") ;;
         SwitchAudio)
             src=$name/$name.cpp entry=GsDriverEntry
+            [ -z "${SWITCH_AUDIO_SPEAKER:-}" ] || flags=(/DSWITCH_AUDIO_SPEAKER)   # see SwitchAudio/SPEC.md first
             libs=("$lib/portcls.lib" "$lib/stdunk.lib" "$lib/libcntpr.lib") ;;
         IowaCrashLog) src=../tools/winpe/crash-log.c entry=DriverEntry ;;
         *) echo "unknown driver: $name" >&2; exit 1 ;;

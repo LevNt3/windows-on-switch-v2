@@ -30,7 +30,7 @@ All hardware specifications (`SPEC.md`), headers, and driver templates in `drive
 Run from a **Visual Studio 2022 + Windows 11 WDK** PowerShell prompt inside `drivers-iowa\`:
 
 ```powershell
-# 1. Build all 8 ARM64 drivers, generate ARM64 catalogs (10_VB_ARM64), and test-sign:
+# 1. Build all 10 ARM64 drivers, generate ARM64 catalogs (10_VB_ARM64), and test-sign:
 .\build_drivers_arm64.ps1 -Configuration Release -OutputDir .\out\ARM64
 
 # 2. Inject signed packages into your mounted offline Windows 11 ARM64 volume (Run as Admin):

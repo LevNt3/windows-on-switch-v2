@@ -4,6 +4,7 @@
 #include <stdio.h>
 #include <string.h>
 #include "winpe/crash-log.h"
+#include "SwitchAudio/Alc5639Ahub.h"
 #include "SwitchBattery/Max17050Regs.h"
 #include "SwitchFan/FanControl.h"
 #include "SwitchJoyConRail/JoyConNwcp.h"
@@ -271,7 +272,48 @@ static void fan(void) {
     assert(FanTempValid(0, 45) && !FanTempValid(TMP451_STATUS_OPEN, 45) && !FanTempValid(0, 0) && !FanTempValid(0, 128));
 }
 
+static u16_t codec[256];
+static int codec_calls, codec_fail_at;
+int Alc5639Read(void *c, u8_t reg, u16_t *v) { (void)c; if (++codec_calls == codec_fail_at) return 0; *v = codec[reg]; return 1; }
+int Alc5639Write(void *c, u8_t reg, u16_t v) {
+    (void)c;
+    if (++codec_calls == codec_fail_at) return 0;
+    codec[reg] = v;
+    // At no point may a speaker or headphone output be louder than the limit.
+    assert((codec[1] & 0x8080u) == 0x8080u || codec[1] == 0x2020u);
+    assert((codec[2] & 0x8080u) == 0x8080u);
+    return 1;
+}
+
+static void codec_reset(void) {
+    codec[0x01] = 0xC8C8; codec[0x02] = 0xC8C8; codec[0x61] = 0x9800;
+    codec[0x74] = 0x0C00; codec[0x8C] = 0x0228; codec[0xBF] = 0; codec_calls = codec_fail_at = 0;
+}
+
+static int codec_silent(void) { return (codec[1] & 0x8080u) == 0x8080u && !(codec[0x61] & 1); }
+
+static void audio(void) {
+    static const struct { u8_t reg; u16_t value; } bad[] = {
+        { 0x74, 0x0400 }, { 0x8C, 0x0028 }, { 0x8C, 0x023F }, { 0x8C, 0 }, { 0xBF, 1 }, { 0xBF, 8 } };
+    int calls;
+    codec_reset();
+    assert(Alc5639SpeakerOn(0) && codec[1] == ALC5639_SPK_VOL_LIMIT && codec[0x61] == 0x9801);
+    calls = codec_calls;
+    assert(Alc5639Silence(0) && codec_silent() && codec[0x61] == 0x9800);
+    // Any missing protection or fault keeps it silent, and so does a failed transfer at any step.
+    for (unsigned i = 0; i < sizeof bad / sizeof *bad; i++) {
+        codec_reset(); codec[bad[i].reg] = bad[i].value;
+        assert(!Alc5639SpeakerOn(0) && codec_silent());
+    }
+    for (int i = 1; i <= calls; i++) {
+        codec_reset(); codec_fail_at = i;
+        assert(!Alc5639SpeakerOn(0) && codec_silent());
+    }
+    codec_reset(); codec[1] = ALC5639_SPK_VOL_LIMIT; codec[0x61] = 0x9801; codec_fail_at = 1;
+    assert(!Alc5639Silence(0) && !(codec[0x61] & 1)); // mute failed: the amplifier still goes off
+}
+
 int main(void) {
-    uart(); bluetooth(); joycon(); battery(); fan(); gpio(); rails(); crash_log();
+    uart(); bluetooth(); joycon(); battery(); fan(); gpio(); rails(); audio(); crash_log();
     puts("ok");
 }

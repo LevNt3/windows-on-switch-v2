@@ -36,9 +36,41 @@
 | Reg | Name | Value / Field Notes |
 |---:|---|---|
 | `0x00` | `RESET` | Write `0x0000` to soft-reset codec |
-| `0x01` | `SPK_VOL` | `0x1414` (`-18 dB` L/R); OR `0x8080` to mute (`SA_MUTE`) |
-| `0x02` | `HP_VOL` | `0x1818` (`-24 dB` L/R); OR `0x8080` to mute |
+| `0x01` | `SPK_VOL` | `12 dB - 1.5 dB * value` per side; `0x8080` mutes. Limit here: `0x2020` (`-36 dB`) |
+| `0x02` | `HP_VOL` | Same scale. Always muted for now |
 | `0x45` | `HPO_MIXER` | `BIT(13)` (`M_HPVOL_HM`: 0 = unmuted to HP out) |
 | `0x4F` / `0x52` | `OUT_L3_MIXER` / `OUT_R3_MIXER` | Route `DAC L1/R1` into `OUT MIX` |
 | `0x8E..0x91` | `DEPOP_M1..CHARGE_PUMP` | Class-AB HP depop & charge-pump enable |
+| `0x61` | `PWR_DIG1` | `BIT(0)` = speaker amplifier (class D) on |
+| `0x74` | `ADDA_CLK2` | `BIT(11)` = high-pass filter in the DAC, on after reset |
+| `0x8C` | `CLS_D_OVCD` | `BIT(9)` = switch off on overload, `5:0` = threshold; `0x0228` after reset |
+| `0xBF` | `INT_IRQ_ST` | `BIT(3)` = too hot, `BIT(0)` = speaker overload |
 | `0xFE` / `0xFF` | `VENDOR_ID1` / `VENDOR_ID2` | Expected `0x10EC` (Realtek) / `0x6231` |
+
+---
+
+## 4. Speaker protection
+
+**State:** compiled and tested in simulation (`audio()` in `tools/test_drivers.c`). Nothing here has run on an Iowa console.
+
+What could hurt a speaker is too much power for too long, or a constant signal that holds the cone to one side. No public rating of the Switch's speakers was found, so the limit does not rely on one.
+
+| Case | What stops it |
+|---|---|
+| Too loud | The codec's own volume is fixed at `-36 dB`. A codec of this family gives at most about 1.5 W per side into 8 ohm, so about 0.4 mW is left, whatever Windows plays. Its volume control can only lower that. |
+| Constant signal | The codec's high-pass filter. When the DMA stops, `I2S1` sends zeros (`REPLICATE`, bit 3 of the CIF, is 0). |
+| Overload or heat | The codec switches its amplifier off on overload. The driver also refuses to start it when the overload or heat bit is set. |
+| Windows hangs or crashes while playing | The DMA repeats the last buffer until the restart, at `-36 dB`. The driver has no crash handler for this. |
+| Codec stops answering | The driver cannot mute, so it stops the DMA. |
+
+`Alc5639SpeakerOn` switches the amplifier on while muted, reads the filter, overload and fault registers back, and only then unmutes. If any check or transfer fails, it mutes and switches the amplifier off. Both also happen when playback stops.
+
+Three separate switches are needed for sound:
+
+1. Firmware with `-D SWITCH_LITE_AUDIO=1`. It powers the APE and the codec (`PZ4`), sets the pads to 1.8 V (their supply, `SD3`, is always on) and starts the clocks. On Iowa it leaves everything muted and the amplifier off. Without it the driver does not start.
+2. The driver built with `SWITCH_AUDIO_SPEAKER=1 ./build_drivers_linux.sh SwitchAudio`. The normal build plays into a muted codec.
+3. Something that plays.
+
+Headphones stay muted and their amplifier off. They need a limit of their own, because they sit at the ear.
+
+Not known yet: whether the filter and overload bits do what the Linux register names say. The datasheet's register pages were not available.

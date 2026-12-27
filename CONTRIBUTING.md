@@ -76,6 +76,6 @@ Run the checks relevant to the files you touched:
 
 ## High-Priority Areas
 
-- Compiling, fixing WDK ARM64 SAL/header warnings, and test-signing all 8 drivers in `SwitchIowaDrivers.sln` on Windows.
+- Compiling, fixing WDK ARM64 SAL/header warnings, and test-signing all 10 drivers in `SwitchIowaDrivers.sln` on Windows.
 - Capturing first `HAD-001` bare-metal boot logs over `UART-A` (UEFI Shell `memmap`, `winload.efi`, and WinDbg `kd`).
 - Porting `SwitchWifiNet` from the `SDM3` SDIO scaffold to retail `T210b01` `AFI` PCIe0 (`0x01003000`, `MAX77620` `LDO1 = 1.0V`, `PH0 = RF_DISABLE`) with a matching `Dsdt.asl` PCIe root complex node.
