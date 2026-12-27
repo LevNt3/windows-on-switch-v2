@@ -47,6 +47,7 @@ typedef uint32_t u32_t;
 #define TEGRA_UART_RX_FIFO_CFG          0x24u
 #define TEGRA_UART_MIE                  0x28u
 #define TEGRA_UART_ASR                  0x3Cu
+#define TEGRA_UART_INVERT_TXD           (1u << 1) /* IRDA_CSR */
 
 /* Bit Definitions */
 #define UART_IER_RDR                    (1u << 0)
@@ -121,13 +122,14 @@ typedef struct _TEGRA_UART_CAR {
     u16_t Enabled, EnableSet;
     u16_t Reset, ResetSet, ResetClear;
     u32_t Bit;
+    u32_t Invert; /* the Joy-Con rails need TXD inverted */
 } TEGRA_UART_CAR;
 
 static __inline const TEGRA_UART_CAR *TegraUartCarFromPhys(u32_t PhysLow)
 {
-    static const TEGRA_UART_CAR uartB = { TEGRA_CAR_SRC_UARTB, 0x010u, 0x320u, 0x004u, 0x300u, 0x304u, 1u << 7 };
-    static const TEGRA_UART_CAR uartC = { TEGRA_CAR_SRC_UARTC, 0x014u, 0x328u, 0x008u, 0x308u, 0x30Cu, 1u << 23 };
-    static const TEGRA_UART_CAR uartD = { TEGRA_CAR_SRC_UARTD, 0x018u, 0x330u, 0x00Cu, 0x310u, 0x314u, 1u << 1 };
+    static const TEGRA_UART_CAR uartB = { TEGRA_CAR_SRC_UARTB, 0x010u, 0x320u, 0x004u, 0x300u, 0x304u, 1u << 7, TEGRA_UART_INVERT_TXD };
+    static const TEGRA_UART_CAR uartC = { TEGRA_CAR_SRC_UARTC, 0x014u, 0x328u, 0x008u, 0x308u, 0x30Cu, 1u << 23, TEGRA_UART_INVERT_TXD };
+    static const TEGRA_UART_CAR uartD = { TEGRA_CAR_SRC_UARTD, 0x018u, 0x330u, 0x00Cu, 0x310u, 0x314u, 1u << 1, 0u };
     switch (PhysLow) {
     case TEGRA_UARTB_PHYS_BASE: return &uartB;
     case TEGRA_UARTC_PHYS_BASE: return &uartC;

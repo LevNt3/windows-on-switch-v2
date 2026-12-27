@@ -17,6 +17,7 @@ static void uart(void) {
     assert(!TegraUartCarFromPhys(0x70006000));
     assert(b->Source == 0x17C && b->Bit == 1u << 7 && c->Source == 0x1A0 && c->Bit == 1u << 23);
     assert(d->Source == 0x1C0 && d->Bit == 1u << 1 && d->EnableSet == 0x330 && d->ResetClear == 0x314);
+    assert(b->Invert == 2 && c->Invert == 2 && !d->Invert);
     assert(TegraUartClockSource(115200, &div) == 0 && div == 221);
     // PLLP * 2 / (N + 2) / 16 / divisor must be exactly the baud rate.
     u32_t src = TegraUartClockSource(1000000, &div);
@@ -142,7 +143,37 @@ static void gpio(void) {
     assert(!TegraGpioEnableInterrupt(chip, 1, 6, 0, 0, 1));
 }
 
+// One Joy-Con rail on the simulated GPIO controller. Pin "fail" refuses to switch on.
+struct rail { u32_t pin; int fail, calls; };
+
+int JcSetPin(void *ctx, int which, int high) {
+    struct rail *r = ctx;
+    u32_t pin = which == JC_PIN_REGULATOR ? 5 : r->pin, bit = 1u << pin % 32;
+    r->calls++;
+    // The 5 V regulator must be on before the rail is.
+    if (high && which == JC_PIN_RAIL) assert(chip_bit(GPIO_OUT, 5));
+    return !(high && r->fail == which) && TegraGpioWritePins(chip, pin / 32, high ? bit : 0, high ? 0 : bit);
+}
+
+static void rails(void) {
+    static const u32_t pins[] = { 227, 83 };
+    static u32_t before[TEGRA_GPIO_MMIO_SIZE / 4];
+    for (int side = 0; side < 2; side++) for (int fail = -1; fail < JC_PINS; fail++) {
+        struct rail r = { pins[side], fail, 0 };
+        u32_t other = pins[!side];
+        memset(chip, 0, sizeof chip);
+        assert(TegraGpioConnect(chip, r.pin / 32, 1u << r.pin % 32, 1) && TegraGpioConnect(chip, 0, 1u << 5, 1));
+        memcpy(before, chip, sizeof chip);
+        // Opening the pins alone powers nothing. A failure leaves the rail off and the fan running.
+        assert(!chip_bit(GPIO_OUT, r.pin) && chip_bit(GPIO_OUT, 5));
+        assert(JcRailPower(&r, 1) == (fail < 0) && chip_bit(GPIO_OUT, r.pin) == (fail < 0));
+        assert(chip_bit(GPIO_OUT, 5) && !chip_bit(GPIO_OUT, other));
+        r.calls = 0;
+        assert(JcRailPower(&r, 0) && r.calls == 1 && !memcmp(before, chip, sizeof chip));
+    }
+}
+
 int main(void) {
-    uart(); bluetooth(); joycon(); battery(); gpio();
+    uart(); bluetooth(); joycon(); battery(); gpio(); rails();
     puts("ok");
 }

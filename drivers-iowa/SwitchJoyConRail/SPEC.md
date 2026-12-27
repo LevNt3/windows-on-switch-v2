@@ -14,6 +14,16 @@
 - **`PCC3` (`GPIO 227`) / `PK3` (`GPIO 83`):** Left / Right rail 5V charge FET enable (`GPIO_HIGH`).
 - **`PE6` (`GPIO 38`) / `PH6` (`GPIO 62`):** Active-low attach detection (`0` = Joy-Con attached to rail).
 
+### Rail power
+
+The driver does the same as Hekate at every start (`bdk/input/joycon.c:463-512`), through `TegraGpio`:
+
+- `D0Entry`: `PA5` high, then the rail's own pin (`PCC3` or `PK3`) high. If either fails, the rail pin goes low and the device does not start.
+- `D0Exit`: the rail pin goes low. `PA5` stays high because it also feeds the fan; `TegraGpio` refuses to drive it low.
+- UEFI leaves both rail pins low, and opening them does not change their level, so nothing is powered before `D0Entry`.
+- The rail is powered even without a Joy-Con, as in Hekate. `PE6`/`PH6` cannot tell while the UART uses the shared `TX` line.
+- Not run on the console yet. Not known: whether Windows lets `JCNL` and `JCNR` open the shared `PA5` at the same time. If not, only one side starts.
+
 ---
 
 ## 2. `NWCP` Wired Framing & Handshake Sequence

@@ -29,7 +29,7 @@
 | `0x14` | `LSR` | `BIT(0) RDR`, `BIT(1) OE`, `BIT(2) PE`, `BIT(3) FE`, `BIT(4) BI`, `BIT(5) THRE`, `BIT(6) TEMT` |
 | `0x18` | `MSR` | `BIT(4) CTS` state |
 | `0x1C` | `SPR` | Scratch register (dummy read acts as APB write-posting flush) |
-| `0x20` | `IRDA_CSR` | Polarity inversion bits `[3:0]` (keep `0` for `NWCP`/`BCM4356`) |
+| `0x20` | `IRDA_CSR` | Polarity inversion: `BIT(0) RXD`, `BIT(1) TXD`, `BIT(2) CTS`, `BIT(3) RTS`. Joy-Con rails (`UART-B`/`UART-C`) need `TXD` inverted (hekate `bdk/input/joycon.c:1288`), Bluetooth (`UART-D`) nothing. Hekate also inverts `RTS`, but clears `MCR_RTS` while it reads, so the pin is low then; `MCR_RTS` set without inversion gives the same level |
 | `0x24` | `RX_FIFO_CFG` | Hardware RX trigger level tuning (`bits 5:0`) |
 | `0x3C` | `ASR` | Async status (`BIT(0) RX_FIFO_BUSY`) |
 

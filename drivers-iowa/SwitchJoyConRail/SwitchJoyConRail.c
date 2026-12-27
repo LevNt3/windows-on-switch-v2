@@ -7,6 +7,7 @@
 #include <ntddk.h>
 #include <wdf.h>
 #include <ntddser.h>
+#include <gpio.h>
 #include <hidport.h>
 #include <vhf.h>
 #define RESHUB_USE_HELPER_ROUTINES
@@ -23,10 +24,9 @@
 typedef struct _JC_RAIL_DEVICE {
     WDFDEVICE           Device;
     WDFIOTARGET         UartTarget;
+    WDFIOTARGET         PinTargets[JC_PINS];
     WDFTIMER            PollTimer;
     VHFHANDLE           VhfHandle;
-    LARGE_INTEGER       UartConnId;
-    BOOLEAN             HasUartConn;
     BOOLEAN             Handshaked;
     BOOLEAN             Polling;
     ULONG               Misses;         /* polls in a row without an answer */
@@ -46,6 +46,20 @@ EVT_WDF_DEVICE_RELEASE_HARDWARE JcRailEvtReleaseHardware;
 EVT_WDF_DEVICE_D0_ENTRY         JcRailEvtD0Entry;
 EVT_WDF_DEVICE_D0_EXIT          JcRailEvtD0Exit;
 EVT_WDF_TIMER                   JcRailEvtPollTimer;
+
+int JcSetPin(void *Ctx, int Pin, int High)
+{
+    PJC_RAIL_DEVICE Dev = Ctx;
+    UCHAR level = High ? 1 : 0;
+    WDF_MEMORY_DESCRIPTOR desc;
+    WDF_REQUEST_SEND_OPTIONS opts;
+    WDF_MEMORY_DESCRIPTOR_INIT_BUFFER(&desc, &level, sizeof(level));
+    WDF_REQUEST_SEND_OPTIONS_INIT(&opts, WDF_REQUEST_SEND_OPTION_TIMEOUT);
+    WDF_REQUEST_SEND_OPTIONS_SET_TIMEOUT(&opts, WDF_REL_TIMEOUT_IN_MS(JC_IO_TIMEOUT_MS));
+    /* GpioClx wants the output buffer too; it returns the same data. */
+    return NT_SUCCESS(WdfIoTargetSendIoctlSynchronously(Dev->PinTargets[Pin], NULL, IOCTL_GPIO_WRITE_PINS,
+                                                        &desc, &desc, &opts, NULL));
+}
 
 static NTSTATUS JcUartWrite(WDFIOTARGET Target, const UCHAR *Buf, ULONG Len)
 {
@@ -206,44 +220,51 @@ VOID JcRailEvtPollTimer(_In_ WDFTIMER Timer)
     }
 }
 
-NTSTATUS JcRailEvtPrepareHardware(
-    _In_ WDFDEVICE Device, _In_ WDFCMRESLIST ResourcesRaw, _In_ WDFCMRESLIST ResourcesTranslated)
+static NTSTATUS JcOpenConnection(WDFDEVICE Device, PCM_PARTIAL_RESOURCE_DESCRIPTOR Desc, ACCESS_MASK Access,
+                                 WDFIOTARGET *Target)
 {
-    PJC_RAIL_DEVICE Dev = JcRailGetContext(Device);
     WDF_IO_TARGET_OPEN_PARAMS openParams;
     WDF_OBJECT_ATTRIBUTES attrs;
     DECLARE_UNICODE_STRING_SIZE(path, RESOURCE_HUB_PATH_CHARS);
-    VHF_CONFIG vhfCfg;
-    ULONG i, count = WdfCmResourceListGetCount(ResourcesTranslated);
     NTSTATUS status;
-    UNREFERENCED_PARAMETER(ResourcesRaw);
 
-    Dev->HasUartConn = FALSE;
-    for (i = 0; i < count; ++i) {
-        PCM_PARTIAL_RESOURCE_DESCRIPTOR desc = WdfCmResourceListGetDescriptor(ResourcesTranslated, i);
-        if (desc->Type == CmResourceTypeConnection &&
-            desc->u.Connection.Class == CM_RESOURCE_CONNECTION_CLASS_SERIAL &&
-            desc->u.Connection.Type == CM_RESOURCE_CONNECTION_TYPE_SERIAL_UART) {
-            Dev->UartConnId.LowPart  = desc->u.Connection.IdLowPart;
-            Dev->UartConnId.HighPart = desc->u.Connection.IdHighPart;
-            Dev->HasUartConn = TRUE;
-            break;
-        }
-    }
-    if (!Dev->HasUartConn) return STATUS_DEVICE_CONFIGURATION_ERROR;
-
-    status = RESOURCE_HUB_CREATE_PATH_FROM_ID(&path, Dev->UartConnId.LowPart, Dev->UartConnId.HighPart);
+    status = RESOURCE_HUB_CREATE_PATH_FROM_ID(&path, Desc->u.Connection.IdLowPart, Desc->u.Connection.IdHighPart);
     if (!NT_SUCCESS(status)) return status;
 
     WDF_OBJECT_ATTRIBUTES_INIT(&attrs);
     attrs.ParentObject = Device;
-    status = WdfIoTargetCreate(Device, &attrs, &Dev->UartTarget);
+    status = WdfIoTargetCreate(Device, &attrs, Target);
     if (!NT_SUCCESS(status)) return status;
 
-    WDF_IO_TARGET_OPEN_PARAMS_INIT_OPEN_BY_NAME(&openParams, &path, GENERIC_READ | GENERIC_WRITE);
+    WDF_IO_TARGET_OPEN_PARAMS_INIT_OPEN_BY_NAME(&openParams, &path, Access);
     openParams.CreateDisposition = FILE_OPEN;
-    status = WdfIoTargetOpen(Dev->UartTarget, &openParams);
-    if (!NT_SUCCESS(status)) return status;
+    return WdfIoTargetOpen(*Target, &openParams);
+}
+
+NTSTATUS JcRailEvtPrepareHardware(
+    _In_ WDFDEVICE Device, _In_ WDFCMRESLIST ResourcesRaw, _In_ WDFCMRESLIST ResourcesTranslated)
+{
+    PJC_RAIL_DEVICE Dev = JcRailGetContext(Device);
+    VHF_CONFIG vhfCfg;
+    ULONG i, pins = 0, count = WdfCmResourceListGetCount(ResourcesTranslated);
+    NTSTATUS status;
+    UNREFERENCED_PARAMETER(ResourcesRaw);
+
+    for (i = 0; i < count; ++i) {
+        PCM_PARTIAL_RESOURCE_DESCRIPTOR desc = WdfCmResourceListGetDescriptor(ResourcesTranslated, i);
+        if (desc->Type != CmResourceTypeConnection) continue;
+        if (Dev->UartTarget == NULL && desc->u.Connection.Class == CM_RESOURCE_CONNECTION_CLASS_SERIAL &&
+            desc->u.Connection.Type == CM_RESOURCE_CONNECTION_TYPE_SERIAL_UART) {
+            status = JcOpenConnection(Device, desc, GENERIC_READ | GENERIC_WRITE, &Dev->UartTarget);
+        } else if (pins < JC_PINS && desc->u.Connection.Class == CM_RESOURCE_CONNECTION_CLASS_GPIO &&
+                   desc->u.Connection.Type == CM_RESOURCE_CONNECTION_TYPE_GPIO_IO) {
+            status = JcOpenConnection(Device, desc, GENERIC_WRITE, &Dev->PinTargets[pins++]);
+        } else {
+            continue;
+        }
+        if (!NT_SUCCESS(status)) return status;
+    }
+    if (Dev->UartTarget == NULL || pins != JC_PINS) return STATUS_DEVICE_CONFIGURATION_ERROR;
 
     VHF_CONFIG_INIT(&vhfCfg, WdfDeviceWdmGetDeviceObject(Device),
                     sizeof(gIowaGamepadHidDescriptor), (PUCHAR)gIowaGamepadHidDescriptor);
@@ -258,14 +279,19 @@ NTSTATUS JcRailEvtPrepareHardware(
 NTSTATUS JcRailEvtReleaseHardware(_In_ WDFDEVICE Device, _In_ WDFCMRESLIST ResourcesTranslated)
 {
     PJC_RAIL_DEVICE Dev = JcRailGetContext(Device);
+    ULONG i;
     UNREFERENCED_PARAMETER(ResourcesTranslated);
     if (Dev->VhfHandle != NULL) {
         VhfDelete(Dev->VhfHandle, TRUE);
         Dev->VhfHandle = NULL;
     }
     if (Dev->UartTarget != NULL) {
-        WdfIoTargetClose(Dev->UartTarget);
+        WdfObjectDelete(Dev->UartTarget); /* closes it too */
         Dev->UartTarget = NULL;
+    }
+    for (i = 0; i < JC_PINS; ++i) {
+        if (Dev->PinTargets[i] != NULL) WdfObjectDelete(Dev->PinTargets[i]);
+        Dev->PinTargets[i] = NULL;
     }
     return STATUS_SUCCESS;
 }
@@ -277,6 +303,7 @@ NTSTATUS JcRailEvtD0Entry(_In_ WDFDEVICE Device, _In_ WDF_POWER_DEVICE_STATE Pre
     Dev->CalX.Center = 2048u; Dev->CalX.MinDelta = 1200u; Dev->CalX.MaxDelta = 1200u;
     Dev->CalY.Center = 2048u; Dev->CalY.MinDelta = 1200u; Dev->CalY.MaxDelta = 1200u;
     Dev->Handshaked = FALSE;
+    if (!JcRailPower(Dev, 1)) return STATUS_IO_DEVICE_ERROR;
     Dev->Polling = TRUE;
     WdfTimerStart(Dev->PollTimer, WDF_REL_TIMEOUT_IN_MS(JC_POLL_INTERVAL_MS));
     return STATUS_SUCCESS;
@@ -290,6 +317,7 @@ NTSTATUS JcRailEvtD0Exit(_In_ WDFDEVICE Device, _In_ WDF_POWER_DEVICE_STATE Targ
     WdfTimerStop(Dev->PollTimer, TRUE);
     WdfTimerStop(Dev->PollTimer, TRUE); /* the callback that the first call waited for may have started it again */
     Dev->Handshaked = FALSE;
+    (VOID)JcRailPower(Dev, 0);
     return STATUS_SUCCESS;
 }
 

@@ -115,6 +115,7 @@ static VOID TegraUartProgramHw(PTEGRA_UART_DEVICE Dev, ULONG Baud, UCHAR LcrBase
     UartWr(Dev, TEGRA_UART_LCR, LcrBase);
     (VOID)UartRd(Dev, TEGRA_UART_SPR);
 
+    UartWr(Dev, TEGRA_UART_IRDA_CSR, Dev->Car->Invert);
     UartWr(Dev, TEGRA_UART_RX_FIFO_CFG, TEGRA_UART_RX_TRIGGER_BYTES);
     UartWr(Dev, TEGRA_UART_FCR,
            UART_FCR_EN_FIFO | UART_FCR_RX_TRIG_8B | UART_FCR_TX_TRIG_16B |

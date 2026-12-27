@@ -44,6 +44,21 @@ typedef int32_t  s32_t;
 #define NWCP_SIDE_LEFT                  0x01u
 #define NWCP_SIDE_RIGHT                 0x02u
 
+/* Output pins of a rail, in the order of the GpioIo entries in _CRS */
+#define JC_PIN_RAIL                     0       /* PCC3 (left) or PK3 (right): 5 V to this Joy-Con */
+#define JC_PIN_REGULATOR                1       /* PA5: 5 V for both rails and the fan */
+#define JC_PINS                         2
+
+/* Sets one pin, returns 0 on failure. The driver asks TegraGpio, tools/test_drivers.c a simulated chip. */
+int JcSetPin(void *Ctx, int Pin, int High);
+
+/* Switches the 5 V of one rail. Never switches the regulator off: that would stop the fan. */
+static __inline int JcRailPower(void *Ctx, int On)
+{
+    if (On && JcSetPin(Ctx, JC_PIN_REGULATOR, 1) && JcSetPin(Ctx, JC_PIN_RAIL, 1)) return 1;
+    return JcSetPin(Ctx, JC_PIN_RAIL, 0) && !On;
+}
+
 /* Windows HID Gamepad Report */
 #define NWCP_GAMEPAD_REPORT_ID          0x01u
 #define NWCP_BTN_LEFT_MASK              0xFF2900u
