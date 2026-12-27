@@ -162,6 +162,8 @@ static NTSTATUS TegraI2cPacketTransfer(
         elapsedUs += 5;
     }
 
+    /* The stop signal needs up to two clock periods more. Cut short, the next transfer fails. */
+    KeStallExecutionProcessor(20);
     RegWrite(Ctl, TEGRA_I2C_CNFG, I2C_CNFG_DEBOUNCE_4T | I2C_CNFG_NEW_MASTER_FSM);
     RegWrite(Ctl, TEGRA_I2C_INT_STATUS, intStat);
 

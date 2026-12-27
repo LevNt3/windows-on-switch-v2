@@ -125,12 +125,12 @@ static ULONGLONG Now(void)
 }
 
 // Same start as TegraI2cSpb. A controller without a clock would hang the CPU, so check that first.
-static BOOLEAN OpenBus(PUCHAR Car, ULONG Word, ULONG Bit, ULONG Physical, TEGRA_I2C_CONTROLLER *Bus)
+static BOOLEAN OpenBus(PUCHAR Car, TEGRA_I2C_CONTROLLER *Bus)
 {
     PHYSICAL_ADDRESS address;
-    if ((READ_REGISTER_ULONG((PULONG)(Car + 0x10 + Word)) & Bit) == 0 ||
-        (READ_REGISTER_ULONG((PULONG)(Car + 0x04 + Word)) & Bit) != 0) return FALSE;
-    address.QuadPart = Physical;
+    if ((READ_REGISTER_ULONG((PULONG)(Car + 0x10)) & I2C1_CAR_BIT) == 0 ||
+        (READ_REGISTER_ULONG((PULONG)(Car + 0x04)) & I2C1_CAR_BIT) != 0) return FALSE;
+    address.QuadPart = TEGRA_I2C1_PHYS_BASE;
     Bus->Regs = MmMapIoSpaceEx(address, TEGRA_I2C_MMIO_SIZE, PAGE_READWRITE | PAGE_NOCACHE);
     if (Bus->Regs == NULL) return FALSE;
     RegWrite(Bus, TEGRA_I2C_INT_MASK, 0);
@@ -145,12 +145,13 @@ static VOID SensorThread(PVOID Context)
     static UCHAR text[1024];
     static volatile unsigned int bytes;
     CRASH_LOG part = { text, &bytes, sizeof(text) };
-    TEGRA_I2C_CONTROLLER i2c1, i2c5;
+    TEGRA_I2C_CONTROLLER i2c1;
     SENSOR_SETTING settings[4];
     PHYSICAL_ADDRESS address;
     LARGE_INTEGER wait;
     ULONGLONG end = SensorEnd(Now());
     PUCHAR car;
+    int i, ready = 0;
     UNREFERENCED_PARAMETER(Context);
 
     address.QuadPart = 0x60006000;
@@ -158,19 +159,19 @@ static VOID SensorThread(PVOID Context)
     if (car == NULL) return;
     SensorTime(&part, Now());
     CrashLogText(&part, "sensor log starts\n");
-    if (OpenBus(car, 0, I2C1_CAR_BIT, TEGRA_I2C1_PHYS_BASE, &i2c1)) {
-        if (!SensorStart(&part, &i2c1, settings)) i2c1.Regs = NULL;
-    } else {
-        i2c1.Regs = NULL;
+    if (!OpenBus(car, &i2c1)) {
         CrashLogText(&part, "I2C1 has no clock\n");
+        Flush(&part);
+        return;
     }
-    Flush(&part);
-    if (OpenBus(car, 4, I2C5_CAR_BIT, TEGRA_I2C5_PHYS_BASE, &i2c5)) SensorPowerChip(&part, &i2c5);
-    else CrashLogText(&part, "I2C5 has no clock\n");
-    Flush(&part);
-    if (i2c1.Regs == NULL) return;
-
     wait.QuadPart = -2 * 10000000ll;
+    for (i = 0; i < 5 && ready == 0; i++) {
+        if (i) KeDelayExecutionThread(KernelMode, FALSE, &wait);
+        ready = SensorStart(&part, &i2c1, settings);
+        Flush(&part);
+    }
+    if (ready != 1) return;
+
     for (;;) {
         KeDelayExecutionThread(KernelMode, FALSE, &wait);
         if (Now() >= end) break;

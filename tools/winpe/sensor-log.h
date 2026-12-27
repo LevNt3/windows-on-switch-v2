@@ -1,39 +1,54 @@
 /* SPDX-License-Identifier: MIT */
-// Test tool, part of crash-log.c: logs the temperature sensor (TMP451) and one setting of the power chip.
-// It must not change any power, clock or pin setting. The power chip can only be read: SensorRead sends
-// nothing but the number of the register, and SensorWrite always talks to the temperature sensor.
+// Test tool, part of crash-log.c: logs the temperature sensor (TMP451).
+// It must not change any power, clock or pin setting: every transfer goes to the sensor.
 #ifndef SENSOR_LOG_H
 #define SENSOR_LOG_H
 
 #define I2C1_CAR_BIT    (1u << 12)  // CAR ..._L
-#define I2C5_CAR_BIT    (1u << 15)  // CAR ..._H
 #define TMP451_ADDR     0x4C        // on I2C1
-#define PMIC_ADDR       0x3C        // on I2C5
-#define PMIC_AME_GPIO   0x40        // bit 4: GPIO4 gives the Bluetooth chip its 32 kHz clock
 #define TICKS           19200000ull // system counter, starts at the reset before Hekate
 #define LIMIT           180ull      // the test firmware restarts no earlier than this after the reset
 
 typedef struct { unsigned char Read, Write, Found, Wanted; } SENSOR_SETTING;
 
-static int SensorRead(PTEGRA_I2C_CONTROLLER Bus, unsigned char Address, unsigned char Reg, unsigned char *Value)
+static NTSTATUS SensorError;
+
+static int SensorTransfer(PTEGRA_I2C_CONTROLLER I2c1, const unsigned char *Out, ULONG OutBytes,
+                          unsigned char *In, ULONG InBytes)
 {
     SIZE_T done;
-    return TegraI2cPacketTransfer(Bus, Address, &Reg, 1, Value, 1, &done) == STATUS_SUCCESS;
+    int i;
+    for (i = 0; i < 3; i++) {
+        SensorError = TegraI2cPacketTransfer(I2c1, TMP451_ADDR, Out, OutBytes, In, InBytes, &done);
+        if (SensorError == STATUS_SUCCESS) return 1;
+        KeStallExecutionProcessor(1000);
+    }
+    return 0;
+}
+
+static int SensorRead(PTEGRA_I2C_CONTROLLER I2c1, unsigned char Reg, unsigned char *Value)
+{
+    return SensorTransfer(I2c1, &Reg, 1, Value, 1);
 }
 
 static int SensorWrite(PTEGRA_I2C_CONTROLLER I2c1, unsigned char Reg, unsigned char Value)
 {
     unsigned char data[2];
-    SIZE_T done;
     data[0] = Reg;
     data[1] = Value;
-    return TegraI2cPacketTransfer(I2c1, TMP451_ADDR, data, 2, NULL, 0, &done) == STATUS_SUCCESS;
+    return SensorTransfer(I2c1, data, 2, NULL, 0);
 }
 
 static void SensorText(CRASH_LOG *Log, const char *Name, unsigned long long Hex)
 {
     CrashLogText(Log, Name);
     CrashLogHex(Log, Hex);
+}
+
+static void SensorNoAnswer(CRASH_LOG *Log)
+{
+    SensorText(Log, " no answer, error ", (unsigned int)SensorError);
+    CrashLogText(Log, "\n");
 }
 
 static void SensorNumber(CRASH_LOG *Log, unsigned long long Value)
@@ -53,17 +68,6 @@ static void SensorTime(CRASH_LOG *Log, unsigned long long Ticks)
     CrashLogText(Log, "] ");
 }
 
-static void SensorPowerChip(CRASH_LOG *Log, PTEGRA_I2C_CONTROLLER I2c5)
-{
-    unsigned char value;
-    if (!SensorRead(I2c5, PMIC_ADDR, PMIC_AME_GPIO, &value)) {
-        CrashLogText(Log, "power chip: no answer\n");
-        return;
-    }
-    SensorText(Log, "power chip: register 40 = ", value);
-    CrashLogText(Log, value & 0x10 ? ", 32 kHz clock on\n" : ", 32 kHz clock off\n");
-}
-
 static void SensorRestore(CRASH_LOG *Log, PTEGRA_I2C_CONTROLLER I2c1, const SENSOR_SETTING Settings[4])
 {
     int i, ok = 1;
@@ -71,12 +75,13 @@ static void SensorRestore(CRASH_LOG *Log, PTEGRA_I2C_CONTROLLER I2c1, const SENS
         unsigned char value;
         if (Settings[i].Wanted == Settings[i].Found) continue;
         ok &= SensorWrite(I2c1, Settings[i].Write, Settings[i].Found) &&
-              SensorRead(I2c1, TMP451_ADDR, Settings[i].Read, &value) && value == Settings[i].Found;
+              SensorRead(I2c1, Settings[i].Read, &value) && value == Settings[i].Found;
     }
     CrashLogText(Log, ok ? "sensor: settings are as found again\n" : "sensor: could not put the settings back\n");
 }
 
-// Logs all settings, then changes only what a measurement needs. Nonzero = the sensor can be used.
+// Logs all settings, then changes only what a measurement needs.
+// 1 = the sensor can be used, 0 = no answer and nothing changed, -1 = a change failed.
 static int SensorStart(CRASH_LOG *Log, PTEGRA_I2C_CONTROLLER I2c1, SENSOR_SETTING Settings[4])
 {
     // chip, status, configuration, rate, limits (local high/low, remote high/low, THERM remote/local, hysteresis),
@@ -89,8 +94,8 @@ static int SensorStart(CRASH_LOG *Log, PTEGRA_I2C_CONTROLLER I2c1, SENSOR_SETTIN
 
     CrashLogText(Log, "sensor as found:");
     for (i = 0; i < sizeof(show); i++) {
-        if (!SensorRead(I2c1, TMP451_ADDR, show[i], &value)) {
-            CrashLogText(Log, " no answer\n");
+        if (!SensorRead(I2c1, show[i], &value)) {
+            SensorNoAnswer(Log);
             return 0;
         }
         SensorText(Log, " ", show[i]);
@@ -103,7 +108,7 @@ static int SensorStart(CRASH_LOG *Log, PTEGRA_I2C_CONTROLLER I2c1, SENSOR_SETTIN
     Settings[2].Read = 0x04; Settings[2].Write = 0x0A;
     Settings[3].Read = 0x03; Settings[3].Write = 0x09;
     for (i = 0; i < 4; i++) {
-        if (!SensorRead(I2c1, TMP451_ADDR, Settings[i].Read, &Settings[i].Found)) return 0;
+        if (!SensorRead(I2c1, Settings[i].Read, &Settings[i].Found)) return 0;
         Settings[i].Wanted = Settings[i].Found;
     }
     Settings[0].Wanted = 0xF3;
@@ -117,8 +122,9 @@ static int SensorStart(CRASH_LOG *Log, PTEGRA_I2C_CONTROLLER I2c1, SENSOR_SETTIN
         CrashLogText(Log, "\n");
         ok &= SensorWrite(I2c1, Settings[i].Write, Settings[i].Wanted);
     }
-    if (!ok) SensorRestore(Log, I2c1, Settings);
-    return ok;
+    if (ok) return 1;
+    SensorRestore(Log, I2c1, Settings);
+    return -1;
 }
 
 static void SensorDegrees(CRASH_LOG *Log, const char *Name, unsigned char Whole, unsigned char Part)
@@ -133,10 +139,10 @@ static void SensorSample(CRASH_LOG *Log, PTEGRA_I2C_CONTROLLER I2c1)
 {
     unsigned char status, soc, socPart, board, boardPart;
     // Reading a whole number holds its fraction until that is read too.
-    if (!SensorRead(I2c1, TMP451_ADDR, 0x02, &status) ||
-        !SensorRead(I2c1, TMP451_ADDR, 0x01, &soc) || !SensorRead(I2c1, TMP451_ADDR, 0x10, &socPart) ||
-        !SensorRead(I2c1, TMP451_ADDR, 0x00, &board) || !SensorRead(I2c1, TMP451_ADDR, 0x15, &boardPart)) {
-        CrashLogText(Log, "sensor: no answer\n");
+    if (!SensorRead(I2c1, 0x02, &status) ||
+        !SensorRead(I2c1, 0x01, &soc) || !SensorRead(I2c1, 0x10, &socPart) ||
+        !SensorRead(I2c1, 0x00, &board) || !SensorRead(I2c1, 0x15, &boardPart)) {
+        SensorNoAnswer(Log);
         return;
     }
     SensorDegrees(Log, "SoC ", soc, socPart);
