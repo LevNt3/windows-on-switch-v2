@@ -56,9 +56,19 @@ for name; do
         /section:.text,ERP /section:.rdata,RP /section:.data,RWP /section:.pdata,RP /section:INIT,ERD "/out:$obj/$name.sys" "$obj/$name.obj" \
         "$kmdf/wdfdriverentry.lib" "$kmdf/wdfldr.lib" "$lib/ntoskrnl.lib" "$lib/hal.lib" \
         "$lib/bufferoverflowfastfailk.lib" "${libs[@]}"
-    rm -f "$out/$name.sys"
+    rm -f "$out/$name".{sys,cat}
     "$sign" sign -certs "$cert/test.crt" -key "$cert/test.key" -h sha256 -ph \
         -in "$obj/$name.sys" -out "$out/$name.sys" >/dev/null
-    cp "$name/$name.inf" "$out/"
-    echo "$out/$name.sys"
+    sed 's/\r*$/\r/' "$name/$name.inf" > "$out/$name.inf"
+    python3 make_cat.py "$obj/$name.cat" "$out/$name.sys" "$out/$name.inf"
+    "$sign" sign -certs "$cert/test.crt" -key "$cert/test.key" -h sha256 \
+        -in "$obj/$name.cat" -out "$out/$name.cat" >/dev/null
+    # The catalog must be signed and list both files. osslsigncode cannot hash an INF, so look that one up.
+    "$sign" verify -CAfile "$cert/test.crt" -catalog "$out/$name.cat" "$out/$name.sys" > "$obj/verify.log" 2>&1 ||
+        { cat "$obj/verify.log" >&2; exit 1; }
+    hash=$(sha256sum < "$out/$name.inf")
+    openssl asn1parse -inform DER -in "$out/$name.cat" | grep -i "${hash%% *}" >/dev/null ||
+        { echo "$name.cat does not list $name.inf" >&2; exit 1; }
+    echo "$out/$name".{sys,inf,cat}
 done
+openssl x509 -in "$cert/test.crt" -outform DER -out out/ARM64/SwitchIowaTestSign.cer
