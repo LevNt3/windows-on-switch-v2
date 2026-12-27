@@ -18,13 +18,16 @@ static int event(int id, int slot, int x, int y) {
 int main(void) {
     assert(sizeof r == 62); // must match the HID descriptor
     assert(event(3, 0, 0, 0) && r.ReportId == 1 && r.ContactCount == 1 && r.Contacts[0].Flags == 3);
-    assert(r.Contacts[0].X == 719 && r.Contacts[0].Y == 0);
+    assert(r.Contacts[0].X == 0 && r.Contacts[0].Y == 1279);
     assert(event(3, 9, 4095, 4095) && r.ContactCount == 2);
-    assert(r.Contacts[1].ContactId == 9 && r.Contacts[1].X == 0 && r.Contacts[1].Y == 1279);
+    assert(r.Contacts[1].ContactId == 9 && r.Contacts[1].X == 719 && r.Contacts[1].Y == 0);
     // A lifted finger is reported once, at its last position, then disappears.
-    assert(event(4, 0, 0, 0) && r.ContactCount == 2 && !r.Contacts[0].Flags && r.Contacts[0].X == 719);
+    assert(event(4, 0, 0, 0) && r.ContactCount == 2 && !r.Contacts[0].Flags && r.Contacts[0].Y == 1279);
     assert(event(5, 9, 100, 200) && r.ContactCount == 1 && r.Contacts[0].ContactId == 9);
     assert(event(4, 9, 0, 0) && r.ContactCount == 1 && !r.Contacts[0].Flags);
+    // A real tap on a target at 110,160 of the portrait screen.
+    assert(event(3, 1, 1105, 115) && r.Contacts[0].X == 115 && r.Contacts[0].Y == 174);
+    assert(event(4, 1, 0, 0));
     // Ignored: a second lift, bad slots, other events.
     assert(!event(4, 9, 0, 0) && !event(3, 10, 5, 5) && !event(0, 0, 0, 0) && !event(15, 0, 0, 0));
     puts("Touch reports: PASS");

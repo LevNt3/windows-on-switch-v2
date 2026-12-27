@@ -18,7 +18,6 @@
 
 typedef struct _TEGRA_I2C_CONTROLLER {
     WDFDEVICE       Device;
-    WDFINTERRUPT    Interrupt;
     WDFSPINLOCK     IoLock;
     volatile UCHAR *Regs;
     ULONG           RegsLength;
@@ -30,6 +29,15 @@ typedef struct _TEGRA_I2C_TARGET {
     ULONG   ClockHz;
 } TEGRA_I2C_TARGET, *PTEGRA_I2C_TARGET;
 
+/* reshub.h has only the common part; ACPI 6.x "I2C Serial Bus Connection Resource Descriptor" adds these. */
+#pragma pack(push, 1)
+typedef struct _TEGRA_I2C_CONNECTION {
+    PNP_SERIAL_BUS_DESCRIPTOR Bus;
+    ULONG   SpeedHz;
+    USHORT  Address;
+} TEGRA_I2C_CONNECTION, *PTEGRA_I2C_CONNECTION;
+#pragma pack(pop)
+
 WDF_DECLARE_CONTEXT_TYPE_WITH_NAME(TEGRA_I2C_CONTROLLER, TegraI2cGetController)
 WDF_DECLARE_CONTEXT_TYPE_WITH_NAME(TEGRA_I2C_TARGET,     TegraI2cGetTarget)
 
@@ -38,7 +46,6 @@ EVT_WDF_DRIVER_DEVICE_ADD               TegraI2cEvtDeviceAdd;
 EVT_WDF_DEVICE_PREPARE_HARDWARE         TegraI2cEvtPrepareHardware;
 EVT_WDF_DEVICE_RELEASE_HARDWARE         TegraI2cEvtReleaseHardware;
 EVT_WDF_DEVICE_D0_ENTRY                 TegraI2cEvtD0Entry;
-EVT_WDF_INTERRUPT_ISR                   TegraI2cEvtIsr;
 EVT_SPB_TARGET_CONNECT                  TegraI2cEvtTargetConnect;
 EVT_SPB_CONTROLLER_READ                 TegraI2cEvtIoRead;
 EVT_SPB_CONTROLLER_WRITE                TegraI2cEvtIoWrite;
@@ -96,6 +103,27 @@ static VOID TegraI2cBusClear(PTEGRA_I2C_CONTROLLER Ctl)
     RegWrite(Ctl, TEGRA_I2C_INT_STATUS, I2C_INT_BUS_CLEAR_DONE);
 }
 
+/* The TX FIFO holds 8 words, less than the headers plus a full chunk. */
+static BOOLEAN TegraI2cPushWord(PTEGRA_I2C_CONTROLLER Ctl, ULONG Word, ULONG *ElapsedUs)
+{
+    while (((RegRead(Ctl, TEGRA_I2C_FIFO_STATUS) >> I2C_FIFO_STAT_TX_EMPTY_SHIFT) & I2C_FIFO_STAT_TX_EMPTY_MASK) == 0) {
+        if ((RegRead(Ctl, TEGRA_I2C_INT_STATUS) & I2C_INT_ERR_MASK) || *ElapsedUs >= TEGRA_I2C_POLL_TIMEOUT_US) {
+            return FALSE;
+        }
+        KeStallExecutionProcessor(5);
+        *ElapsedUs += 5;
+    }
+    RegWrite(Ctl, TEGRA_I2C_TX_FIFO, Word);
+    return TRUE;
+}
+
+static BOOLEAN TegraI2cPushHeader(PTEGRA_I2C_CONTROLLER Ctl, ULONG Len, ULONG Header2, ULONG *ElapsedUs)
+{
+    return TegraI2cPushWord(Ctl, I2C_PKT_HDR0_PROTO_I2C, ElapsedUs) &&
+           TegraI2cPushWord(Ctl, Len - 1u, ElapsedUs) &&
+           TegraI2cPushWord(Ctl, Header2, ElapsedUs);
+}
+
 static NTSTATUS TegraI2cPacketTransfer(
     PTEGRA_I2C_CONTROLLER Ctl,
     USHORT                Addr7Bit,
@@ -109,6 +137,7 @@ static NTSTATUS TegraI2cPacketTransfer(
     ULONG intStat = 0;
     ULONG word;
     ULONG offset;
+    BOOLEAN sent = TRUE;
 
     *BytesTransferred = 0;
     if ((TxLen > TEGRA_I2C_MAX_FIFO_CHUNK) || (RxLen > TEGRA_I2C_MAX_FIFO_CHUNK) ||
@@ -128,27 +157,23 @@ static NTSTATUS TegraI2cPacketTransfer(
              I2C_CNFG_DEBOUNCE_4T | I2C_CNFG_NEW_MASTER_FSM | I2C_CNFG_PACKET_MODE_GO);
 
     if (TxLen > 0) {
-        RegWrite(Ctl, TEGRA_I2C_TX_FIFO, I2C_PKT_HDR0_PROTO_I2C);
-        RegWrite(Ctl, TEGRA_I2C_TX_FIFO, TxLen - 1u);
-        RegWrite(Ctl, TEGRA_I2C_TX_FIFO,
-                 TegraI2cBuildHeader2(Addr7Bit, 0, (RxLen > 0) ? 1 : 0, (RxLen == 0) ? 1 : 0));
+        sent = TegraI2cPushHeader(Ctl, TxLen,
+                 TegraI2cBuildHeader2(Addr7Bit, 0, (RxLen > 0) ? 1 : 0, (RxLen == 0) ? 1 : 0), &elapsedUs);
 
-        for (offset = 0; offset < TxLen; offset += sizeof(ULONG)) {
+        for (offset = 0; sent && offset < TxLen; offset += sizeof(ULONG)) {
             ULONG chunk = min((ULONG)sizeof(ULONG), TxLen - offset);
             word = 0;
             RtlCopyMemory(&word, TxBuf + offset, chunk);
-            RegWrite(Ctl, TEGRA_I2C_TX_FIFO, word);
+            sent = TegraI2cPushWord(Ctl, word, &elapsedUs);
         }
         *BytesTransferred += TxLen;
     }
 
-    if (RxLen > 0) {
+    if (sent && RxLen > 0) {
         ULONG remaining = RxLen;
         offset = 0;
 
-        RegWrite(Ctl, TEGRA_I2C_TX_FIFO, I2C_PKT_HDR0_PROTO_I2C);
-        RegWrite(Ctl, TEGRA_I2C_TX_FIFO, RxLen - 1u);
-        RegWrite(Ctl, TEGRA_I2C_TX_FIFO, TegraI2cBuildHeader2(Addr7Bit, 1, 0, 1));
+        (VOID)TegraI2cPushHeader(Ctl, RxLen, TegraI2cBuildHeader2(Addr7Bit, 1, 0, 1), &elapsedUs);
 
         while (remaining > 0 && elapsedUs < TEGRA_I2C_POLL_TIMEOUT_US) {
             intStat = RegRead(Ctl, TEGRA_I2C_INT_STATUS);
@@ -239,10 +264,10 @@ static NTSTATUS CopyToRequestMdl(SPBREQUEST Request, ULONG Index, const UCHAR *I
     return STATUS_SUCCESS;
 }
 
-VOID TegraI2cEvtTargetConnect(_In_ WDFDEVICE Device, _In_ SPBTARGET Target)
+NTSTATUS TegraI2cEvtTargetConnect(_In_ WDFDEVICE Device, _In_ SPBTARGET Target)
 {
     PRH_QUERY_CONNECTION_PROPERTIES_OUTPUT_BUFFER props;
-    PPNP_I2C_SERIAL_BUS_DESCRIPTOR i2cDesc;
+    PTEGRA_I2C_CONNECTION conn;
     SPB_CONNECTION_PARAMETERS params;
     PTEGRA_I2C_TARGET targetCtx;
     UNREFERENCED_PARAMETER(Device);
@@ -252,9 +277,16 @@ VOID TegraI2cEvtTargetConnect(_In_ WDFDEVICE Device, _In_ SPBTARGET Target)
     SpbTargetGetConnectionParameters(Target, &params);
 
     props = (PRH_QUERY_CONNECTION_PROPERTIES_OUTPUT_BUFFER)params.ConnectionParameters;
-    i2cDesc = (PPNP_I2C_SERIAL_BUS_DESCRIPTOR)&props->ConnectionDescriptor[0];
-    targetCtx->Address7Bit = i2cDesc->SlaveAddress;
-    targetCtx->ClockHz     = i2cDesc->ConnectionSpeed;
+    if (props == NULL || props->PropertiesLength < sizeof(*conn)) {
+        return STATUS_INVALID_PARAMETER;
+    }
+    conn = (PTEGRA_I2C_CONNECTION)props->ConnectionProperties;
+    if (conn->Address > 0x7Fu) {
+        return STATUS_NOT_SUPPORTED;
+    }
+    targetCtx->Address7Bit = conn->Address;
+    targetCtx->ClockHz     = conn->SpeedHz;
+    return STATUS_SUCCESS;
 }
 
 VOID TegraI2cEvtIoRead(_In_ WDFDEVICE Device, _In_ SPBTARGET Target, _In_ SPBREQUEST Request, _In_ size_t Length)
@@ -351,18 +383,6 @@ VOID TegraI2cEvtIoSequence(_In_ WDFDEVICE Device, _In_ SPBTARGET Target, _In_ SP
     SpbRequestComplete(Request, status);
 }
 
-BOOLEAN TegraI2cEvtIsr(_In_ WDFINTERRUPT Interrupt, _In_ ULONG MessageID)
-{
-    PTEGRA_I2C_CONTROLLER ctl = TegraI2cGetController(WdfInterruptGetDevice(Interrupt));
-    ULONG stat = RegRead(ctl, TEGRA_I2C_INT_STATUS);
-    UNREFERENCED_PARAMETER(MessageID);
-    if (stat == 0) {
-        return FALSE;
-    }
-    RegWrite(ctl, TEGRA_I2C_INT_STATUS, stat);
-    return TRUE;
-}
-
 NTSTATUS TegraI2cEvtPrepareHardware(
     _In_ WDFDEVICE Device,
     _In_ WDFCMRESLIST ResourcesRaw,
@@ -415,7 +435,6 @@ NTSTATUS TegraI2cEvtDeviceAdd(_In_ WDFDRIVER Driver, _Inout_ PWDFDEVICE_INIT Dev
 {
     WDF_PNPPOWER_EVENT_CALLBACKS pnpCallbacks;
     WDF_OBJECT_ATTRIBUTES attrs;
-    WDF_INTERRUPT_CONFIG irqConfig;
     SPB_CONTROLLER_CONFIG spbConfig;
     PTEGRA_I2C_CONTROLLER ctl;
     WDFDEVICE device;
@@ -445,10 +464,7 @@ NTSTATUS TegraI2cEvtDeviceAdd(_In_ WDFDRIVER Driver, _Inout_ PWDFDEVICE_INIT Dev
     status = WdfSpinLockCreate(&attrs, &ctl->IoLock);
     if (!NT_SUCCESS(status)) return status;
 
-    WDF_INTERRUPT_CONFIG_INIT(&irqConfig, TegraI2cEvtIsr, NULL);
-    status = WdfInterruptCreate(device, &irqConfig, WDF_NO_OBJECT_ATTRIBUTES, &ctl->Interrupt);
-    if (!NT_SUCCESS(status)) return status;
-
+    /* Transfers are polled. Do not connect the interrupt: the line stays asserted during a transfer. */
     SPB_CONTROLLER_CONFIG_INIT(&spbConfig);
     spbConfig.ControllerDispatchType = WdfIoQueueDispatchSequential;
     spbConfig.EvtSpbTargetConnect    = TegraI2cEvtTargetConnect;
@@ -456,10 +472,13 @@ NTSTATUS TegraI2cEvtDeviceAdd(_In_ WDFDRIVER Driver, _Inout_ PWDFDEVICE_INIT Dev
     spbConfig.EvtSpbIoWrite          = TegraI2cEvtIoWrite;
     spbConfig.EvtSpbIoSequence       = TegraI2cEvtIoSequence;
 
+    status = SpbDeviceInitialize(device, &spbConfig);
+    if (!NT_SUCCESS(status)) return status;
+
+    /* SpbCx silently ignores this before SpbDeviceInitialize, leaving targets without a context. */
     WDF_OBJECT_ATTRIBUTES_INIT_CONTEXT_TYPE(&attrs, TEGRA_I2C_TARGET);
     SpbControllerSetTargetAttributes(device, &attrs);
-
-    return SpbDeviceInitialize(device, &spbConfig);
+    return STATUS_SUCCESS;
 }
 
 NTSTATUS DriverEntry(_In_ PDRIVER_OBJECT DriverObject, _In_ PUNICODE_STRING RegistryPath)

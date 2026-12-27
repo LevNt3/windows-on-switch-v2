@@ -72,9 +72,9 @@ static __inline void Ftm4DecodeEvent(const u8_t Raw[FTM4_EVENT_SIZE], FTM4_DECOD
     if (ly > IOWA_TOUCH_LOGICAL_MAX_X) ly = IOWA_TOUCH_LOGICAL_MAX_X;
     Out->RawX = lx;
     Out->RawY = ly;
-    /* Map 1280x720 landscape panel coordinates -> 720x1280 portrait linear FB */
-    Out->PortraitX = (u16_t)(IOWA_TOUCH_LOGICAL_MAX_X - ly);
-    Out->PortraitY = lx;
+    /* Map 1280x720 landscape panel coordinates -> 720x1280 portrait linear FB (measured on HAD-001) */
+    Out->PortraitX = ly;
+    Out->PortraitY = (u16_t)(IOWA_TOUCH_LOGICAL_MAX_Y - lx);
     Out->TipSwitch = (Out->EventId == FTM4_EV_MULTI_TOUCH_ENTER ||
                       Out->EventId == FTM4_EV_MULTI_TOUCH_MOTION) ? 1 : 0;
 }

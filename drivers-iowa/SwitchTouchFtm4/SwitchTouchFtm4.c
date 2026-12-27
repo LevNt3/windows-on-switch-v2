@@ -78,6 +78,7 @@ static NTSTATUS Ftm4OpenI2cTarget(WDFDEVICE Device, LARGE_INTEGER ConnId, WDFIOT
 
     WDF_IO_TARGET_OPEN_PARAMS_INIT_OPEN_BY_NAME(&openParams, &path, GENERIC_READ | GENERIC_WRITE);
     openParams.ShareAccess = FILE_SHARE_READ | FILE_SHARE_WRITE;
+    openParams.CreateDisposition = FILE_OPEN;
     status = WdfIoTargetOpen(target, &openParams);
     if (!NT_SUCCESS(status)) {
         WdfObjectDelete(target);

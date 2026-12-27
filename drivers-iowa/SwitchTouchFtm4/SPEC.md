@@ -33,7 +33,7 @@
   - `RawY = ((uint16_t)ev[2] << 4) | (ev[3] & 0x0F)` (12-bit)
 - **Portrait Coordinate Mapping (matching `SimpleFbDxe` native `720x1280` scanout under `BasicDisplay.sys`):**
   - If `RawX >= 1280` clamp to `1279`; if `RawY >= 720` clamp to `719`.
-  - Standard Switch 6.2" panel (`BasicDisplay` portrait, `Rotation = 0`): `PortraitX = (719 - RawY)` or calibrated per display orientation (`Ftm4MapLandscapeToPortrait()`).
+  - Standard Switch 6.2" panel (`BasicDisplay` portrait, `Rotation = 0`): `PortraitX = RawY`, `PortraitY = 1279 - RawX` (measured with four taps on `HAD-001`).
 
 ---
 

@@ -1,0 +1,64 @@
+#!/usr/bin/env bash
+# Build and test-sign the ARM64 drivers on Linux with Zig (its built-in clang and lld).
+#   build_drivers_linux.sh [driver...]      default: TegraI2cSpb SwitchTouchFtm4
+# IOWA_WDK holds the unpacked NuGet packages (Microsoft licence, never commit them):
+#   wdk/ = Microsoft.Windows.WDK.ARM64 10.0.26100.*   sdk/ = Microsoft.Windows.SDK.CPP 10.0.26100.*
+# ZIG is the zig program (the "ziglang" pip package has it). Signing needs osslsigncode and openssl.
+set -euo pipefail
+cd "$(dirname "$0")"
+wdk=${IOWA_WDK:-$HOME/.cache/iowa-wdk}
+zig=${ZIG:-$(command -v zig || echo "$wdk/tools/cc/ziglang/zig")}
+sign=$(command -v osslsigncode || echo "$wdk/tools/usr/bin/osslsigncode")
+inc=$wdk/wdk/c/Include/10.0.26100.0 lib=$wdk/wdk/c/Lib/10.0.26100.0/km/ARM64
+kmdf=$wdk/wdk/c/Lib/wdf/kmdf/ARM64/1.15 shared=$wdk/sdk/c/Include/10.0.26100.0/shared
+for need in "$zig" "$sign" "$inc/km/ntddk.h" "$lib/ntoskrnl.lib" "$kmdf/wdfldr.lib" "$shared/ntdef.h"; do
+    [ -e "$need" ] || { echo "missing: $need" >&2; exit 1; }
+done
+
+# The headers include each other with the wrong case, so give clang a case-insensitive view.
+overlay=$wdk/overlay.json
+python3 -I - "$overlay" "$wdk/wdk/c/Include" "$wdk/sdk/c/Include" <<'PY'
+import json, os, sys
+def tree(path):
+    return [{"name": e.name, "type": "directory", "contents": tree(e.path)} if e.is_dir()
+            else {"name": e.name, "type": "file", "external-contents": e.path} for e in os.scandir(path)]
+json.dump({"version": 0, "case-sensitive": "false",
+           "roots": [{"name": p, "type": "directory", "contents": tree(p)} for p in sys.argv[2:]]}, open(sys.argv[1], "w"))
+PY
+
+cert=$wdk/cert
+if [ ! -e "$cert/test.key" ]; then
+    mkdir -p "$cert"
+    (umask 077; openssl req -x509 -newkey rsa:2048 -sha256 -nodes -days 3650 -subj /CN=SwitchIowaTestSign \
+        -addext extendedKeyUsage=codeSigning -keyout "$cert/test.key" -out "$cert/test.crt" 2>/dev/null)
+fi
+
+[ $# -gt 0 ] || set -- TegraI2cSpb SwitchTouchFtm4
+for name; do
+    libs=()
+    case $name in
+        TegraI2cSpb) libs=("$lib/spb/1.0/spbcxstubs.lib") ;;
+        SwitchTouchFtm4) libs=("$lib/vhfkm.lib" "$lib/libcntpr.lib") ;;
+        *) echo "$name is not set up for the Linux build yet" >&2; exit 1 ;;
+    esac
+    obj=obj/linux/$name out=out/ARM64/$name
+    mkdir -p "$obj" "$out"
+    "$zig" clang --driver-mode=cl --target=aarch64-pc-windows-msvc /nologo /c /kernel /GS- /Zl /Gy /O2 /W4 /WX \
+        -Wno-unused-parameter -Wno-microsoft -Wno-ignored-pragma-intrinsic -Wno-unknown-pragmas -Wno-pragma-pack \
+        /D_ARM64_ /DARM64 /D_WIN64 /D_WIN32_WINNT=0x0A00 /DWINVER=0x0A00 /DNTDDI_VERSION=0x0A00000C \
+        /DKMDF_VERSION_MAJOR=1 /DKMDF_VERSION_MINOR=15 /DPOOL_NX_OPTIN=1 \
+        -Xclang -ivfsoverlay -Xclang "$overlay" \
+        "/imsvc$inc/km/crt" "/imsvc$inc/km" "/imsvc$inc/shared" "/imsvc$shared" "/imsvc$inc/km/spb/1.0" \
+        "/imsvc$wdk/wdk/c/Include/wdf/kmdf/1.15" "/Fo$obj/$name.obj" -- "$name/$name.c"
+    # Windows refuses the file (code 39, C0000018) without the P (not paged) flags that link.exe sets itself.
+    "$zig" lld-link /nologo /driver /subsystem:native,10.0 /machine:arm64 /entry:FxDriverEntry /nodefaultlib \
+        /release /opt:ref /opt:icf /tsaware:no /merge:.impcall=.rdata \
+        /section:.text,ERP /section:.rdata,RP /section:.data,RWP /section:.pdata,RP /section:INIT,ERD "/out:$obj/$name.sys" "$obj/$name.obj" \
+        "$kmdf/wdfdriverentry.lib" "$kmdf/wdfldr.lib" "$lib/ntoskrnl.lib" "$lib/hal.lib" \
+        "$lib/bufferoverflowfastfailk.lib" "${libs[@]}"
+    rm -f "$out/$name.sys"
+    "$sign" sign -certs "$cert/test.crt" -key "$cert/test.key" -h sha256 -ph \
+        -in "$obj/$name.sys" -out "$out/$name.sys" >/dev/null
+    cp "$name/$name.inf" "$out/"
+    echo "$out/$name.sys"
+done
