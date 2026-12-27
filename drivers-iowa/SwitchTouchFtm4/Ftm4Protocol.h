@@ -130,4 +130,47 @@ typedef struct _FTM4_HID_TOUCH_REPORT {
 } FTM4_HID_TOUCH_REPORT;
 #pragma pack(pop)
 
+typedef struct _FTM4_SLOT {
+    int   Active;
+    int   Lifted;   /* reported once with TipSwitch 0 */
+    u16_t X;
+    u16_t Y;
+} FTM4_SLOT;
+
+/* Returns nonzero if the event changed a contact and needs its own report. */
+static __inline int Ftm4ApplyEvent(FTM4_SLOT Slots[FTM4_MAX_CONTACTS], const FTM4_DECODED_EVENT *Ev)
+{
+    FTM4_SLOT *slot;
+    if (Ev->Slot >= FTM4_MAX_CONTACTS) return 0;
+    slot = &Slots[Ev->Slot];
+    if (Ev->TipSwitch) {
+        slot->Active = 1;
+        slot->Lifted = 0;
+        slot->X = Ev->PortraitX;
+        slot->Y = Ev->PortraitY;
+        return 1;
+    }
+    if (Ev->EventId != FTM4_EV_MULTI_TOUCH_LEAVE || !slot->Active) return 0;
+    slot->Active = 0;
+    slot->Lifted = 1;
+    return 1;
+}
+
+static __inline void Ftm4BuildReport(FTM4_SLOT Slots[FTM4_MAX_CONTACTS], FTM4_HID_TOUCH_REPORT *Report)
+{
+    FTM4_HID_CONTACT *contact;
+    u8_t id;
+    for (id = 0; id < sizeof(*Report); ++id) ((u8_t *)Report)[id] = 0;
+    Report->ReportId = FTM4_REPORT_ID_TOUCH;
+    for (id = 0; id < FTM4_MAX_CONTACTS; ++id) {
+        if (!Slots[id].Active && !Slots[id].Lifted) continue;
+        contact = &Report->Contacts[Report->ContactCount++];
+        contact->Flags     = Slots[id].Active ? 0x03u : 0u; /* TipSwitch | InRange */
+        contact->ContactId = id;
+        contact->X         = Slots[id].X;
+        contact->Y         = Slots[id].Y;
+        Slots[id].Lifted   = 0;
+    }
+}
+
 #endif /* FTM4_PROTOCOL_H */

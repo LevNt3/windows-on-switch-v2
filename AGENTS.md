@@ -41,7 +41,7 @@ Before scanning raw files across the repository, query the persistent knowledge 
 | Path | Role & Status | Key Contents |
 |---|---|---|
 | [`edk2-switch-iowa/`](edk2-switch-iowa/) | Working `Iowa` firmware tree (`edk2-stable202402` + TF-A) | `NintendoSwitchPkg/NintendoSwitch.dsc`, `.fdf`, `AcpiTables/`, `Include/Device/MemoryMap.h`, `atf/` |
-| [`edk2-switch-iowa/out/`](edk2-switch-iowa/out/) | Compiled & statically verified firmware outputs | `bl31.bin` (`53,851` B, sha256 `48adc4b8...d74a7`), `bl33.bin` (`1,048,576` B, sha256 `494c87dc...87dec8`), `TEGRA210_EFI.fd` (`1,044,480` B, sha256 `52364b7e...6d717`), `UsbPrepare.efi` (`24,576` B, sha256 `5ae884ad...2d303`), `hekate_ipl_iowa.ini` (`844` B) |
+| [`edk2-switch-iowa/out/`](edk2-switch-iowa/out/) | Compiled & statically verified firmware outputs | `bl31.bin` (`53,851` B, sha256 `48adc4b8...d74a7`), `bl33.bin` (`1,048,576` B, sha256 `44a5a32f...50bf0e`), `TEGRA210_EFI.fd` (`1,044,480` B, sha256 `00b116a5...f16bf8`), `UsbPrepare.efi` (`36,864` B, sha256 `d0052cec...5e7cd`), `hekate_ipl_iowa.ini` (`844` B) |
 | [`drivers-iowa/`](drivers-iowa/) | Clean-room MIT WDK driver templates + build scripts | `SwitchIowaDrivers.sln` (8 `.vcxproj` projects), `build_drivers_arm64.ps1`, `inject_drivers_offline.ps1`, `README.md`, `LICENSE` |
 | [`tools/`](tools/) | Offline Windows 11 23H2 ARM64 media provisioning | `prepare_win11_23h2_iowa.sh` (Linux), `prepare_win11_23h2_iowa.ps1` (Windows Admin) |
 | [`refs/`](refs/) | Read-only upstream references (**do not modify**) | `winx`, `windows-switch`, `hekate`, `hayato41200-Windows-for-Switch-Drivers`, `steck0714-Windows-for-Switch-Drivers` |
@@ -53,7 +53,7 @@ Before scanning raw files across the repository, query the persistent knowledge 
 |---|---|---|---|
 | `TegraI2cSpb` | KMDF 1.15 + `SpbCx` | `I2C1` (`0x7000C000`), `I2C3` (`0x7000C500`), `I2C5` (`0x7000D000`) | `ACPI\IOWA0201` / `ACPI\SWOA0201` |
 | `SwitchBattery` | KMDF 1.15 + `battc.sys` | `MAX17050` fuel gauge (`I2C1` `0x36`, 4310 mAh) | `ACPI\IOWA0301` / `ACPI\SWOA0301` |
-| `SwitchTouchFtm4` | KMDF 1.15 + `VHF` | `FTM4` multitouch (`I2C3` `0x49`, `PX1` IRQ, 6.2") | `ACPI\IOWA0501` / `ACPI\SWOA0501` |
+| `SwitchTouchFtm4` | KMDF 1.15 + `VHF` | `FTM4` multitouch (`I2C3` `0x49`, polled every 10 ms, 6.2") | `ACPI\IOWA0501` / `ACPI\SWOA0501` |
 | `TegraUartSerCx` | KMDF 1.15 + `SerCx2` | `UART-B` (`0x70006040`), `UART-C` (`0x70006200`), `UART-D` (`0x70006300`) | `ACPI\IOWA0100` / `ACPI\NVDA0100` (`UAR2`..`UAR4`) |
 | `SwitchJoyConRail` | KMDF 1.15 + `VHF` | `NWCP` rails (`JCNL` `UAR3` + `PE6`/`PCC3`, `JCNR` `UAR2` + `PH6`/`PK3`, shared `PA5`) | `ACPI\IOWA0A01` (`JCNL`), `ACPI\IOWA0A02` (`JCNR`) |
 | `SwitchBtHci` | KMDF 1.15 + `SerialHCI` | `BCM4356A3` BT on `\_SB.UAR4` (`PH4`/`PH3`/`PH5`) | `ACPI\IOWA0B01` / `ACPI\SWOA0B01` (`BTH0`) |

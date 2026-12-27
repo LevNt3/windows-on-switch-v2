@@ -1,9 +1,9 @@
 # Clean-Room Specification: `SwitchTouchFtm4` (`VHF` HID Touch for `Iowa`)
 
 **Hardware:** STMicroelectronics `FTM4` (`FTM4CD60DA1BE`, 6.2" 10-point capacitive touch controller)  
-**Bus / IRQ:** `I2C3` (`0x7000C500`) @ `400 kHz`, slave `0x49`; `GpioInt` on `PX1` (`GPIO 185`, active-low level)  
+**Bus / IRQ:** `I2C3` (`0x7000C500`) @ `400 kHz`, slave `0x49`; interrupt on `PX1` (`GPIO 185`, active low) is unused: there is no GPIO driver, so the driver polls every 10 ms  
 **Power / Reset (UEFI Firmware Prerequisites):** `MAX77620` `LDO6 = 2.9V`, reset pin `PJ7` deasserted HIGH  
-**ACPI Binding:** `\_SB.TCH0` (`_HID "IOWA0501"`, `_CID "SWOA0501"`, `_DEP { \_SB.GPI0, \_SB.I2C3 }`)
+**ACPI Binding:** `\_SB.TCH0` (`_HID "IOWA0501"`, `_CID "SWOA0501"`, `_DEP { \_SB.I2C3 }`)
 
 ---
 

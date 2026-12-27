@@ -58,6 +58,7 @@ Run the checks relevant to the files you touched:
 ### Provisioning Scripts (`tools/`)
 - Run `tools/test_media_preflight.sh` with wimlib installed to check supported and rejected images using synthetic WIMs without a target disk.
 - Run `tools/test_usb_clocks.sh` with GCC to check the Iowa USB clock, reset and port power code without hardware access.
+- Run the command at the top of `tools/test_touch.c` to check touch event decoding and HID reports.
 - Run `tools/test_rotated_blt.sh` with GCC to check overlapping UEFI framebuffer moves in both rotations.
 
 ---

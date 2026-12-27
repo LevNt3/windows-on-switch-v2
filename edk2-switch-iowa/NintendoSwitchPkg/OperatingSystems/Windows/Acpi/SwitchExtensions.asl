@@ -317,7 +317,7 @@
 #elif defined(SWITCH_SOC_T210B01)
             Name (_HID, "IOWA0501")
             Name (_CID, "SWOA0501")
-            Name (_DEP, Package () { \_SB.GPI0, \_SB.I2C3 })
+            Name (_DEP, Package () { \_SB.I2C3 })
 #else
             Name (_HID, "SWOA0501")
 #endif
@@ -325,7 +325,10 @@
             Name (_CRS, ResourceTemplate ()
             {
                 I2cSerialBusV2 (0x0049, ControllerInitiated, 400000, AddressingMode7Bit, "\\_SB.I2C3", 0x00, ResourceConsumer, , Exclusive, )
+#if defined(SWITCH_LITE_TOUCH) || !defined(SWITCH_SOC_T210B01)
+                // Iowa has no GPIO driver, and an unresolved GpioInt keeps the device from starting.
                 GpioInt (Level, ActiveLow, Exclusive, PullUp, 0x0000, "\\_SB.GPI0", 0x00, ResourceConsumer, , ) { 185 }
+#endif
             })
 
             Method (_STA, 0, NotSerialized)

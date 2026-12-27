@@ -14,22 +14,17 @@
 
 #include "Ftm4Protocol.h"
 
-typedef struct _TOUCH_SLOT {
-    BOOLEAN Active;
-    USHORT  X;
-    USHORT  Y;
-} TOUCH_SLOT;
+#define FTM4_POLL_MS    10
 
 typedef struct _FTM4_DEVICE {
     WDFDEVICE               Device;
     WDFIOTARGET             I2cTarget;
-    WDFINTERRUPT            GpioInterrupt;
+    WDFTIMER                PollTimer; /* there is no GPIO driver, so PX1 cannot interrupt */
     WDFWORKITEM             EventWorkItem;
-    WDFSPINLOCK             SlotLock;
     VHFHANDLE               VhfHandle;
     LARGE_INTEGER           I2cConnId;
     BOOLEAN                 HasConnId;
-    TOUCH_SLOT              Slots[FTM4_MAX_CONTACTS];
+    FTM4_SLOT               Slots[FTM4_MAX_CONTACTS];
     FTM4_HID_TOUCH_REPORT   Report;
 } FTM4_DEVICE, *PFTM4_DEVICE;
 
@@ -41,7 +36,7 @@ EVT_WDF_DEVICE_PREPARE_HARDWARE     Ftm4EvtPrepareHardware;
 EVT_WDF_DEVICE_RELEASE_HARDWARE     Ftm4EvtReleaseHardware;
 EVT_WDF_DEVICE_D0_ENTRY             Ftm4EvtD0Entry;
 EVT_WDF_DEVICE_D0_EXIT              Ftm4EvtD0Exit;
-EVT_WDF_INTERRUPT_ISR               Ftm4EvtIsr;
+EVT_WDF_TIMER                       Ftm4EvtTimer;
 EVT_WDF_WORKITEM                    Ftm4EvtWorkItem;
 EVT_VHF_ASYNC_OPERATION             Ftm4EvtVhfGetFeature;
 
@@ -95,23 +90,10 @@ static NTSTATUS Ftm4OpenI2cTarget(WDFDEVICE Device, LARGE_INTEGER ConnId, WDFIOT
 static VOID Ftm4SubmitHidReport(PFTM4_DEVICE Dev)
 {
     HID_XFER_PACKET pkt;
-    ULONG id, count = 0;
 
     if (Dev->VhfHandle == NULL) return;
 
-    WdfSpinLockAcquire(Dev->SlotLock);
-    RtlZeroMemory(&Dev->Report, sizeof(Dev->Report));
-    Dev->Report.ReportId = FTM4_REPORT_ID_TOUCH;
-    for (id = 0; id < FTM4_MAX_CONTACTS; ++id) {
-        if (!Dev->Slots[id].Active) continue;
-        Dev->Report.Contacts[count].Flags     = 0x03u; /* TipSwitch | InRange */
-        Dev->Report.Contacts[count].ContactId = (UCHAR)id;
-        Dev->Report.Contacts[count].X         = Dev->Slots[id].X;
-        Dev->Report.Contacts[count].Y         = Dev->Slots[id].Y;
-        count++;
-    }
-    Dev->Report.ContactCount = (UCHAR)count;
-    WdfSpinLockRelease(Dev->SlotLock);
+    Ftm4BuildReport(Dev->Slots, &Dev->Report);
 
     pkt.reportBuffer    = (PUCHAR)&Dev->Report;
     pkt.reportBufferLen = sizeof(Dev->Report);
@@ -125,7 +107,6 @@ VOID Ftm4EvtWorkItem(_In_ WDFWORKITEM WorkItem)
     UCHAR evCmd = FTM4_CMD_READ_ONE_EVENT;
     UCHAR raw[FTM4_EVENT_SIZE];
     ULONG i;
-    BOOLEAN changed = FALSE;
 
     for (i = 0; i < FTM4_MAX_BATCH_EVENTS; ++i) {
         FTM4_DECODED_EVENT ev;
@@ -136,34 +117,17 @@ VOID Ftm4EvtWorkItem(_In_ WDFWORKITEM WorkItem)
         if (ev.EventId == FTM4_EV_NO_EVENT) {
             break;
         }
-        if (ev.Slot >= FTM4_MAX_CONTACTS) {
-            continue;
+        /* One report per event, or a tap inside one poll would be lost. */
+        if (Ftm4ApplyEvent(dev->Slots, &ev)) {
+            Ftm4SubmitHidReport(dev);
         }
-
-        WdfSpinLockAcquire(dev->SlotLock);
-        if (ev.EventId == FTM4_EV_MULTI_TOUCH_ENTER || ev.EventId == FTM4_EV_MULTI_TOUCH_MOTION) {
-            dev->Slots[ev.Slot].Active = TRUE;
-            dev->Slots[ev.Slot].X      = ev.PortraitX;
-            dev->Slots[ev.Slot].Y      = ev.PortraitY;
-            changed = TRUE;
-        } else if (ev.EventId == FTM4_EV_MULTI_TOUCH_LEAVE) {
-            dev->Slots[ev.Slot].Active = FALSE;
-            changed = TRUE;
-        }
-        WdfSpinLockRelease(dev->SlotLock);
-    }
-
-    if (changed) {
-        Ftm4SubmitHidReport(dev);
     }
 }
 
-BOOLEAN Ftm4EvtIsr(_In_ WDFINTERRUPT Interrupt, _In_ ULONG MessageID)
+VOID Ftm4EvtTimer(_In_ WDFTIMER Timer)
 {
-    PFTM4_DEVICE dev = Ftm4GetContext(WdfInterruptGetDevice(Interrupt));
-    UNREFERENCED_PARAMETER(MessageID);
-    WdfWorkItemEnqueue(dev->EventWorkItem);
-    return TRUE;
+    /* I2C needs PASSIVE_LEVEL. A work item that is still queued is not queued twice. */
+    WdfWorkItemEnqueue(Ftm4GetContext(WdfTimerGetParentObject(Timer))->EventWorkItem);
 }
 
 VOID Ftm4EvtVhfGetFeature(
@@ -270,7 +234,12 @@ NTSTATUS Ftm4EvtD0Entry(_In_ WDFDEVICE Device, _In_ WDF_POWER_DEVICE_STATE Previ
 
     (VOID)Ftm4SpbWrite(dev->I2cTarget, &clearCmd, 1);
     (VOID)Ftm4SpbWrite(dev->I2cTarget, modeCmd, sizeof(modeCmd));
-    return Ftm4SpbWrite(dev->I2cTarget, &senseOnCmd, 1);
+    status = Ftm4SpbWrite(dev->I2cTarget, &senseOnCmd, 1);
+    if (NT_SUCCESS(status)) {
+        RtlZeroMemory(dev->Slots, sizeof(dev->Slots));
+        WdfTimerStart(dev->PollTimer, WDF_REL_TIMEOUT_IN_MS(FTM4_POLL_MS));
+    }
+    return status;
 }
 
 NTSTATUS Ftm4EvtD0Exit(_In_ WDFDEVICE Device, _In_ WDF_POWER_DEVICE_STATE TargetState)
@@ -278,6 +247,8 @@ NTSTATUS Ftm4EvtD0Exit(_In_ WDFDEVICE Device, _In_ WDF_POWER_DEVICE_STATE Target
     PFTM4_DEVICE dev = Ftm4GetContext(Device);
     const UCHAR sleepCmd = FTM4_CMD_SLEEP_IN;
     UNREFERENCED_PARAMETER(TargetState);
+    WdfTimerStop(dev->PollTimer, TRUE);
+    WdfWorkItemFlush(dev->EventWorkItem);
     if (dev->I2cTarget != NULL) {
         (VOID)Ftm4SpbWrite(dev->I2cTarget, &sleepCmd, 1);
     }
@@ -288,7 +259,7 @@ NTSTATUS Ftm4EvtDeviceAdd(_In_ WDFDRIVER Driver, _Inout_ PWDFDEVICE_INIT DeviceI
 {
     WDF_PNPPOWER_EVENT_CALLBACKS pnpCallbacks;
     WDF_OBJECT_ATTRIBUTES attrs;
-    WDF_INTERRUPT_CONFIG irqConfig;
+    WDF_TIMER_CONFIG timerConfig;
     WDF_WORKITEM_CONFIG workConfig;
     PFTM4_DEVICE dev;
     WDFDEVICE device;
@@ -313,15 +284,12 @@ NTSTATUS Ftm4EvtDeviceAdd(_In_ WDFDRIVER Driver, _Inout_ PWDFDEVICE_INIT DeviceI
 
     WDF_OBJECT_ATTRIBUTES_INIT(&attrs);
     attrs.ParentObject = device;
-    status = WdfSpinLockCreate(&attrs, &dev->SlotLock);
-    if (!NT_SUCCESS(status)) return status;
-
     WDF_WORKITEM_CONFIG_INIT(&workConfig, Ftm4EvtWorkItem);
     status = WdfWorkItemCreate(&workConfig, &attrs, &dev->EventWorkItem);
     if (!NT_SUCCESS(status)) return status;
 
-    WDF_INTERRUPT_CONFIG_INIT(&irqConfig, Ftm4EvtIsr, NULL);
-    return WdfInterruptCreate(device, &irqConfig, WDF_NO_OBJECT_ATTRIBUTES, &dev->GpioInterrupt);
+    WDF_TIMER_CONFIG_INIT_PERIODIC(&timerConfig, Ftm4EvtTimer, FTM4_POLL_MS);
+    return WdfTimerCreate(&timerConfig, &attrs, &dev->PollTimer);
 }
 
 NTSTATUS DriverEntry(_In_ PDRIVER_OBJECT DriverObject, _In_ PUNICODE_STRING RegistryPath)
