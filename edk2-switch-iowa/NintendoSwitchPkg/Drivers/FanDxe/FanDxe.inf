@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-2.0-only
-# FanDxe.inf: opt-in fixed-duty fan setup for the Nintendo Switch (Erista). See FanDxe.c.
+# FanDxe.inf: opt-in fixed-duty fan setup for the Nintendo Switch (Erista and Iowa). See FanDxe.c.
 #
 # Not part of the default image. Build with  -D SWITCH_FAN_DUTY=<1..235>  to include it.
 

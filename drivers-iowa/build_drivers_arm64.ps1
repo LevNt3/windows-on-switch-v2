@@ -166,6 +166,7 @@ if ($LASTEXITCODE -ne 0) {
 $Drivers = @(
     @{ Name = "TegraI2cSpb";      Inf = "TegraI2cSpb.inf" },
     @{ Name = "TegraGpio";        Inf = "TegraGpio.inf" },
+    @{ Name = "SwitchFan";        Inf = "SwitchFan.inf" },
     @{ Name = "SwitchBattery";    Inf = "SwitchBattery.inf" },
     @{ Name = "SwitchTouchFtm4";  Inf = "SwitchTouchFtm4.inf" },
     @{ Name = "TegraUartSerCx";   Inf = "TegraUartSerCx.inf" },

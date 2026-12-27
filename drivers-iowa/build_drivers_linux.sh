@@ -33,10 +33,11 @@ if [ ! -e "$cert/test.key" ]; then
         -addext extendedKeyUsage=codeSigning -keyout "$cert/test.key" -out "$cert/test.crt" 2>/dev/null)
 fi
 
-[ $# -gt 0 ] || set -- TegraI2cSpb TegraGpio SwitchTouchFtm4 SwitchBattery TegraUartSerCx SwitchJoyConRail SwitchBtHci SwitchWifiNet SwitchAudio
+[ $# -gt 0 ] || set -- TegraI2cSpb TegraGpio SwitchTouchFtm4 SwitchBattery SwitchFan TegraUartSerCx SwitchJoyConRail SwitchBtHci SwitchWifiNet SwitchAudio
 for name; do
     src=$name/$name.c minor=15 entry=FxDriverEntry flags=() libs=()
     case $name in
+        SwitchFan) ;;
         TegraI2cSpb) libs=("$lib/spb/1.0/spbcxstubs.lib") ;;
         TegraGpio) libs=("$lib/msgpioclxstub.lib") ;;
         SwitchTouchFtm4 | SwitchJoyConRail) libs=("$lib/vhfkm.lib" "$lib/libcntpr.lib") ;;

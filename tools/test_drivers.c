@@ -5,6 +5,7 @@
 #include <string.h>
 #include "winpe/crash-log.h"
 #include "SwitchBattery/Max17050Regs.h"
+#include "SwitchFan/FanControl.h"
 #include "SwitchJoyConRail/JoyConNwcp.h"
 #include "SwitchWireless/Bcm4356Proto.h"
 #include "TegraGpio/TegraGpioHw.h"
@@ -247,7 +248,30 @@ static void crash_log(void) {
     assert(bytes == 64 && !text[64]);
 }
 
+static void fan(void) {
+    FAN_STATE s = { FAN_DUTY_UNWATCHED, 0 };
+    // Same scale as Hekate: 235 is full speed, bit 24 is off.
+    assert(FanPwmValue(0) == 0x81000000u && FanPwmValue(235) == 0x80010000u && FanPwmValue(255) == 0x80010000u);
+    assert(FanPwmValue(102) == (0x80000000u | 134u << 16));
+    assert(FanUpdate(&s, 1, 30) == 0 && FanUpdate(&s, 1, 40) == FAN_DUTY_MIN && FanUpdate(&s, 1, 38) == FAN_DUTY_MIN);
+    assert(FanUpdate(&s, 1, 36) == 0 && FanUpdate(&s, 1, 70) == 235 && FanUpdate(&s, 1, 127) == 235);
+    for (u32_t t = 1; t < 128; t++) {
+        // Hotter is never slower, and at least as fast as Hekate's steps at 42, 47 and 52 C.
+        assert(FanCurve(t) >= FanCurve(t - 1) && FanCurve(t) <= 235);
+        assert(FanCurve(t) >= (t >= 52 ? 102 : t >= 47 ? 76 : t >= 42 ? 51 : 0));
+        s.Duty = 0;
+        assert(FanUpdate(&s, 1, (u8_t)t) == FanCurve(t));
+        assert(FanUpdate(&s, 1, (u8_t)(t - 1)) == s.Duty && s.Duty == FanCurve(t)); // no flutter around a step
+    }
+    // One or two bad readings change nothing, the third means full speed until the sensor works again.
+    s.Duty = 60; s.Failures = 0;
+    assert(FanUpdate(&s, 0, 0) == 60 && FanUpdate(&s, 0, 0) == 60 && FanUpdate(&s, 0, 0) == 235);
+    for (int i = 0; i < 300; i++) assert(FanUpdate(&s, 0, 0) == 235);
+    assert(FanUpdate(&s, 1, 45) < 235 && !s.Failures);
+    assert(FanTempValid(0, 45) && !FanTempValid(TMP451_STATUS_OPEN, 45) && !FanTempValid(0, 0) && !FanTempValid(0, 128));
+}
+
 int main(void) {
-    uart(); bluetooth(); joycon(); battery(); gpio(); rails(); crash_log();
+    uart(); bluetooth(); joycon(); battery(); fan(); gpio(); rails(); crash_log();
     puts("ok");
 }

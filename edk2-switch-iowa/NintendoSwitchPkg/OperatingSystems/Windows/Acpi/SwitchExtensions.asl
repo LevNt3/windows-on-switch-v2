@@ -496,6 +496,82 @@
         }
 #endif
 
+#ifdef SWITCH_SOC_T210B01
+        // Temperature and fan for drivers-iowa/SwitchFan. Without PWM1 the driver only measures.
+        Device (FAN0)
+        {
+            Name (_HID, "IOWA0401")
+            Name (_UID, Zero)
+            Name (_DEP, Package () { \_SB.I2C1 })
+            Name (_CRS, ResourceTemplate ()
+            {
+#ifdef SWITCH_IOWA_FAN
+                Memory32Fixed (ReadWrite, 0x7000A010, 0x00000004)
+#endif
+                I2cSerialBusV2 (0x004C, ControllerInitiated, 100000, AddressingMode7Bit, "\\_SB.I2C1", 0x00, ResourceConsumer, , Shared, )
+            })
+
+            Method (_STA, 0, NotSerialized)
+            {
+                Return (0x0F)
+            }
+
+#ifdef SWITCH_IOWA_FAN
+            // SoC temperature from the TMP451, for the emergency shutdown below.
+            OperationRegion (TMPR, GenericSerialBus, Zero, 0x100)
+            Field (TMPR, BufferAcc, NoLock, Preserve)
+            {
+                Connection (I2cSerialBusV2 (0x004C, ControllerInitiated, 100000, AddressingMode7Bit, "\\_SB.I2C1", 0x00, ResourceConsumer, , Shared, )),
+                Offset (0x01),
+                AccessAs (BufferAcc, AttribByte),
+                SOCB, 8
+            }
+
+            Name (BUSY, One)    // the I2C driver is not there yet
+            Name (HOTB, Zero)   // the reading before was too hot
+            Name (LAST, 25)
+            Method (_REG, 2, NotSerialized)
+            {
+                If (Arg0 == 0x09) { BUSY = (Arg1 == Zero) }
+            }
+
+            // Degrees C. One hot reading alone is not reported: a wrong one would shut Windows down.
+            Method (SOCT, 1, NotSerialized)
+            {
+                If ((Arg0 == Zero) || (Arg0 > 127)) { Return (LAST) }
+                If ((Arg0 >= 85) && (HOTB == Zero)) { HOTB = One }
+                Else
+                {
+                    HOTB = (Arg0 >= 85)
+                    LAST = Arg0
+                }
+                Return (LAST)
+            }
+
+            Method (RDTC, 0, Serialized)
+            {
+                If (BUSY) { Return (LAST) }
+                Name (BUFF, Buffer (3) {})
+                CreateByteField (BUFF, 0, STAT)
+                CreateByteField (BUFF, 2, DATA)
+                BUFF = SOCB
+                If (STAT != Zero) { Return (LAST) }
+                Return (SOCT (DATA))
+            }
+#endif
+        }
+
+#ifdef SWITCH_IOWA_FAN
+        // Windows shuts down at _CRT. This works without the fan driver, but needs the I2C driver.
+        ThermalZone (TSOC)
+        {
+            Name (_TZP, 50)     // every 5 seconds
+            Method (_CRT, 0, NotSerialized) { Return (2732 + 850) }
+            Method (_TMP, 0, Serialized) { Return (2732 + (\_SB.FAN0.RDTC () * 10)) }
+        }
+#endif
+#endif
+
 #if defined(SWITCH_ACPI_SWOA_ENABLE) || defined(SWITCH_LITE_FAN)
         // R372: fan control for switchfan.sys (ACPI\SWOA0401). PWM controller
         // (the driver only writes PWM_CSR_1 = fan) and the TMP451 sensor on I2C1.

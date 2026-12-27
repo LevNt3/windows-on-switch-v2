@@ -1,6 +1,7 @@
 /** @file
   FanDxe - initial fan setup for Nintendo Switch. The default profile is Erista;
   SWITCH_LITE_FAN selects Hoag (HDH-001) and prepares I2C1 for the Windows fan driver.
+  SWITCH_BOARD_MARIKO selects Iowa (HAD-001); drivers-iowa/SwitchFan takes over in Windows.
 
   STATUS: NOT TESTED ON HARDWARE.
     The register sequence below is a port of hekate's fan driver (bdk/thermal/fan.c,
@@ -27,8 +28,8 @@
       to a dock / OTG device under Windows. The 5V source selection is automatic in hardware
       (hekate's comment), so the fan needs only the battery 5V regulator enable (GPIO A5).
     * The two PMC writes are skipped when the bit already has the wanted value.
-    * The default build accepts T210 only. The opt-in Lite build accepts T210B01 only.
-      Both boards use the same fan 5V enable and PWM1 polarity in Hekate.
+    * The default build accepts T210 only. The Lite and Iowa builds accept T210B01 only.
+      All boards use the same fan 5V enable and PWM1 polarity in Hekate.
 
   KNOWN LIMITS
     * No sleep/resume support: PWM and GPIO state would have to be re-applied after resume.
@@ -211,7 +212,7 @@ FanDxeInitialize (
   }
 
   HidRev = APB_MISC (APB_MISC_GP_HIDREV);
-#ifdef SWITCH_LITE_FAN
+#if defined(SWITCH_LITE_FAN) || defined(SWITCH_SOC_T210B01)
   if ((HidRev & 0xFFF0) != 0x2120) {
     return EFI_UNSUPPORTED;
   }

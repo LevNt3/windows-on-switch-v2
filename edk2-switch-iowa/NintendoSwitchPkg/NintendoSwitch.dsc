@@ -57,7 +57,12 @@
   DEFINE IOWA_DIAG_FLAGS       = -DSWITCH_IOWA_DIAGNOSTICS=1
 !endif
   DEFINE SWITCH_ACPI_XHCI      = 1
+!ifdef SWITCH_FAN_DUTY
+  # The fan register is shown to Windows only when FanDxe has switched the fan on.
+  DEFINE SWITCH_BOARD_FLAGS    = -DSWITCH_BOARD_MARIKO=1 -DSWITCH_BOARD_IOWA=1 -DSWITCH_SOC_T210B01=1 -DSWITCH_IOWA_FAN=1
+!else
   DEFINE SWITCH_BOARD_FLAGS    = -DSWITCH_BOARD_MARIKO=1 -DSWITCH_BOARD_IOWA=1 -DSWITCH_SOC_T210B01=1
+!endif
 !ifdef SWITCH_BOARD_OLED
     !error "Select only one Switch board profile"
 !endif
