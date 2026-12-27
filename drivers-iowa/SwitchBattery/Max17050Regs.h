@@ -80,4 +80,33 @@ static __inline u32_t Max17050RawSocToPercent(u16_t RawSoc)
     return (pct > 100u) ? 100u : pct;
 }
 
+#define MAX17050_TRIES                  3
+#define MAX17050_OTHER_CHIP             1
+
+/* Provided by the driver: negative (its NTSTATUS) on failure. */
+int Max17050Read(void *Ctx, u8_t Reg, u16_t *Value);
+
+static __inline int Max17050ReadRetry(void *Ctx, u8_t Reg, u16_t *Value)
+{
+    int i, status = -1;
+    for (i = 0; i < MAX17050_TRIES && status < 0; ++i) status = Max17050Read(Ctx, Reg, Value);
+    return status;
+}
+
+/* 0, MAX17050_OTHER_CHIP, or the last error if the chip does not answer. Unknown capacities get the usual ones. */
+static __inline int Max17050Start(void *Ctx, u32_t *DesignMwh, u32_t *FullMwh)
+{
+    u16_t raw = 0u;
+    int status = Max17050ReadRetry(Ctx, MAX17050_REG_DEVNAME, &raw);
+    if (status < 0) return status;
+    if (raw != MAX17050_DEVNAME_EXPECTED) return MAX17050_OTHER_CHIP;
+
+    *DesignMwh = *FullMwh = Max17050MahToMwh(IOWA_BAT_DESIGN_CAP_MAH);
+    if (Max17050ReadRetry(Ctx, MAX17050_REG_DESIGNCAP, &raw) >= 0 && raw != 0u)
+        *DesignMwh = Max17050MahToMwh(Max17050RawToMah(raw));
+    if (Max17050ReadRetry(Ctx, MAX17050_REG_FULLCAP, &raw) >= 0 && raw != 0u)
+        *FullMwh = Max17050MahToMwh(Max17050RawToMah(raw));
+    return 0;
+}
+
 #endif /* MAX17050_REGS_H */

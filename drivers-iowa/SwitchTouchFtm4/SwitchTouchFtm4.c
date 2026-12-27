@@ -60,6 +60,12 @@ static NTSTATUS Ftm4SpbWriteRead(
     return WdfIoTargetSendIoctlSynchronously(Target, NULL, IOCTL_SPB_EXECUTE_SEQUENCE, &memDesc, NULL, NULL, NULL);
 }
 
+int Ftm4Transfer(void *Ctx, const u8_t *Tx, u32_t TxLen, u8_t *Rx, u32_t RxLen)
+{
+    WDFIOTARGET target = ((PFTM4_DEVICE)Ctx)->I2cTarget;
+    return RxLen ? Ftm4SpbWriteRead(target, Tx, TxLen, Rx, RxLen) : Ftm4SpbWrite(target, Tx, TxLen);
+}
+
 static NTSTATUS Ftm4OpenI2cTarget(WDFDEVICE Device, LARGE_INTEGER ConnId, WDFIOTARGET *OutTarget)
 {
     WDF_OBJECT_ATTRIBUTES attrs;
@@ -216,35 +222,13 @@ NTSTATUS Ftm4EvtReleaseHardware(_In_ WDFDEVICE Device, _In_ WDFCMRESLIST Resourc
 NTSTATUS Ftm4EvtD0Entry(_In_ WDFDEVICE Device, _In_ WDF_POWER_DEVICE_STATE PreviousState)
 {
     PFTM4_DEVICE dev = Ftm4GetContext(Device);
-    const UCHAR readChipCmd[3] = { FTM4_CMD_HW_REG_READ, 0x00u, FTM4_HW_REG_CHIP_ID_LO };
-    const UCHAR clearCmd       = FTM4_CMD_CLEAR_EVENT_STACK;
-    const UCHAR modeCmd[2]     = { FTM4_CMD_SWITCH_SENSE_MODE, FTM4_SENSE_MODE_FINGER };
-    const UCHAR senseOnCmd     = FTM4_CMD_MS_MT_SENSE_ON;
-    UCHAR chipBuf[7] = { 0 };
-    USHORT chipId;
-    NTSTATUS status;
-    ULONG tries = 0;
+    int status = Ftm4Start(dev);
     UNREFERENCED_PARAMETER(PreviousState);
 
-    /* One failed transfer must not leave Windows without a touch screen. */
-    do {
-        status = Ftm4SpbWriteRead(dev->I2cTarget, readChipCmd, sizeof(readChipCmd), chipBuf, sizeof(chipBuf));
-    } while (!NT_SUCCESS(status) && ++tries < 3);
-    if (!NT_SUCCESS(status)) return status;
-
-    chipId = ((USHORT)chipBuf[1] << 8) | chipBuf[2];
-    if (chipId != FTM4_CHIP_ID_EXPECTED) {
-        return STATUS_DEVICE_DOES_NOT_EXIST;
-    }
-
-    (VOID)Ftm4SpbWrite(dev->I2cTarget, &clearCmd, 1);
-    (VOID)Ftm4SpbWrite(dev->I2cTarget, modeCmd, sizeof(modeCmd));
-    status = Ftm4SpbWrite(dev->I2cTarget, &senseOnCmd, 1);
-    if (NT_SUCCESS(status)) {
-        RtlZeroMemory(dev->Slots, sizeof(dev->Slots));
-        WdfTimerStart(dev->PollTimer, WDF_REL_TIMEOUT_IN_MS(FTM4_POLL_MS));
-    }
-    return status;
+    if (status != 0) return status < 0 ? status : STATUS_DEVICE_DOES_NOT_EXIST;
+    RtlZeroMemory(dev->Slots, sizeof(dev->Slots));
+    WdfTimerStart(dev->PollTimer, WDF_REL_TIMEOUT_IN_MS(FTM4_POLL_MS));
+    return STATUS_SUCCESS;
 }
 
 NTSTATUS Ftm4EvtD0Exit(_In_ WDFDEVICE Device, _In_ WDF_POWER_DEVICE_STATE TargetState)

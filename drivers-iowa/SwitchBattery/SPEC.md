@@ -44,3 +44,9 @@
   - `Rate`: `(Current_mA * Vcell_mV) / 1000` in signed mW (charging/discharging).
   - `PowerState`: `BATTERY_CHARGING` when `Current_mA > 0`, `BATTERY_DISCHARGING` when `Current_mA < 0`, `BATTERY_POWER_ON_LINE` when `Current_mA >= 0` (`>= -5 mA`), and `BATTERY_CRITICAL` when `RepSOC% <= 5 && Current_mA < 0`.
 - **Note on Charger/PD Companion Connections:** `_CRS` exposes Connection `0` (`0x36` `MAX17050`), Connection `1` (`0x6B` `BQ24193`), and Connection `2` (`0x18` `BM92T36`) on `\_SB.I2C1` so the same miniport can expand into full USB-C 15V dock PD + `BQ24193` charge-termination control without changing ACPI `_CRS`.
+
+## 4. Start and failed transfers
+
+Each read during the start (`DevName`, `DesignCap`, `FullCap`) is tried up to three times. If the gauge never answers, the start fails with the last error of the bus; if another chip answers, it fails with `STATUS_DEVICE_DOES_NOT_EXIST` without a second try. If only a capacity cannot be read, the battery still starts and uses 4310 mAh for it.
+
+`tools/test_drivers.c` (`battery_start`) runs this on the simulated I2C controller with no answer, a lost bus and a hanging bus, each for one, two, three and all further transfers. This has not been tested with a real fault on the console.

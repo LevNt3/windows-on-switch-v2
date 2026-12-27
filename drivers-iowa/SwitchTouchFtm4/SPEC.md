@@ -42,3 +42,9 @@
 - **Physical Dimensions:** `77.0 mm x 137.0 mm` (encoded in `UnitExponent(-1)` cm = `770 x 1370` tenths-of-mm: `0x0302` / `0x055A`, **distinct** from Switch Lite's 5.5" `68.5 x 121.8 mm`).
 - **Logical Range:** `X: 0..719` (`0x02CF`), `Y: 0..1279` (`0x04FF`), `ContactCountMax = 10`.
 - **HID Framework:** KMDF driver exposes a virtual HID source via inbox `vhf.sys` (`LowerFilters = "vhf"`), implementing Feature Report `0x02` (`ContactCountMax`) and Feature Report `0x03` (THQA 256-byte blob required by Windows Precision Touch).
+
+## 4. Start and failed transfers
+
+Each transfer during the start (`0xB6` chip ID, `0xA1` clear, `0xC3` finger mode, `0x93` sensing on) is tried up to three times. The start fails with the last error of the bus if the chip ID or `0x93` never gets through, and with `STATUS_DEVICE_DOES_NOT_EXIST`, without sending a command, if another chip answers. If `0xA1` or `0xC3` never gets through, it goes on.
+
+`tools/test_drivers.c` (`touch_start`) runs this on the simulated I2C controller with no answer, a lost bus and a hanging bus, each for one, two, three and all further transfers. This has not been tested with a real fault on the console.

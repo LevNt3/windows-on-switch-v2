@@ -35,6 +35,7 @@ static void bus_write(volatile ULONG *reg, ULONG value);
 #include "SwitchBattery/Max17050Regs.h"
 #include "SwitchFan/FanControl.h"
 #include "SwitchJoyConRail/JoyConNwcp.h"
+#include "SwitchTouchFtm4/Ftm4Protocol.h"
 #include "SwitchWireless/Bcm4356Proto.h"
 #include "TegraGpio/TegraGpioHw.h"
 #include "TegraUartSerCx/TegraUartHw.h"
@@ -697,7 +698,118 @@ static void fan_sensor(void) {
     }
 }
 
+// The first bytes of all transfers that a start sent, whether they failed or not.
+static char start_log[128];
+
+static int start_transfer(UCHAR address, const u8_t *tx, u32_t tx_bytes, u8_t *rx, u32_t rx_bytes) {
+    SIZE_T done;
+    int length = (int)strlen(start_log);
+    assert(length < 100);
+    sprintf(start_log + length, "%02x ", tx[0]);
+    return -TegraI2cPacketTransfer(&i2c1, address, tx, tx_bytes, rx, rx_bytes, &done);
+}
+
+int Max17050Read(void *c, u8_t reg, u16_t *v) {
+    u8_t rx[2];
+    int status = start_transfer(MAX17050_I2C_ADDR, &reg, 1, rx, 2);
+    assert(c == &bus);
+    if (!status) *v = (u16_t)(rx[0] | rx[1] << 8);
+    return status;
+}
+
+int Ftm4Transfer(void *c, const u8_t *tx, u32_t tx_bytes, u8_t *rx, u32_t rx_bytes) {
+    assert(c == &bus);
+    return start_transfer(FTM4_I2C_ADDR, tx, tx_bytes, rx, rx_bytes);
+}
+
+// Transfers from "at" on fail "count" times. An error must be the one of the last failed transfer.
+static void start_faults(int at, int count, int kind) {
+    start_log[0] = 0;
+    fail_at = at; fail_until = at + count; fail_kind = kind;
+}
+static int start_error(int kind) { return kind == NO_ANSWER ? -STATUS_NO_SUCH_DEVICE : -STATUS_IO_DEVICE_ERROR; }
+
+static void gauge(u16_t name, u16_t design, u16_t full) {
+    const u16_t value[] = { name, design, full };
+    static const u8_t reg[] = { MAX17050_REG_DEVNAME, MAX17050_REG_DESIGNCAP, MAX17050_REG_FULLCAP };
+    bus_reset(MAX17050_I2C_ADDR);
+    // These registers lie apart, so the second byte of each has room behind the first.
+    for (int i = 0; i < 3; i++) { bus.chip[reg[i]] = (UCHAR)value[i]; bus.chip[reg[i] + 1] = (UCHAR)(value[i] >> 8); }
+}
+
+static void battery_start(void) {
+    // Raw capacities as read on HAD-001 (4667 mAh design) and a smaller full one.
+    enum { DESIGN = 0x2476, FULL = 8800, DESIGN_MWH = 17267, FULL_MWH = 16280, USUAL_MWH = 15947 };
+    u32_t design, full;
+    gauge(0xAC, DESIGN, FULL); start_faults(0, 0, 0);
+    assert(!Max17050Start(&bus, &design, &full) && design == DESIGN_MWH && full == FULL_MWH);
+    assert(!strcmp(start_log, "21 18 10 "));
+    for (int kind = NO_ANSWER; kind <= BUS_HANGS; kind++) {
+        // One or two failures in a row at any read change nothing in the result.
+        for (int at = 1; at <= 3; at++) for (int count = 1; count <= 2; count++) {
+            gauge(0xAC, DESIGN, FULL); start_faults(at, count, kind);
+            assert(!Max17050Start(&bus, &design, &full) && design == DESIGN_MWH && full == FULL_MWH);
+            assert(bus_transfers == 3 + count);
+        }
+        // No answer at all: three tries, the error of the bus, and no capacities.
+        gauge(0xAC, DESIGN, FULL); start_faults(1, 1 << 20, kind);
+        design = full = 7;
+        assert(Max17050Start(&bus, &design, &full) == start_error(kind) && design == 7 && full == 7);
+        assert(!strcmp(start_log, "21 21 21 ") && bus_us < 200000);
+        // The same start works once the bus does.
+        start_faults(0, 0, 0);
+        assert(!Max17050Start(&bus, &design, &full) && full == FULL_MWH);
+        // Only the capacities fail: the battery still starts, with the usual ones.
+        gauge(0xAC, DESIGN, FULL); start_faults(2, 3, kind);
+        assert(!Max17050Start(&bus, &design, &full) && design == USUAL_MWH && full == FULL_MWH);
+        gauge(0xAC, DESIGN, FULL); start_faults(3, 3, kind);
+        assert(!Max17050Start(&bus, &design, &full) && design == DESIGN_MWH && full == USUAL_MWH);
+        gauge(0xAC, DESIGN, FULL); start_faults(2, 1 << 20, kind);
+        assert(!Max17050Start(&bus, &design, &full) && design == USUAL_MWH && full == USUAL_MWH);
+        assert(!strcmp(start_log, "21 18 18 18 10 10 10 ") && bus_us < 400000);
+    }
+    // Another chip answers: an answer is not repeated, and nothing else is read. Capacity 0 is not believed.
+    gauge(0xAD, DESIGN, FULL); start_faults(0, 0, 0);
+    assert(Max17050Start(&bus, &design, &full) == MAX17050_OTHER_CHIP && !strcmp(start_log, "21 "));
+    gauge(0xAC, 0, 0); start_faults(0, 0, 0);
+    assert(!Max17050Start(&bus, &design, &full) && design == USUAL_MWH && full == USUAL_MWH);
+}
+
+static void touch(u16_t id) {
+    bus_reset(FTM4_I2C_ADDR);
+    // The simulated chip takes b6 as the address of 00 04, and goes on reading behind them.
+    bus.chip[0xB9] = (UCHAR)(id >> 8); bus.chip[0xBA] = (UCHAR)id;
+}
+
+static void touch_start(void) {
+    static const char *const order[] = { "b6 ", "a1 ", "c3 ", "93 " };
+    touch(FTM4_CHIP_ID_EXPECTED); start_faults(0, 0, 0);
+    assert(!Ftm4Start(&bus) && !strcmp(start_log, "b6 a1 c3 93 ") && bus.chip[0xC3] == FTM4_SENSE_MODE_FINGER);
+    for (int kind = NO_ANSWER; kind <= BUS_HANGS; kind++) for (int at = 1; at <= 4; at++) {
+        for (int count = 1; count <= 3; count++) {
+            char want[64] = "";
+            int lost = count == 3;
+            for (int i = 1; i <= 4 && !(lost && at == 1 && i > 1); i++)
+                for (int n = i == at ? count + !lost : 1; n; n--) strcat(want, order[i - 1]);
+            touch(FTM4_CHIP_ID_EXPECTED); start_faults(at, count, kind);
+            // Three failures in a row end the start only at the chip's name and at the last command.
+            assert(Ftm4Start(&bus) == (lost && (at == 1 || at == 4) ? start_error(kind) : 0));
+            assert(!strcmp(start_log, want));
+            assert((bus.chip[0xC3] == FTM4_SENSE_MODE_FINGER) == !(lost && (at == 1 || at == 3)));
+        }
+        // The bus never works again from here on: always an error, after three tries of each.
+        touch(FTM4_CHIP_ID_EXPECTED); start_faults(at, 1 << 20, kind);
+        assert(Ftm4Start(&bus) == start_error(kind));
+        assert(bus_transfers == (at == 1 ? 3 : at - 1 + 3 * (5 - at)) && bus_us < 600000);
+        start_faults(0, 0, 0);
+        assert(!Ftm4Start(&bus) && !strcmp(start_log, "b6 a1 c3 93 "));
+    }
+    // Another chip gets no commands.
+    touch(0x3671); start_faults(0, 0, 0);
+    assert(Ftm4Start(&bus) == FTM4_OTHER_CHIP && !strcmp(start_log, "b6 "));
+}
+
 int main(void) {
-    uart(); bluetooth(); joycon(); battery(); fan(); gpio(); rails(); audio(); i2c(); sensors(); fan_sensor(); crash_log();
+    uart(); bluetooth(); joycon(); battery(); fan(); gpio(); rails(); audio(); i2c(); sensors(); fan_sensor(); battery_start(); touch_start(); crash_log();
     puts("ok");
 }

@@ -23,8 +23,8 @@ typedef struct _SWBAT_DEVICE {
     LARGE_INTEGER   ConnIds[SWBAT_MAX_CONNECTIONS];
     ULONG           ConnCount;
     ULONG           BatteryTag;
-    ULONG           FullChargeMwh;
-    ULONG           DesignCapMwh;
+    u32_t           FullChargeMwh;
+    u32_t           DesignCapMwh;
     BOOLEAN         GaugeReady;
 } SWBAT_DEVICE, *PSWBAT_DEVICE;
 
@@ -67,6 +67,11 @@ static NTSTATUS SwBatReadReg16(WDFIOTARGET Target, UCHAR Reg, USHORT *OutVal)
         *OutVal = (USHORT)rx[0] | ((USHORT)rx[1] << 8);
     }
     return status;
+}
+
+int Max17050Read(void *Ctx, u8_t Reg, u16_t *Value)
+{
+    return SwBatReadReg16(((PSWBAT_DEVICE)Ctx)->GaugeTarget, Reg, Value);
 }
 
 static NTSTATUS OpenResHubTarget(WDFDEVICE Device, LARGE_INTEGER ConnId, WDFIOTARGET *OutTarget)
@@ -363,27 +368,13 @@ NTSTATUS SwBatEvtReleaseHardware(_In_ WDFDEVICE Device, _In_ WDFCMRESLIST Resour
 NTSTATUS SwBatEvtD0Entry(_In_ WDFDEVICE Device, _In_ WDF_POWER_DEVICE_STATE PreviousState)
 {
     PSWBAT_DEVICE dev = SwBatGetContext(Device);
-    USHORT devName = 0, rawFull = 0, rawDesign = 0;
-    NTSTATUS status;
-    ULONG tries = 0;
+    int status;
     UNREFERENCED_PARAMETER(PreviousState);
 
-    /* One failed transfer must not leave Windows without a battery. */
-    do {
-        status = SwBatReadReg16(dev->GaugeTarget, MAX17050_REG_DEVNAME, &devName);
-    } while (!NT_SUCCESS(status) && ++tries < 3);
-    if (!NT_SUCCESS(status) || devName != MAX17050_DEVNAME_EXPECTED) {
+    status = Max17050Start(dev, &dev->DesignCapMwh, &dev->FullChargeMwh);
+    if (status != 0) {
         dev->GaugeReady = FALSE;
-        return NT_SUCCESS(status) ? STATUS_DEVICE_DOES_NOT_EXIST : status;
-    }
-
-    dev->DesignCapMwh  = Max17050MahToMwh(IOWA_BAT_DESIGN_CAP_MAH);
-    dev->FullChargeMwh = dev->DesignCapMwh;
-    if (NT_SUCCESS(SwBatReadReg16(dev->GaugeTarget, MAX17050_REG_DESIGNCAP, &rawDesign)) && rawDesign != 0) {
-        dev->DesignCapMwh = Max17050MahToMwh(Max17050RawToMah(rawDesign));
-    }
-    if (NT_SUCCESS(SwBatReadReg16(dev->GaugeTarget, MAX17050_REG_FULLCAP, &rawFull)) && rawFull != 0) {
-        dev->FullChargeMwh = Max17050MahToMwh(Max17050RawToMah(rawFull));
+        return status < 0 ? status : STATUS_DEVICE_DOES_NOT_EXIST;
     }
 
     dev->BatteryTag = 1u;
