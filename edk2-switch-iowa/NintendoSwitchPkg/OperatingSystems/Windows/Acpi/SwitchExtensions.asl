@@ -15,6 +15,9 @@
         Device (GPI0)
         {
             Name (_HID, "SWOA0101")
+#ifdef SWITCH_SOC_T210B01
+            Name (_CID, "IOWA0101")
+#endif
             Name (_UID, Zero)
             Name (_CRS, ResourceTemplate ()
             {
@@ -326,7 +329,7 @@
             {
                 I2cSerialBusV2 (0x0049, ControllerInitiated, 400000, AddressingMode7Bit, "\\_SB.I2C3", 0x00, ResourceConsumer, , Exclusive, )
 #if defined(SWITCH_LITE_TOUCH) || !defined(SWITCH_SOC_T210B01)
-                // Iowa has no GPIO driver, and an unresolved GpioInt keeps the device from starting.
+                // The Iowa GPIO driver refuses PX1, and an unresolved GpioInt keeps the device from starting.
                 GpioInt (Level, ActiveLow, Exclusive, PullUp, 0x0000, "\\_SB.GPI0", 0x00, ResourceConsumer, , ) { 185 }
 #endif
             })

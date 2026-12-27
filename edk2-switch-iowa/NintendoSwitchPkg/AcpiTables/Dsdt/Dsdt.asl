@@ -375,7 +375,8 @@ DefinitionBlock("DsdtTable.aml", "DSDT", 1, "NVIDIA", "TEGRA210", EFI_ACPI_ARM_O
 
             Method (_STA, 0, NotSerialized)
             {
-                Return (0x0F)
+                // Hidden: inbox sdbus.sys matches PNP0D40 and would touch a controller whose clock is off.
+                Return (Zero)
             }
         }
 #endif

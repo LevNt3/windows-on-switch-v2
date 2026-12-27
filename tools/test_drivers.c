@@ -6,6 +6,7 @@
 #include "SwitchBattery/Max17050Regs.h"
 #include "SwitchJoyConRail/JoyConNwcp.h"
 #include "SwitchWireless/Bcm4356Proto.h"
+#include "TegraGpio/TegraGpioHw.h"
 #include "TegraUartSerCx/TegraUartHw.h"
 
 static void uart(void) {
@@ -78,7 +79,70 @@ static void battery(void) {
     assert(Max17050RawSocToPercent(0x6400) == 100 && Max17050RawSocToPercent(0x04FF) == 4);
 }
 
+// A simulated GPIO controller: per port CNF, OE, OUT, IN, STA, ENB, LVL, CLR.
+static u32_t chip[TEGRA_GPIO_MMIO_SIZE / 4], writes;
+
+u32_t TegraGpioRd(void *regs, u32_t off) {
+    assert(regs == chip && off < TEGRA_GPIO_MMIO_SIZE && !(off & 0x83));
+    return chip[off / 4];
+}
+
+void TegraGpioWr(void *regs, u32_t off, u32_t v) {
+    assert(regs == chip && off < TEGRA_GPIO_MMIO_SIZE && !(off & 3));
+    u32_t reg = off & 0xF0, *r = &chip[(off & ~GPIO_MASKED) / 4];
+    writes++;
+    if (reg == GPIO_INT_CLR) chip[(off - GPIO_INT_CLR + GPIO_INT_STA) / 4] &= ~v;
+    else if (reg == GPIO_INT_LVL) *r = v;
+    else {
+        // Everything else must use the masked registers, or it could change a neighbour.
+        assert(reg == GPIO_CNF + 0x80 || reg == GPIO_OE + 0x80 || reg == GPIO_OUT + 0x80 || reg == GPIO_INT_ENB + 0x80);
+        *r = (*r & ~(v >> 8)) | (v & v >> 8);
+    }
+}
+
+static int chip_bit(u32_t reg, u32_t pin) { return TegraGpioReadBank(chip, pin / 32, reg) >> pin % 32 & 1; }
+
+static void gpio(void) {
+    static const u8_t outputs[] = { 5, 59, 60, 83, 204, 227 }, inputs[] = { 38, 61, 62, 174 };
+    static u32_t before[TEGRA_GPIO_MMIO_SIZE / 4];
+    for (u32_t fill = 0; fill < 2; fill++) for (u32_t pin = 0; pin < 256; pin++) {
+        u32_t bank = pin / 32, bit = 1u << pin % 32;
+        int out = memchr(outputs, (int)pin, sizeof outputs) != 0, in = memchr(inputs, (int)pin, sizeof inputs) != 0;
+        for (int op = 0; op < 5; op++) {
+            for (u32_t i = 0; i < sizeof chip / 4; i++) chip[i] = fill ? 0xFFFFFF : 0;
+            memcpy(before, chip, sizeof chip);
+            writes = 0;
+            int ok = op == 0 ? TegraGpioConnect(chip, bank, bit, 1) : op == 1 ? TegraGpioConnect(chip, bank, bit, 0) :
+                     op == 2 ? TegraGpioWritePins(chip, bank, bit, 0) : op == 3 ? TegraGpioWritePins(chip, bank, 0, bit) :
+                               TegraGpioEnableInterrupt(chip, bank, pin % 32, 1, 0, 1);
+            assert(ok == (op == 1 || op == 4 ? in : op == 3 ? out && pin != 5 : out));
+            // A refused pin causes no register write at all, an allowed one changes only itself.
+            assert(ok || !writes);
+            for (u32_t i = 0; i < sizeof chip / 4; i++) {
+                u32_t own = i / 64 == bank && i % 4 == pin % 32 / 8 ? 0x010101u << pin % 8 : 0;
+                assert(!((chip[i] ^ before[i]) & ~own));
+            }
+            if (ok && op == 0) assert(chip_bit(GPIO_OE, pin) && chip_bit(GPIO_CNF, pin) && chip_bit(GPIO_OUT, pin) == (fill || pin == 5));
+            if (ok && op == 1) assert(!chip_bit(GPIO_OE, pin) && chip_bit(GPIO_CNF, pin));
+            if (ok && op == 2) assert(chip_bit(GPIO_OUT, pin));
+            if (ok && op == 3) assert(!chip_bit(GPIO_OUT, pin));
+            if (ok && op == 4) assert(chip_bit(GPIO_INT_ENB, pin) && !chip_bit(GPIO_INT_STA, pin) && !chip_bit(GPIO_OE, pin));
+        }
+    }
+    // One bad pin in a group refuses the whole group. PX3 and PK5 switch the USB port power.
+    memset(chip, 0, sizeof chip); writes = 0;
+    assert(!TegraGpioConnect(chip, 1, 1u << 27 | 1u << 24, 1) && !TegraGpioWritePins(chip, 1, 1u << 28, 1u << 24));
+    assert(!(TegraGpioAllowed(5, 7) & 1u << 27) && !(TegraGpioAllowed(2, 7) & 1u << 21));
+    // Never read memory past the pin table for a bank or pin that does not exist.
+    assert(!TegraGpioEnableInterrupt(chip, 1, 32, 1, 0, 0) && !TegraGpioConnect(chip, 8, 1, 1) && !writes);
+    // Trigger bits for PE6 (bank 1, port 0, bit 6): low level, rising edge, both edges.
+    assert(TegraGpioEnableInterrupt(chip, 1, 6, 0, 0, 0) && chip[0x160 / 4] == 0);
+    assert(TegraGpioEnableInterrupt(chip, 1, 6, 1, 1, 0) && chip[0x160 / 4] == 0x4040);
+    assert(TegraGpioEnableInterrupt(chip, 1, 6, 1, 0, 1) && chip[0x160 / 4] == 0x404000);
+    assert(!TegraGpioEnableInterrupt(chip, 1, 6, 0, 0, 1));
+}
+
 int main(void) {
-    uart(); bluetooth(); joycon(); battery();
+    uart(); bluetooth(); joycon(); battery(); gpio();
     puts("ok");
 }

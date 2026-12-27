@@ -19,7 +19,7 @@
 typedef struct _FTM4_DEVICE {
     WDFDEVICE               Device;
     WDFIOTARGET             I2cTarget;
-    WDFTIMER                PollTimer; /* there is no GPIO driver, so PX1 cannot interrupt */
+    WDFTIMER                PollTimer; /* the GPIO driver refuses PX1, so it cannot interrupt */
     WDFWORKITEM             EventWorkItem;
     VHFHANDLE               VhfHandle;
     LARGE_INTEGER           I2cConnId;

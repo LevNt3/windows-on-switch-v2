@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-    Builds and test-signs all 8 clean-room Switch V2 (Iowa / T210b01) ARM64 kernel drivers.
+    Builds and test-signs all 9 clean-room Switch V2 (Iowa / T210b01) ARM64 kernel drivers.
 .DESCRIPTION
     Locates MSBuild (Visual Studio 2022) and Windows 10/11 WDK tools (inf2cat.exe,
     signtool.exe, makecert.exe / New-SelfSignedCertificate), compiles SwitchIowaDrivers.sln
@@ -165,6 +165,7 @@ if ($LASTEXITCODE -ne 0) {
 
 $Drivers = @(
     @{ Name = "TegraI2cSpb";      Inf = "TegraI2cSpb.inf" },
+    @{ Name = "TegraGpio";        Inf = "TegraGpio.inf" },
     @{ Name = "SwitchBattery";    Inf = "SwitchBattery.inf" },
     @{ Name = "SwitchTouchFtm4";  Inf = "SwitchTouchFtm4.inf" },
     @{ Name = "TegraUartSerCx";   Inf = "TegraUartSerCx.inf" },
