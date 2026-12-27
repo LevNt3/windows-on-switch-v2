@@ -17,6 +17,7 @@ int main(void) {
     ULONG tenthsK, none = 0;
     DWORD n;
 
+    setvbuf(stdout, NULL, _IONBF, 0); // a crash must not lose the last lines
     if (CM_Get_Device_Interface_List((GUID *)&GUID_DEVICE_BATTERY, NULL, path, 1024, CM_GET_DEVICE_INTERFACE_LIST_PRESENT) || !path[0])
         return printf("battery: no device\n"), 1;
     HANDLE h = CreateFile(path, GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, NULL, OPEN_EXISTING, 0, NULL);

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Build and test-sign the ARM64 drivers on Linux with Zig (its built-in clang and lld).
-#   build_drivers_linux.sh [driver...]      default: all of them
+#   build_drivers_linux.sh [driver...]      default: all of them, except the test tool IowaCrashLog
 # IOWA_WDK holds the unpacked NuGet packages (Microsoft licence, never commit them):
 #   wdk/ = Microsoft.Windows.WDK.ARM64 10.0.26100.*   sdk/ = Microsoft.Windows.SDK.CPP 10.0.26100.*
 # ZIG is the zig program (the "ziglang" pip package has it). Signing needs osslsigncode and openssl.
@@ -51,6 +51,7 @@ for name; do
         SwitchAudio)
             src=$name/$name.cpp entry=GsDriverEntry
             libs=("$lib/portcls.lib" "$lib/stdunk.lib" "$lib/libcntpr.lib") ;;
+        IowaCrashLog) src=../tools/winpe/crash-log.c entry=DriverEntry ;;
         *) echo "unknown driver: $name" >&2; exit 1 ;;
     esac
     if [ $entry = FxDriverEntry ]; then
@@ -75,6 +76,7 @@ for name; do
     rm -f "$out/$name".{sys,cat}
     "$sign" sign -certs "$cert/test.crt" -key "$cert/test.key" -h sha256 -ph \
         -in "$obj/$name.sys" -out "$out/$name.sys" >/dev/null
+    [ -e "${src%.*}.inf" ] || { echo "$out/$name.sys"; continue; }
     sed 's/\r*$/\r/' "${src%.*}.inf" > "$out/$name.inf"
     python3 make_cat.py "$obj/$name.cat" "$out/$name.sys" "$out/$name.inf"
     "$sign" sign -certs "$cert/test.crt" -key "$cert/test.key" -h sha256 \

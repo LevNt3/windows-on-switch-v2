@@ -328,6 +328,7 @@ NTSTATUS SwBatEvtSelfManagedIoInit(_In_ WDFDEVICE Device)
     minfo.DisableStatusNotify   = SwBatDisableStatusNotify;
     minfo.Pdo                   = WdfDeviceWdmGetPhysicalDevice(Device);
     minfo.DeviceName            = NULL;
+    minfo.Fdo                   = WdfDeviceWdmGetDeviceObject(Device); /* battc.sys 1.1 crashes without it */
 
     WdfWaitLockAcquire(dev->ClassLock, NULL);
     status = BatteryClassInitializeDevice((PBATTERY_MINIPORT_INFO)&minfo, &dev->ClassHandle);

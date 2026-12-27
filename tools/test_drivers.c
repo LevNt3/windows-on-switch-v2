@@ -3,6 +3,7 @@
 #include <assert.h>
 #include <stdio.h>
 #include <string.h>
+#include "winpe/crash-log.h"
 #include "SwitchBattery/Max17050Regs.h"
 #include "SwitchJoyConRail/JoyConNwcp.h"
 #include "SwitchWireless/Bcm4356Proto.h"
@@ -173,7 +174,26 @@ static void rails(void) {
     }
 }
 
+static void crash_log(void) {
+    static unsigned char text[CRASH_LOG_MAX + 1];
+    static CRASH_MODULE m[3];
+    static const char path[64] = "\\SystemRoot\\System32\\drivers\\battc.sys"; // padded with zeros
+    unsigned int bytes = 0;
+    CRASH_LOG log = { text, &bytes, 64 };
+    CrashModuleSet(&m[0], 0xfffff80000001000, 0x1000, path, sizeof path);
+    CrashModuleSet(&m[1], 0xfffff80000001000, 0x800, "x.sys", 5);
+    CrashModuleSet(&m[2], 0x10, 1, "a-name-that-is-longer-than-the-table-allows.sys", 47);
+    assert(!strcmp(m[0].Name, "battc.sys") && !strcmp(m[1].Name, "x.sys") && strlen(m[2].Name) == 27);
+    assert(CrashLogAddress(&log, m, 2, 0xfffff80000001abc) && CrashLogAddress(&log, m, 2, 0xfffff80000001000));
+    assert(!CrashLogAddress(&log, m, 2, 0xfffff80000002000) && !CrashLogAddress(&log, m, 2, 0xfffff80000000fff));
+    CrashLogHex(&log, ~0ull);
+    assert(!strcmp((char *)text, " battc.sys+abc x.sys+0ffffffffffffffff"));
+    // Text that does not fit is cut off at the limit.
+    for (int i = 0; i < 9; i++) CrashLogText(&log, "0123456789");
+    assert(bytes == 64 && !text[64]);
+}
+
 int main(void) {
-    uart(); bluetooth(); joycon(); battery(); gpio(); rails();
+    uart(); bluetooth(); joycon(); battery(); gpio(); rails(); crash_log();
     puts("ok");
 }
