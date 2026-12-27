@@ -148,6 +148,7 @@ STATIC BOOLEAN LiteUsbPads (VOID)
 
 #ifdef SWITCH_BOARD_IOWA
 #include "iowa-clocks.h"
+#include "iowa-vbus.h"
 #endif
 
 EFI_STATUS EFIAPI LiteUsbPrepareMain (EFI_HANDLE Image, EFI_SYSTEM_TABLE *SystemTable)
@@ -212,6 +213,9 @@ EFI_STATUS EFIAPI LiteUsbPrepareMain (EFI_HANDLE Image, EFI_SYSTEM_TABLE *System
   MmioWrite32 (XUSB_LIC1 + 0x24, XUSB_IRQS);
   if ((MmioRead32 (XUSB_LIC1 + 0x20) & XUSB_IRQS) != XUSB_IRQS) goto Failed;
   ArmDataSynchronizationBarrier ();
+#ifdef SWITCH_BOARD_IOWA
+  IowaPortPower ();
+#endif
   return EFI_SUCCESS;
 
 Failed:

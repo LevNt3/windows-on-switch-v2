@@ -10,6 +10,7 @@
   UsbPowerAudit.c
   t214/usb-host.h
   t214/iowa-clocks.h
+  t214/iowa-vbus.h
 
 [Packages]
   MdePkg/MdePkg.dec
