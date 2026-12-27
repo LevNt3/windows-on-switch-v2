@@ -175,6 +175,7 @@ static __inline void Ftm4BuildReport(FTM4_SLOT Slots[FTM4_MAX_CONTACTS], FTM4_HI
 
 #define FTM4_TRIES                      3
 #define FTM4_OTHER_CHIP                 1
+#define FTM4_MODE_NOT_SENT              1
 
 /* Provided by the driver: writes, then reads if RxLen is not 0. Negative (its NTSTATUS) on failure. */
 int Ftm4Transfer(void *Ctx, const u8_t *Tx, u32_t TxLen, u8_t *Rx, u32_t RxLen);
@@ -186,20 +187,24 @@ static __inline int Ftm4TransferRetry(void *Ctx, const u8_t *Tx, u32_t TxLen, u8
     return status;
 }
 
-/* 0 when touches are reported, FTM4_OTHER_CHIP, or the last error. Every command here can be sent twice. */
-static __inline int Ftm4Start(void *Ctx)
+/* 0 when touches are reported, FTM4_OTHER_CHIP, or the last error. Every command here can be sent twice.
+   The start goes on without finger mode, so ModeStatus tells: 0, FTM4_MODE_NOT_SENT, or the last error. */
+static __inline int Ftm4Start(void *Ctx, int *ModeStatus)
 {
     static const u8_t readChip[] = { FTM4_CMD_HW_REG_READ, 0x00u, FTM4_HW_REG_CHIP_ID_LO };
     static const u8_t clear[]    = { FTM4_CMD_CLEAR_EVENT_STACK };
     static const u8_t mode[]     = { FTM4_CMD_SWITCH_SENSE_MODE, FTM4_SENSE_MODE_FINGER };
     static const u8_t senseOn[]  = { FTM4_CMD_MS_MT_SENSE_ON };
     u8_t chip[7] = { 0 };
-    int status = Ftm4TransferRetry(Ctx, readChip, sizeof(readChip), chip, sizeof(chip));
+    int status;
+    *ModeStatus = FTM4_MODE_NOT_SENT;
+    status = Ftm4TransferRetry(Ctx, readChip, sizeof(readChip), chip, sizeof(chip));
     if (status < 0) return status;
     if ((((u32_t)chip[1] << 8) | chip[2]) != FTM4_CHIP_ID_EXPECTED) return FTM4_OTHER_CHIP;
 
     (void)Ftm4TransferRetry(Ctx, clear, sizeof(clear), 0, 0u);
-    (void)Ftm4TransferRetry(Ctx, mode, sizeof(mode), 0, 0u);
+    status = Ftm4TransferRetry(Ctx, mode, sizeof(mode), 0, 0u);
+    *ModeStatus = status < 0 ? status : 0;
     status = Ftm4TransferRetry(Ctx, senseOn, sizeof(senseOn), 0, 0u);
     return status < 0 ? status : 0;
 }

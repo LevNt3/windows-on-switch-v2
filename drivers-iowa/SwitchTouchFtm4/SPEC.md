@@ -47,4 +47,6 @@
 
 Each transfer during the start (`0xB6` chip ID, `0xA1` clear, `0xC3` finger mode, `0x93` sensing on) is tried up to three times. The start fails with the last error of the bus if the chip ID or `0x93` never gets through, and with `STATUS_DEVICE_DOES_NOT_EXIST`, without sending a command, if another chip answers. If `0xA1` or `0xC3` never gets through, it goes on.
 
+Each start writes once whether finger mode (`0xC3`) got through. `reg query HKLM\HARDWARE\DEVICEMAP\IowaTouch` shows it as `ModeStatus`: 0 = yes, also after a repeated try; 1 = not sent, because the start ended before it; anything else = the error of the third and last try. The key exists in memory only. A lost `0xA1` is not reported.
+
 `tools/test_drivers.c` (`touch_start`) runs this on the simulated I2C controller with no answer, a lost bus and a hanging bus, each for one, two, three and all further transfers. This has not been tested with a real fault on the console.

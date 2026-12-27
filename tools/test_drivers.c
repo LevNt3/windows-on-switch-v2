@@ -783,8 +783,9 @@ static void touch(u16_t id) {
 
 static void touch_start(void) {
     static const char *const order[] = { "b6 ", "a1 ", "c3 ", "93 " };
+    int mode = 99;
     touch(FTM4_CHIP_ID_EXPECTED); start_faults(0, 0, 0);
-    assert(!Ftm4Start(&bus) && !strcmp(start_log, "b6 a1 c3 93 ") && bus.chip[0xC3] == FTM4_SENSE_MODE_FINGER);
+    assert(!Ftm4Start(&bus, &mode) && !mode && !strcmp(start_log, "b6 a1 c3 93 ") && bus.chip[0xC3] == FTM4_SENSE_MODE_FINGER);
     for (int kind = NO_ANSWER; kind <= BUS_HANGS; kind++) for (int at = 1; at <= 4; at++) {
         for (int count = 1; count <= 3; count++) {
             char want[64] = "";
@@ -793,20 +794,23 @@ static void touch_start(void) {
                 for (int n = i == at ? count + !lost : 1; n; n--) strcat(want, order[i - 1]);
             touch(FTM4_CHIP_ID_EXPECTED); start_faults(at, count, kind);
             // Three failures in a row end the start only at the chip's name and at the last command.
-            assert(Ftm4Start(&bus) == (lost && (at == 1 || at == 4) ? start_error(kind) : 0));
+            assert(Ftm4Start(&bus, &mode) == (lost && (at == 1 || at == 4) ? start_error(kind) : 0));
             assert(!strcmp(start_log, want));
+            // Finger mode that got through at the second or third try is no error, one that never did is.
+            assert(mode == (lost && at == 3 ? start_error(kind) : lost && at == 1 ? FTM4_MODE_NOT_SENT : 0));
             assert((bus.chip[0xC3] == FTM4_SENSE_MODE_FINGER) == !(lost && (at == 1 || at == 3)));
         }
         // The bus never works again from here on: always an error, after three tries of each.
         touch(FTM4_CHIP_ID_EXPECTED); start_faults(at, 1 << 20, kind);
-        assert(Ftm4Start(&bus) == start_error(kind));
+        assert(Ftm4Start(&bus, &mode) == start_error(kind));
+        assert(mode == (at == 1 ? FTM4_MODE_NOT_SENT : at == 4 ? 0 : start_error(kind)));
         assert(bus_transfers == (at == 1 ? 3 : at - 1 + 3 * (5 - at)) && bus_us < 600000);
         start_faults(0, 0, 0);
-        assert(!Ftm4Start(&bus) && !strcmp(start_log, "b6 a1 c3 93 "));
+        assert(!Ftm4Start(&bus, &mode) && !mode && !strcmp(start_log, "b6 a1 c3 93 "));
     }
     // Another chip gets no commands.
     touch(0x3671); start_faults(0, 0, 0);
-    assert(Ftm4Start(&bus) == FTM4_OTHER_CHIP && !strcmp(start_log, "b6 "));
+    assert(Ftm4Start(&bus, &mode) == FTM4_OTHER_CHIP && mode == FTM4_MODE_NOT_SENT && !strcmp(start_log, "b6 "));
 }
 
 int main(void) {

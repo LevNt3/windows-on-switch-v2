@@ -15,6 +15,7 @@
 #include "Ftm4Protocol.h"
 
 #define FTM4_POLL_MS    10
+#define FTM4_KEY        L"IowaTouch" /* HKLM\HARDWARE\DEVICEMAP\IowaTouch, kept in memory only */
 
 typedef struct _FTM4_DEVICE {
     WDFDEVICE               Device;
@@ -222,9 +223,11 @@ NTSTATUS Ftm4EvtReleaseHardware(_In_ WDFDEVICE Device, _In_ WDFCMRESLIST Resourc
 NTSTATUS Ftm4EvtD0Entry(_In_ WDFDEVICE Device, _In_ WDF_POWER_DEVICE_STATE PreviousState)
 {
     PFTM4_DEVICE dev = Ftm4GetContext(Device);
-    int status = Ftm4Start(dev);
+    int modeStatus, status = Ftm4Start(dev, &modeStatus);
     UNREFERENCED_PARAMETER(PreviousState);
 
+    (VOID)RtlWriteRegistryValue(RTL_REGISTRY_DEVICEMAP, FTM4_KEY, L"ModeStatus", REG_DWORD, &modeStatus,
+                                sizeof(modeStatus));
     if (status != 0) return status < 0 ? status : STATUS_DEVICE_DOES_NOT_EXIST;
     RtlZeroMemory(dev->Slots, sizeof(dev->Slots));
     WdfTimerStart(dev->PollTimer, WDF_REL_TIMEOUT_IN_MS(FTM4_POLL_MS));
@@ -270,6 +273,7 @@ NTSTATUS Ftm4EvtDeviceAdd(_In_ WDFDRIVER Driver, _Inout_ PWDFDEVICE_INIT DeviceI
 
     dev = Ftm4GetContext(device);
     dev->Device = device;
+    (VOID)RtlCreateRegistryKey(RTL_REGISTRY_DEVICEMAP, FTM4_KEY);
 
     WDF_OBJECT_ATTRIBUTES_INIT(&attrs);
     attrs.ParentObject = device;
