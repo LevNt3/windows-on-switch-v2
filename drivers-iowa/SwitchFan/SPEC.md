@@ -10,7 +10,7 @@
 |---|---|
 | Fan | Not controlled. Hekate's boot loader and our default firmware do not start it. |
 | Heat shutdown inside the SoC (`SOC_THERM`) | Not set up by Hekate, `bl31.bin` or `bl33.bin`. |
-| `TMP451` | Nothing reads it. Hekate's menu (Nyx) puts it to sleep before the handoff (`tmp451_end`). Its `THERM` output has built-in limits (108 C SoC, 85 C board), but it is not known whether the pin is connected. |
+| `TMP451` | Nothing reads it. Hekate's menu (Nyx) puts it to sleep before the handoff (`tmp451_end`). Its `THERM` output has built-in limits (108 C SoC, 85 C board, read back on the console), but it is not known whether the pin is connected. |
 | Power chips | They protect themselves (`MAX77620` alarms at 120 and 140 C), not the SoC. |
 | Clock speed | Hekate starts the CPU at 998.4 MHz (`clock.c`, `clock_enable_pllx`), and the Iowa firmware does not raise it. The GPU is not used. |
 | Time limit of the test firmware | Restarts after 180 s, even when Windows hangs. |
@@ -33,7 +33,20 @@ Without `SWITCH_FAN_DUTY`, `FAN0` has no `PWM1` register and there is no thermal
 
 ## 4. Not known yet
 
-- The SoC temperature during a test. Only the battery was measured (35.9 C). `tools/winpe/sensor-log.h` is ready to measure it.
+- The SoC temperature under load, or in an installed Windows. Only an idle WinPE was measured (section 5).
 - Whether the fan already runs now: `PA5` is an input with a pull-up, which could switch the regulator on.
 - Whether Windows lets the thermal zone and the driver share the sensor. Both ask for a shared connection.
 - A hardware limit in the SoC (`SOC_THERM`) would also work without Windows and I2C, but it needs calibration values from the fuses. A wrong one switches the console off for no reason, so it is not prepared.
+
+## 5. Measured on the console
+
+2026-12-27, `HAD-001`, idle WinPE, charging cable connected, 100 % battery, no fan control, logged by `tools/winpe/sensor-log.h`. Seconds count from the reset.
+
+| Time | SoC | Board |
+|---:|---:|---:|
+| 55.8 s | 37.1 C | 37.1 C |
+| 61.8 s (highest) | 37.5 C | 37.1 C |
+| 100.0 s | 36.8 C | 37.0 C |
+| 174.1 s (last) | 36.4 C | 36.6 C |
+
+It fell slowly, so an idle WinPE does not heat the console up. Whether the fan was turning is not known. The sensor was awake at its chip defaults, with offset 0. Without the -12.5 C offset it showed 49.7 C.
