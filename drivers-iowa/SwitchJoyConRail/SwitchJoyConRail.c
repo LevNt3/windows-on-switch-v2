@@ -18,7 +18,7 @@
 #define JC_POLL_INTERVAL_MS             15
 #define JC_REPLY_TIMEOUT_MS             50
 #define JC_IO_TIMEOUT_MS                200     /* only if the UART driver itself hangs */
-#define JC_RETRY_MS                     500     /* no Joy-Con on this rail */
+#define JC_RETRY_MS                     100     /* no Joy-Con on this rail; the console uses the same interval */
 #define JC_MAX_MISSES                   20
 
 typedef struct _JC_RAIL_DEVICE {
@@ -31,7 +31,6 @@ typedef struct _JC_RAIL_DEVICE {
     BOOLEAN             Polling;
     ULONG               Misses;         /* polls in a row without an answer */
     UCHAR               Side;           /* NWCP_SIDE_LEFT or NWCP_SIDE_RIGHT */
-    UCHAR               PktId;
     NWCP_CALIB_AXIS     CalX;
     NWCP_CALIB_AXIS     CalY;
     NWCP_GAMEPAD_REPORT Report;
@@ -85,13 +84,27 @@ static NTSTATUS JcUartRead(WDFIOTARGET Target, UCHAR *Buf, ULONG Len, PULONG Byt
     return status;
 }
 
-static NTSTATUS JcUartSetBaud(WDFIOTARGET Target, ULONG Baud)
+int JcSetBaud(void *Ctx, u32_t Baud)
 {
+    PJC_RAIL_DEVICE Dev = Ctx;
     SERIAL_BAUD_RATE br;
     WDF_MEMORY_DESCRIPTOR desc;
     br.BaudRate = Baud;
     WDF_MEMORY_DESCRIPTOR_INIT_BUFFER(&desc, &br, sizeof(br));
-    return WdfIoTargetSendIoctlSynchronously(Target, NULL, IOCTL_SERIAL_SET_BAUD_RATE, &desc, NULL, NULL, NULL);
+    return NT_SUCCESS(WdfIoTargetSendIoctlSynchronously(Dev->UartTarget, NULL, IOCTL_SERIAL_SET_BAUD_RATE,
+                                                        &desc, NULL, NULL, NULL));
+}
+
+u32_t JcExchange(void *Ctx, const u8_t *Tx, u32_t TxLen, u8_t *Rx, u32_t RxSize)
+{
+    PJC_RAIL_DEVICE Dev = Ctx;
+    ULONG got = 0, purge = SERIAL_PURGE_RXCLEAR;
+    WDF_MEMORY_DESCRIPTOR desc;
+    /* A late answer to the previous packet must not be taken for the answer to this one. */
+    WDF_MEMORY_DESCRIPTOR_INIT_BUFFER(&desc, &purge, sizeof(purge));
+    (VOID)WdfIoTargetSendIoctlSynchronously(Dev->UartTarget, NULL, IOCTL_SERIAL_PURGE, &desc, NULL, NULL, NULL);
+    if (!NT_SUCCESS(JcUartWrite(Dev->UartTarget, Tx, TxLen))) return 0;
+    return NT_SUCCESS(JcUartRead(Dev->UartTarget, Rx, RxSize, &got)) ? got : 0;
 }
 
 /* Without these a read waits for all 64 bytes, and a shorter answer would be lost with the timeout. */
@@ -105,74 +118,19 @@ static NTSTATUS JcUartSetTimeouts(WDFIOTARGET Target)
     return WdfIoTargetSendIoctlSynchronously(Target, NULL, IOCTL_SERIAL_SET_TIMEOUTS, &desc, NULL, NULL, NULL);
 }
 
-static NTSTATUS JcRunHandshake(PJC_RAIL_DEVICE Dev)
-{
-    static const UCHAR wake[4]      = { 0xA1u, 0xA2u, 0xA3u, 0xA4u };
-    static const UCHAR handshake[12] = { 0x19u, 0x01u, 0x03u, 0x07u, 0x00u, 0xA5u, 0x02u, 0x01u, 0x7Eu, 0x00u, 0x00u, 0x00u };
-    UCHAR pkt[32], rx[64];
-    ULONG brateLe = NWCP_BAUD_HIGHSPEED;
-    UCHAR hidRate[4] = { 15u, 0u, 0u, 0u };
-    const UCHAR *info;
-    ULONG got = 0;
-    USHORT len;
-    NTSTATUS status;
-
-    status = JcUartSetTimeouts(Dev->UartTarget);
-    if (!NT_SUCCESS(status)) return status;
-    (VOID)JcUartSetBaud(Dev->UartTarget, NWCP_BAUD_INITIAL);
-    status = JcUartWrite(Dev->UartTarget, wake, sizeof(wake));
-    if (!NT_SUCCESS(status)) return status;
-
-    status = JcUartWrite(Dev->UartTarget, handshake, sizeof(handshake));
-    if (!NT_SUCCESS(status)) return status;
-    (VOID)JcUartRead(Dev->UartTarget, rx, sizeof(rx), &got);
-
-    len = NwcpBuildPacket(pkt, NWCP_CMD_WIRED, NWCP_SUBCMD_GET_INFO, NULL, 0);
-    status = JcUartWrite(Dev->UartTarget, pkt, len);
-    if (!NT_SUCCESS(status)) return status;
-    status = JcUartRead(Dev->UartTarget, rx, sizeof(rx), &got);
-    if (!NT_SUCCESS(status)) return status;
-    info = NwcpGetPayload(rx, got, 1);
-    if (info == NULL || (info[0] != NWCP_SIDE_LEFT && info[0] != NWCP_SIDE_RIGHT)) {
-        return STATUS_DEVICE_NOT_CONNECTED;
-    }
-    Dev->Side = info[0];
-
-    len = NwcpBuildPacket(pkt, NWCP_CMD_WIRED, NWCP_SUBCMD_SET_BRATE, (const UCHAR *)&brateLe, sizeof(brateLe));
-    if (NT_SUCCESS(JcUartWrite(Dev->UartTarget, pkt, len))) {
-        (VOID)JcUartRead(Dev->UartTarget, rx, sizeof(rx), &got);
-        (VOID)JcUartSetBaud(Dev->UartTarget, NWCP_BAUD_HIGHSPEED);
-    }
-
-    len = NwcpBuildPacket(pkt, NWCP_CMD_WIRED, NWCP_SUBCMD_HID_CONN, NULL, 0);
-    (VOID)JcUartWrite(Dev->UartTarget, pkt, len);
-    (VOID)JcUartRead(Dev->UartTarget, rx, sizeof(rx), &got);
-
-    len = NwcpBuildPacket(pkt, NWCP_CMD_WIRED, NWCP_SUBCMD_SET_HIDRATE, hidRate, sizeof(hidRate));
-    (VOID)JcUartWrite(Dev->UartTarget, pkt, len);
-    (VOID)JcUartRead(Dev->UartTarget, rx, sizeof(rx), &got);
-
-    Dev->Misses = 0;
-    Dev->Handshaked = TRUE;
-    return STATUS_SUCCESS;
-}
-
 static VOID JcPollOnce(PJC_RAIL_DEVICE Dev)
 {
     const UCHAR reqByte = 0x1Fu;
     UCHAR pkt[32], rx[64];
     const UCHAR *hid;
-    ULONG got = 0;
-    USHORT len;
+    ULONG got;
 
     if (++Dev->Misses > JC_MAX_MISSES) {
         Dev->Handshaked = FALSE; /* pulled off the rail; start over */
         return;
     }
 
-    len = NwcpBuildPacket(pkt, NWCP_CMD_HID, (UCHAR)(Dev->PktId++ & 0x0Fu), &reqByte, 1u);
-    if (!NT_SUCCESS(JcUartWrite(Dev->UartTarget, pkt, len))) return;
-    if (!NT_SUCCESS(JcUartRead(Dev->UartTarget, rx, sizeof(rx), &got))) return;
+    got = JcExchange(Dev, pkt, NwcpBuildPacket(pkt, NWCP_CMD_HID, 0, &reqByte, 1u), rx, sizeof(rx));
     hid = NwcpGetPayload(rx, got, 12);
     if (hid == NULL) return;
     Dev->Misses = 0;
@@ -213,7 +171,9 @@ VOID JcRailEvtPollTimer(_In_ WDFTIMER Timer)
     if (Dev->Handshaked) {
         JcPollOnce(Dev);
     } else {
-        (VOID)JcRunHandshake(Dev);
+        Dev->Side = NT_SUCCESS(JcUartSetTimeouts(Dev->UartTarget)) ? JcHandshake(Dev) : 0;
+        Dev->Handshaked = Dev->Side != 0;
+        Dev->Misses = 0;
     }
     if (Dev->Polling) {
         WdfTimerStart(Timer, WDF_REL_TIMEOUT_IN_MS(Dev->Handshaked ? JC_POLL_INTERVAL_MS : JC_RETRY_MS));

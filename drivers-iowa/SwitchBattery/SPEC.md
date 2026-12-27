@@ -8,6 +8,7 @@
 ## 1. Switch V2 (`Iowa` / `HAC-003`) Battery Parameters
 
 - **Cell Capacity:** `4310 mAh` nominal (~`15,950 mWh` at `3.7 V` nominal) — unlike Switch Lite (`Hoag`, `3570 mAh`).
+- **Design capacity in the chip:** `DesignCap` reads `4667 mAh` (`17,267 mWh`), 8 % above the label. This is the chip's own value, not a conversion error: Hekate uses the same `0.5 mAh/LSB` and names the same `0x2476` = 4667 mAh (`bdk/power/max17050.c:172`). The measured full charge was `16,786 mWh`.
 - **Sense Resistor Configuration:** `R_SENSE = 5 mOhm`, `CGAIN = 2` → effective `R_SENSE_ADJ = 10 mOhm`.
 - **Expected `DevName` (`0x21`):** `0x00AC` (16-bit little-endian over I2C).
 

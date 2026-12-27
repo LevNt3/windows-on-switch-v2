@@ -16,10 +16,11 @@
 
 ### Rail power
 
-The driver does the same as Hekate at every start (`bdk/input/joycon.c:463-512`), through `TegraGpio`:
+The driver does the same as Hekate's menu (Nyx) when it starts (`bdk/input/joycon.c:463-512`), through `TegraGpio`:
 
 - `D0Entry`: `PA5` high, then the rail's own pin (`PCC3` or `PK3`) high. If either fails, the rail pin goes low and the device does not start.
 - `D0Exit`: the rail pin goes low. `PA5` stays high because it also feeds the fan; `TegraGpio` refuses to drive it low.
+- `FanDxe` skips Iowa (it accepts only `T210`), so there the regulator is not known to be on before this driver switches it on. The fan may start then.
 - UEFI leaves both rail pins low, and opening them does not change their level, so nothing is powered before `D0Entry`.
 - The rail is powered even without a Joy-Con, as in Hekate. `PE6`/`PH6` cannot tell while the UART uses the shared `TX` line.
 - Not run on the console yet. Not known: whether Windows lets `JCNL` and `JCNR` open the shared `PA5` at the same time. If not, only one side starts.
@@ -41,8 +42,9 @@ The driver does the same as Hekate at every start (`bdk/input/joycon.c:463-512`)
    - Assert rail 5V power (`PA5` + `PCC3`/`PK3`), send 4-byte wake pulse `A1 A2 A3 A4`.
    - Send Handshake (`0xA5`, `0x19 01 03 07 00 A5 02 01 7E 00 00 00`).
    - Send `GET_INFO` (`0x91 0x01`) → read Joy-Con side (`0x01 = Left`, `0x02 = Right`) and 6-byte BT MAC.
-   - Send `SET_BRATE` (`0x91 0x20`, `3,000,000` `0x002DC6C0` LE) → switch local `SerCx2` UART via `IOCTL_SERIAL_SET_BAUD_RATE` to `3,000,000` (with 2 stop bits).
-   - Send `HID_CONN` (`0x91 0x10`) and `SET_HIDRATE` (`0x91 0x12`, `15 ms`), then optionally send subcommand `0x10` (SPI Flash read `0x603D` factory stick calibration / `0x8010` user calibration).
+   - Send `SET_BRATE` (`0x91 0x20`, 8 bytes: `3,000,000` as `C0 C6 2D 00` and four zeros) → after the reply, switch the local UART to `3,000,000` (with 2 stop bits).
+   - Send `HID_DISC` (`0x91 0x11`), `HID_CONN` (`0x91 0x10`) and `SET_HIDRATE` (`0x91 0x12`, `15 ms`). Stick calibration is not read yet, so the sticks use default values.
+   - If an answer is missing, start over after 100 ms. `JcHandshake` in `JoyConNwcp.h` does this; `tools/test_drivers.c` compares every byte with a captured console ([dekuNukem's notes](https://github.com/dekuNukem/Nintendo_Switch_Reverse_Engineering)).
    - Poll standard HID status (`0x92 0x00`, `1` byte `0x1F`) every ~15 ms to receive `0x30` input reports.
 
 ---

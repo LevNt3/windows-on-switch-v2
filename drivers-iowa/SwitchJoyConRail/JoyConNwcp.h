@@ -135,12 +135,53 @@ static __inline u16_t NwcpBuildPacket(
     return (u16_t)(sizeof(NWCP_WIRED_HDR) + PayloadLen);
 }
 
-/* Payload of a received packet, or 0 if it is not a whole Joy-Con packet with at least MinPayload bytes. */
+/* Payload of a received packet, or 0 if the packet is damaged, incomplete or has less than MinPayload bytes. */
 static __inline const u8_t *NwcpGetPayload(const u8_t *Rx, u32_t RxLen, u32_t MinPayload)
 {
-    if (RxLen < sizeof(NWCP_WIRED_HDR) + MinPayload) return 0;
-    if (Rx[0] != 0x19u || Rx[1] != 0x81u || Rx[2] != 0x03u) return 0;
-    return Rx + sizeof(NWCP_WIRED_HDR);
+    const NWCP_WIRED_HDR *hdr = (const NWCP_WIRED_HDR *)Rx;
+    if (RxLen < sizeof(*hdr) || Rx[0] != 0x19u || Rx[1] != 0x81u || Rx[2] != 0x03u) return 0;
+    if (hdr->HdrCrc != NwcpCrc8(&hdr->Cmd, 6u) || hdr->PayloadSize < MinPayload) return 0;
+    if (RxLen - sizeof(*hdr) < hdr->PayloadSize) return 0;
+    if (hdr->PayloadCrc != NwcpCrc8(Rx + sizeof(*hdr), hdr->PayloadSize)) return 0;
+    return Rx + sizeof(*hdr);
+}
+
+/* Supplied by the driver, or by tools/test_drivers.c as a simulated Joy-Con. JcExchange sends a packet and
+ * returns the length of the answer (0 = none). */
+u32_t JcExchange(void *Ctx, const u8_t *Tx, u32_t TxLen, u8_t *Rx, u32_t RxSize);
+int JcSetBaud(void *Ctx, u32_t Baud);
+
+static __inline int JcCommand(void *Ctx, u8_t SubCmd, const u8_t *Payload, u16_t PayloadLen, u8_t Rx[64], u32_t MinReply)
+{
+    u8_t tx[32];
+    u16_t len = NwcpBuildPacket(tx, NWCP_CMD_WIRED, SubCmd, Payload, PayloadLen);
+    u32_t got = JcExchange(Ctx, tx, len, Rx, 64u);
+    return NwcpGetPayload(Rx, got, MinReply) != 0 && Rx[5] == NWCP_CMD_REPLY && Rx[6] == SubCmd;
+}
+
+/* Connects to the Joy-Con with the same packets as the console. Returns NWCP_SIDE_LEFT or NWCP_SIDE_RIGHT, or 0. */
+static __inline u8_t JcHandshake(void *Ctx)
+{
+    static const u8_t hello[16] = { 0xA1u, 0xA2u, 0xA3u, 0xA4u, /* wakes the Joy-Con */
+        0x19u, 0x01u, 0x03u, 0x07u, 0x00u, NWCP_CMD_HANDSHAKE, 0x02u, 0x01u, 0x7Eu, 0x00u, 0x00u, 0x00u };
+    static const u8_t rate[8] = { 0xC0u, 0xC6u, 0x2Du }; /* NWCP_BAUD_HIGHSPEED; the other 5 bytes are zero */
+    static const u8_t hidRate[4] = { 15u };              /* ms */
+    u8_t rx[64], side;
+
+    if (!JcSetBaud(Ctx, NWCP_BAUD_INITIAL)) return 0;
+    if (JcExchange(Ctx, hello, sizeof(hello), rx, sizeof(rx)) < sizeof(NWCP_WIRED_HDR)) return 0;
+    if (rx[0] != 0x19u || rx[1] != 0x81u || rx[5] != NWCP_CMD_HANDSHAKE) return 0;
+
+    if (!JcCommand(Ctx, NWCP_SUBCMD_GET_INFO, 0, 0, rx, 1)) return 0;
+    side = rx[sizeof(NWCP_WIRED_HDR)];
+    if (side != NWCP_SIDE_LEFT && side != NWCP_SIDE_RIGHT) return 0;
+
+    if (!JcCommand(Ctx, NWCP_SUBCMD_SET_BRATE, rate, sizeof(rate), rx, 0)) return 0;
+    if (!JcSetBaud(Ctx, NWCP_BAUD_HIGHSPEED)) return 0;
+    if (!JcCommand(Ctx, NWCP_SUBCMD_HID_DISC, 0, 0, rx, 0)) return 0;
+    if (!JcCommand(Ctx, NWCP_SUBCMD_HID_CONN, 0, 0, rx, 0)) return 0;
+    if (!JcCommand(Ctx, NWCP_SUBCMD_SET_HIDRATE, hidRate, sizeof(hidRate), rx, 0)) return 0;
+    return side;
 }
 
 static __inline s16_t NwcpNormalizeAxis(u16_t Raw12, const NWCP_CALIB_AXIS *Cal, int Invert)

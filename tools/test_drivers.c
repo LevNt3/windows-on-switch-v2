@@ -63,18 +63,65 @@ static void bluetooth(void) {
     }
 }
 
+// Joy-Con that answers like the captured one in dekuNukem's Nintendo_Switch_Reverse_Engineering notes.
+struct pad { u32_t baud; int silent, step; };
+#define PKT(s) { sizeof(s) - 1, s }
+static const struct { u32_t len; const char *data; } console[] = {
+    PKT("\xa1\xa2\xa3\xa4\x19\x01\x03\x07\x00\xa5\x02\x01\x7e\x00\x00\x00"),
+    PKT("\x19\x01\x03\x07\x00\x91\x01\x00\x00\x00\x00\x24"),
+    PKT("\x19\x01\x03\x0f\x00\x91\x20\x08\x00\x00\xbd\xb1\xc0\xc6\x2d\x00\x00\x00\x00\x00"),
+    PKT("\x19\x01\x03\x07\x00\x91\x11\x00\x00\x00\x00\x0e"),
+    PKT("\x19\x01\x03\x07\x00\x91\x10\x00\x00\x00\x00\x3d"),
+    PKT("\x19\x01\x03\x0b\x00\x91\x12\x04\x00\x00\x12\xa6\x0f\x00\x00\x00"),
+}, answers[] = {
+    PKT("\x19\x81\x03\x07\x00\xa5\x02\x02\x7d\x00\x00\x64"),
+    PKT("\x19\x81\x03\x0f\x00\x94\x01\x08\x00\x00\xfa\xe8\x01\x31\x67\x9c\x8a\xbb\x7c\x00"),
+    PKT("\x19\x81\x03\x07\x00\x94\x20\x00\x00\x00\x00\xa8"),
+    PKT("\x19\x81\x03\x07\x00\x94\x11\x00\x00\x0f\x00\x33"),
+    PKT("\x19\x81\x03\x07\x00\x94\x10\x00\x00\x00\x00\xd6"),
+    PKT("\x19\x81\x03\x07\x00\x94\x12\x00\x00\x00\x00\xb0"),
+};
+
+int JcSetBaud(void *ctx, u32_t baud) { return ((struct pad *)ctx)->baud = baud, 1; }
+
+u32_t JcExchange(void *ctx, const u8_t *tx, u32_t len, u8_t *rx, u32_t size) {
+    struct pad *j = ctx;
+    int i = j->step++;
+    assert(i < 6 && len == console[i].len && !memcmp(tx, console[i].data, len) && answers[i].len <= size);
+    assert(j->baud == (i < 3 ? 1000000u : 3000000u));
+    if (i == j->silent) return 0;
+    memcpy(rx, answers[i].data, answers[i].len);
+    return answers[i].len;
+}
+
 static void joycon(void) {
-    u8_t p[32], reply[13] = { 0x19, 0x81, 0x03, 8, 0, 0x94, 1, 1, 0, 0, 0, 0, NWCP_SIDE_RIGHT };
+    u8_t p[32];
     // The known "get info" request: 19 01 03 07 00 91 01 00 00 00 00 24
     assert(NwcpBuildPacket(p, NWCP_CMD_WIRED, NWCP_SUBCMD_GET_INFO, 0, 0) == 12);
     assert(!memcmp(p, "\x19\x01\x03\x07\x00\x91\x01\x00\x00\x00\x00\x24", 12));
-    assert(NwcpGetPayload(reply, 13, 1) == reply + 12 && !NwcpGetPayload(reply, 12, 1) && !NwcpGetPayload(p, 12, 0));
+    // A captured controller status; short, damaged and outgoing packets are refused.
+    u8_t st[62] = "\x19\x81\x03\x38\x00\x92\x00\x31\x00\x00\xe9\x2e\x30\x7f\x40\x00\x00\x00\x65\xf7\x81\x00\x00\x00"
+                  "\xc0\x23\x01\xe2\xff\x3e\x10\x0a\x00\xd6\xff\xd0\xff\x23\x01\xe1\xff\x37\x10\x0a\x00\xd6\xff\xcf"
+                  "\xff\x29\x01\xdd\xff\x34\x10\x0a\x00\xd7\xff\xce\xff";
+    u16_t x, y;
+    assert(NwcpGetPayload(st, 61, 12) == st + 12 && !NwcpGetPayload(st, 60, 12) && !NwcpGetPayload(p, 12, 0));
+    NwcpUnpackStick12(st + 18, &x, &y);
+    assert(x == 0x765 && y == 0x81f);
+    for (int i = 5; i < 61; i++) { st[i] ^= 4; assert(!NwcpGetPayload(st, 61, 12)); st[i] ^= 4; }
+    for (int step = 0; step <= 6; step++) {
+        struct pad j = { 0, step, 0 };
+        assert(JcHandshake(&j) == (step < 6 ? 0 : NWCP_SIDE_LEFT));
+        // An unanswered packet ends the handshake; the speed changes only after the Joy-Con agreed to it.
+        assert(j.step == (step < 6 ? step + 1 : 6) && j.baud == (step < 3 ? 1000000u : 3000000u));
+    }
     NWCP_CALIB_AXIS cal = { 2048, 1200, 1200 };
     assert(NwcpNormalizeAxis(2048, &cal, 0) == 0 && NwcpNormalizeAxis(4095, &cal, 0) == 32767);
     assert(NwcpNormalizeAxis(0, &cal, 0) == -32767 && NwcpNormalizeAxis(4095, &cal, 1) == -32767);
 }
 
 static void battery(void) {
+    // DesignCap as read on HAD-001; Hekate's max17050.c names the same 4667 mAh.
+    assert(Max17050RawToMah(0x2476) == 4667 && Max17050MahToMwh(4667) == 17267);
     assert(Max17050RawToMah(8620) == 4310 && Max17050MahToMwh(4310) == 15947);
     assert(Max17050RawToMv(0xD200) == 4200 && Max17050RawToUa(-6400) == -1000000);
     assert(Max17050RawToTenthsKelvin(25 * 256) == 2981 && Max17050RawToTenthsKelvin(-256) == 2721);
