@@ -7,6 +7,7 @@
 #include <ntddk.h>
 #include <wdf.h>
 #include <ntddser.h>
+#include <gpio.h>
 #include <initguid.h>
 #include <bthxddi.h>
 #define RESHUB_USE_HELPER_ROUTINES
@@ -23,11 +24,9 @@
 typedef struct _SWBT_DEVICE {
     WDFDEVICE       Device;
     WDFIOTARGET     UartTarget;
+    WDFIOTARGET     PowerTarget;    /* PH4 (chip power) and PH3 (wake), in the order of _CRS */
     WDFCHILDLIST    ChildList;
-    LARGE_INTEGER   UartConnId;
-    BOOLEAN         HasUartConn;
     BOOLEAN         PatchLoaded;
-    ULONG           ActiveBaud;
     WDFQUEUE        EventReads;     /* BthMini reads that wait for an event or for ACL data */
     WDFQUEUE        AclReads;
     KEVENT          ReadQueued;
@@ -93,6 +92,22 @@ static VOID BtSleep(LONG Ms)
     LARGE_INTEGER delay;
     delay.QuadPart = -10000LL * Ms;
     KeDelayExecutionThread(KernelMode, FALSE, &delay);
+}
+
+int BtSetPins(void *Ctx, u8_t Pins)
+{
+    PSWBT_DEVICE Dev = Ctx;
+    WDF_MEMORY_DESCRIPTOR desc;
+    WDF_MEMORY_DESCRIPTOR_INIT_BUFFER(&desc, &Pins, sizeof(Pins));
+    /* GpioClx wants the output buffer too; it returns the same data. */
+    return NT_SUCCESS(WdfIoTargetSendIoctlSynchronously(Dev->PowerTarget, NULL, IOCTL_GPIO_WRITE_PINS,
+                                                        &desc, &desc, NULL, NULL));
+}
+
+void BtWaitMs(void *Ctx, u32_t Ms)
+{
+    UNREFERENCED_PARAMETER(Ctx);
+    BtSleep((LONG)Ms);
 }
 
 static NTSTATUS BtWrite(PSWBT_DEVICE Dev, PVOID Data, ULONG Len)
@@ -374,69 +389,74 @@ NTSTATUS SwBtEvtCreateChildPdo(
     return WdfIoQueueCreate(child, &qCfg, &attrs, WDF_NO_HANDLE);
 }
 
-NTSTATUS SwBtEvtPrepareHardware(
-    _In_ WDFDEVICE Device, _In_ WDFCMRESLIST ResourcesRaw, _In_ WDFCMRESLIST ResourcesTranslated)
+static NTSTATUS BtOpenConnection(WDFDEVICE Device, PCM_PARTIAL_RESOURCE_DESCRIPTOR Desc, ACCESS_MASK Access,
+                                 WDFIOTARGET *Target)
 {
-    PSWBT_DEVICE Dev = SwBtGetContext(Device);
     WDF_IO_TARGET_OPEN_PARAMS openParams;
     WDF_OBJECT_ATTRIBUTES attrs;
     DECLARE_UNICODE_STRING_SIZE(path, RESOURCE_HUB_PATH_CHARS);
-    ULONG i, count = WdfCmResourceListGetCount(ResourcesTranslated);
     NTSTATUS status;
-    UNREFERENCED_PARAMETER(ResourcesRaw);
 
-    Dev->HasUartConn = FALSE;
-    for (i = 0; i < count; ++i) {
-        PCM_PARTIAL_RESOURCE_DESCRIPTOR desc = WdfCmResourceListGetDescriptor(ResourcesTranslated, i);
-        if (desc->Type == CmResourceTypeConnection &&
-            desc->u.Connection.Class == CM_RESOURCE_CONNECTION_CLASS_SERIAL &&
-            desc->u.Connection.Type == CM_RESOURCE_CONNECTION_TYPE_SERIAL_UART) {
-            Dev->UartConnId.LowPart  = desc->u.Connection.IdLowPart;
-            Dev->UartConnId.HighPart = desc->u.Connection.IdHighPart;
-            Dev->HasUartConn = TRUE;
-            break;
-        }
-    }
-    if (!Dev->HasUartConn) return STATUS_DEVICE_CONFIGURATION_ERROR;
-
-    status = RESOURCE_HUB_CREATE_PATH_FROM_ID(&path, Dev->UartConnId.LowPart, Dev->UartConnId.HighPart);
+    status = RESOURCE_HUB_CREATE_PATH_FROM_ID(&path, Desc->u.Connection.IdLowPart, Desc->u.Connection.IdHighPart);
     if (!NT_SUCCESS(status)) return status;
 
     WDF_OBJECT_ATTRIBUTES_INIT(&attrs);
     attrs.ParentObject = Device;
-    status = WdfIoTargetCreate(Device, &attrs, &Dev->UartTarget);
+    status = WdfIoTargetCreate(Device, &attrs, Target);
     if (!NT_SUCCESS(status)) return status;
 
-    WDF_IO_TARGET_OPEN_PARAMS_INIT_OPEN_BY_NAME(&openParams, &path, GENERIC_READ | GENERIC_WRITE);
+    WDF_IO_TARGET_OPEN_PARAMS_INIT_OPEN_BY_NAME(&openParams, &path, Access);
     openParams.CreateDisposition = FILE_OPEN;
-    return WdfIoTargetOpen(Dev->UartTarget, &openParams);
+    return WdfIoTargetOpen(*Target, &openParams);
+}
+
+NTSTATUS SwBtEvtPrepareHardware(
+    _In_ WDFDEVICE Device, _In_ WDFCMRESLIST ResourcesRaw, _In_ WDFCMRESLIST ResourcesTranslated)
+{
+    PSWBT_DEVICE Dev = SwBtGetContext(Device);
+    ULONG i, count = WdfCmResourceListGetCount(ResourcesTranslated);
+    NTSTATUS status;
+    UNREFERENCED_PARAMETER(ResourcesRaw);
+
+    for (i = 0; i < count; ++i) {
+        PCM_PARTIAL_RESOURCE_DESCRIPTOR desc = WdfCmResourceListGetDescriptor(ResourcesTranslated, i);
+        if (desc->Type != CmResourceTypeConnection) continue;
+        if (Dev->UartTarget == NULL && desc->u.Connection.Class == CM_RESOURCE_CONNECTION_CLASS_SERIAL &&
+            desc->u.Connection.Type == CM_RESOURCE_CONNECTION_TYPE_SERIAL_UART) {
+            status = BtOpenConnection(Device, desc, GENERIC_READ | GENERIC_WRITE, &Dev->UartTarget);
+        } else if (Dev->PowerTarget == NULL && desc->u.Connection.Class == CM_RESOURCE_CONNECTION_CLASS_GPIO &&
+                   desc->u.Connection.Type == CM_RESOURCE_CONNECTION_TYPE_GPIO_IO) {
+            status = BtOpenConnection(Device, desc, GENERIC_WRITE, &Dev->PowerTarget);
+        } else {
+            continue;
+        }
+        if (!NT_SUCCESS(status)) return status;
+    }
+    return Dev->UartTarget != NULL && Dev->PowerTarget != NULL ? STATUS_SUCCESS : STATUS_DEVICE_CONFIGURATION_ERROR;
 }
 
 NTSTATUS SwBtEvtReleaseHardware(_In_ WDFDEVICE Device, _In_ WDFCMRESLIST ResourcesTranslated)
 {
     PSWBT_DEVICE Dev = SwBtGetContext(Device);
     UNREFERENCED_PARAMETER(ResourcesTranslated);
-    if (Dev->UartTarget != NULL) {
-        WdfIoTargetClose(Dev->UartTarget);
-        Dev->UartTarget = NULL;
-    }
+    if (Dev->UartTarget != NULL) WdfObjectDelete(Dev->UartTarget); /* closes it too */
+    if (Dev->PowerTarget != NULL) WdfObjectDelete(Dev->PowerTarget);
+    Dev->UartTarget = Dev->PowerTarget = NULL;
     return STATUS_SUCCESS;
 }
 
-NTSTATUS SwBtEvtD0Entry(_In_ WDFDEVICE Device, _In_ WDF_POWER_DEVICE_STATE PreviousState)
+static NTSTATUS BtStart(PSWBT_DEVICE Dev)
 {
-    PSWBT_DEVICE Dev = SwBtGetContext(Device);
     UCHAR cmd[16];
     HANDLE thread;
     USHORT len;
     NTSTATUS status;
-    UNREFERENCED_PARAMETER(PreviousState);
 
     Dev->Rx.Type = 0;
     Dev->ChunkLen = Dev->ChunkPos = 0;
-    Dev->ActiveBaud = BCM_BT_BAUD_ROM;
     status = BtSetUartBaud(Dev->UartTarget, BCM_BT_BAUD_ROM, FALSE);
     if (!NT_SUCCESS(status)) return status;
+    if (!BtPowerOn(Dev)) return STATUS_IO_DEVICE_ERROR;
 
     len = BcmBuildHciCommand(cmd, HCI_OP_RESET, NULL, 0);
     status = BtSendHciCmdSync(Dev, cmd, len);
@@ -449,7 +469,6 @@ NTSTATUS SwBtEvtD0Entry(_In_ WDFDEVICE Device, _In_ WDF_POWER_DEVICE_STATE Previ
     if (NT_SUCCESS(BtSendHciCmdSync(Dev, cmd, len))) {
         status = BtSetUartBaud(Dev->UartTarget, BCM_BT_BAUD_HS, TRUE);
         if (!NT_SUCCESS(status)) return status;
-        Dev->ActiveBaud = BCM_BT_BAUD_HS;
     }
 
     Dev->StopReader = FALSE;
@@ -467,6 +486,15 @@ NTSTATUS SwBtEvtD0Entry(_In_ WDFDEVICE Device, _In_ WDF_POWER_DEVICE_STATE Previ
     return STATUS_SUCCESS;
 }
 
+NTSTATUS SwBtEvtD0Entry(_In_ WDFDEVICE Device, _In_ WDF_POWER_DEVICE_STATE PreviousState)
+{
+    PSWBT_DEVICE Dev = SwBtGetContext(Device);
+    NTSTATUS status = BtStart(Dev);
+    UNREFERENCED_PARAMETER(PreviousState);
+    if (!NT_SUCCESS(status)) (VOID)BtSetPins(Dev, 0); /* D0Exit is not called after a failure */
+    return status;
+}
+
 NTSTATUS SwBtEvtD0Exit(_In_ WDFDEVICE Device, _In_ WDF_POWER_DEVICE_STATE TargetState)
 {
     PSWBT_DEVICE Dev = SwBtGetContext(Device);
@@ -477,13 +505,7 @@ NTSTATUS SwBtEvtD0Exit(_In_ WDFDEVICE Device, _In_ WDF_POWER_DEVICE_STATE Target
         ObDereferenceObject(Dev->Reader);
         Dev->Reader = NULL;
     }
-    if (Dev->UartTarget != NULL && Dev->ActiveBaud != BCM_BT_BAUD_ROM) {
-        UCHAR cmd[16];
-        USHORT len = BcmBuildBaudUpdateCmd(cmd, BCM_BT_BAUD_ROM);
-        (VOID)BtSendHciCmdSync(Dev, cmd, len);
-        (VOID)BtSetUartBaud(Dev->UartTarget, BCM_BT_BAUD_ROM, FALSE);
-        Dev->ActiveBaud = BCM_BT_BAUD_ROM;
-    }
+    (VOID)BtSetPins(Dev, 0); /* the chip forgets its firmware and speed, D0Entry sets both again */
     return STATUS_SUCCESS;
 }
 

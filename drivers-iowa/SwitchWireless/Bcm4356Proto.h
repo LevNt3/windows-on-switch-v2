@@ -51,6 +51,24 @@ typedef uint32_t u32_t;
 #define BCM_SDIO_FUNC1_SBADDRLOW        0x1000Au
 #define BCM_SDIO_CHIPCOMMON_ID          0x18000000u
 
+/* Bits of the GpioIo connection of BTH0, in the order of its pin list */
+#define BT_PIN_POWER                    0x01u   /* PH4, high = on */
+#define BT_PIN_SLEEP                    0x02u   /* PH3, low = awake */
+
+/* Supplied by the driver, or by tools/test_drivers.c. BtSetPins sets both pins and returns 0 on failure. */
+int BtSetPins(void *Ctx, u8_t Pins);
+void BtWaitMs(void *Ctx, u32_t Ms);
+
+/* Restarts the chip, so that it runs its ROM firmware at BCM_BT_BAUD_ROM. */
+static __inline int BtPowerOn(void *Ctx)
+{
+    if (!BtSetPins(Ctx, 0)) return 0;
+    BtWaitMs(Ctx, 20u);
+    if (!BtSetPins(Ctx, BT_PIN_POWER)) return 0;
+    BtWaitMs(Ctx, 150u);
+    return 1;
+}
+
 static __inline u16_t BcmBuildHciCommand(
     u8_t       *OutBuf,
     u16_t       Opcode,

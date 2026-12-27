@@ -34,7 +34,14 @@ static int feed(BCM_H4_RX *rx, const u8_t *p, u32_t n) {
     return packets;
 }
 
+struct bt { int fail, sets, off_ms, on_ms; u8_t pins; };
+int BtSetPins(void *ctx, u8_t pins) { struct bt *b = ctx; b->pins = pins; return b->sets++ != b->fail; }
+void BtWaitMs(void *ctx, u32_t ms) { struct bt *b = ctx; *(b->pins & BT_PIN_POWER ? &b->on_ms : &b->off_ms) += (int)ms; }
+
 static void bluetooth(void) {
+    struct bt chip_ok = { .fail = -1 }, bad = { .fail = 1 }, stuck = { .fail = 0, .pins = 3 };
+    assert(BtPowerOn(&chip_ok) && chip_ok.pins == BT_PIN_POWER && chip_ok.off_ms >= 20 && chip_ok.on_ms >= 150);
+    assert(!BtPowerOn(&bad) && !BtPowerOn(&stuck) && stuck.sets == 1);
     static BCM_H4_RX rx;
     static const u8_t reset_ok[] = { 4, 0x0E, 4, 1, 0x03, 0x0C, 0 };
     static const u8_t failed[] = { 4, 0x0E, 4, 1, 0x03, 0x0C, 0x12 };

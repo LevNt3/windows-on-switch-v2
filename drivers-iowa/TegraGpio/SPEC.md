@@ -2,7 +2,7 @@
 
 **ACPI binding:** `\_SB.GPI0`, `_CID "IOWA0101"` only. The pin list below is for `HAD-001`, so the INF does not match `SWOA0101`, which Lite and Erista firmware also use.  
 **Hardware:** `0x6000D000`, 8 banks of 32 pins, one GIC interrupt per bank (GSIV `64`, `65`, `66`, `67`, `87`, `119`, `121`, `157`). Pin number = port * 8 + bit.  
-**State:** compiled, signed and tested against a simulated chip (`tools/test_drivers.c`). It has not run on a console.
+**State:** compiled, signed and tested against a simulated chip (`tools/test_drivers.c`). It starts on `HAD-001` (WinPE); no pin has been used there yet.
 
 ---
 
@@ -62,5 +62,5 @@ The touch interrupt (`PX1`) and the volume buttons (`PX6`, `PX7`) would be safe 
 ## 4. Side effects of having a GPIO driver
 
 - Windows can start devices that waited for `GPI0`. `SDM3` is one: the inbox `sdbus.sys` matches it, and its controller has no clock, so its `_STA` is now 0.
-- The Joy-Con, Bluetooth and audio drivers still have to open their pins. They do not do that yet.
+- The Joy-Con and Bluetooth drivers open their output pins when they start. The audio driver does not yet.
 - `PE6` and `PH6` share a line with the UART-C and UART-B transmit pins. Hekate turns those pins into inputs before it reads them (`bdk/input/joycon.c:514-529`), so a reading is only reliable while the UART does not drive the line.

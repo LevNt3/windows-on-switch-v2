@@ -12,6 +12,8 @@
 1. **GPIO & Clock Prerequisites:**
    - `MAX77620` `GPIO4` outputs `32.768 kHz` LPO sleep clock (`AME_GPIO 0x40` / `GPIO4 0x3A`).
    - `PH4` (`GPIO 60`, `BT_REG_ON`): deasserted low (`>= 20 ms`), then driven HIGH (`>= 150 ms` ROM settle).
+   - The driver switches `PH4` and `PH3` itself through `TegraGpio` (`BtPowerOn`), and `PH4` off in `D0Exit` or when the start fails.
+   - **Open on Iowa:** nothing switches the 32 kHz clock on. Only `LiteBluetooth.inf` sets `AME_GPIO` bit 4, and Iowa builds do not include it. Read `0x40` on the console first; setting the bit changes a power chip register and needs the user's approval.
    - `PH3` (`GPIO 59`, `AP_WAKE_BT`): active-low (`0` = awake). `PH5` (`GPIO 61`, `BT_WAKE_AP`): wake input.
    - Initial ROM UART speed: **`115200 baud` 8N1** (`PLLP 408 MHz`, `DLL = 221`, `MCR = RTS`).
 2. **`.hcd` Firmware Loading (`\SystemRoot\System32\drivers\SwitchWOA\BCM4356A3.hcd`):**
