@@ -2,7 +2,7 @@
 
 Clean-room MIT-licensed Windows Driver Kit (WDK) driver scaffolds and VS 2022 / MSBuild ARM64 packaging scripts for bare-metal **Windows 11 23H2 ARM64 (Build 22631)** on Nintendo Switch V2 (`Iowa` / `T210b01`).
 
-> **Build Scope Note:** `build_drivers_linux.sh` compiles and test-signs `TegraI2cSpb` and `SwitchTouchFtm4` on Linux (Zig plus the headers and libraries of the Microsoft WDK/SDK NuGet packages, see the top of the script). It also makes a signed `.cat` for each (`make_cat.py`) and `out/ARM64/SwitchIowaTestSign.cer`; no Windows install has used these catalogs yet. For WinPE, `tools/winpe/touch-keys.c` starts the two drivers without them and shows an on-screen keyboard. The other six drivers have **not** been compiled yet and need a Windows 10/11 host with Visual Studio 2022 + Windows 11 WDK (ARM64).
+> **Build Scope Note:** `build_drivers_linux.sh` compiles and test-signs `TegraI2cSpb` and `SwitchTouchFtm4` on Linux (Zig plus the headers and libraries of the Microsoft WDK/SDK NuGet packages, see the top of the script). It also makes a signed `.cat` for each (`make_cat.py`) and `out/ARM64/SwitchIowaTestSign.cer`. Both drivers install from these with `drvload` in WinPE on `HAD-001`; an installed Windows has not used them yet. `tools/winpe/touch-keys.c` starts the two drivers in WinPE without catalogs and shows an on-screen keyboard. The other six drivers have **not** been compiled yet and need a Windows 10/11 host with Visual Studio 2022 + Windows 11 WDK (ARM64).
 
 ## Driver Inventory (`SwitchIowaDrivers.sln`)
 
