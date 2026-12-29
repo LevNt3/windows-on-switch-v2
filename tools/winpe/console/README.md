@@ -11,7 +11,7 @@ These scripts put a test image on the SD card over USB, run it, and put the orig
 
 ## Test the scripts
 
-This works in a clean checkout and takes about a minute. It needs bash, Python 3.8 or later and `strings` (binutils). It makes its own files in a temporary folder and always uses a pretend `nx-connect`.
+This works in a clean checkout and takes about a minute. It needs bash, Python 3.8 or later and `strings` (binutils). It makes its own files in a temporary folder and always uses a pretend `nx-connect`, once behaving like 0.3.3 and once like the later host.
 
 ```bash
 python3 tools/winpe/console/test_mock.py
@@ -23,7 +23,7 @@ Run it after every change to the scripts.
 
 None of these files are in the repository. Keep them, and everything made from them, outside it.
 
-1. **[`nx-connect`](https://github.com/LevNt3/nx-connect)** in `PATH`, with its module running on the Switch.
+1. **[`nx-connect`](https://github.com/LevNt3/nx-connect)** in `PATH`, with its module running on the Switch. The scripts work with 0.3.3 and are written for the later host with its own exit codes too (tested only against a pretend one). Leave `NX_ALLOW_DIR` and `NX_LIMIT_RATE` unset: the first can make it refuse the restore, the second can make copying an image take longer than the 400 s it gets.
 2. **`port-test.py`**, a separate local tool (SHA-256 `0796bef16548…`). `petest.sh` calls it with `--bl31 --bl33 --folder iowa-pe --entry "Iowa WinPE RAM test"`. It copies both files to the card, restarts into that entry, waits and saves the screen and log. Exit codes: 0 captured, 2 came back without a capture, 3 did not come back.
 3. **A WinPE card**: the ARM64 22621 or 22631 WinPE files, firmware in `/switchroot/iowa-pe/`, and this Hekate entry:
    ```ini

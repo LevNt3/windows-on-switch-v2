@@ -1,10 +1,13 @@
 #!/usr/bin/env python3
 """Test stage.sh, petest.sh and perestore.sh against a pretend console. Takes about a minute.
 
+Usage: test_mock.py [0.3.3 | new]   Without an argument it tests against both versions of nx-connect: 0.3.3, and the
+later host with its own exit codes, longer status and the command in every error.
+
 Needs bash, Python 3.8+ and strings (binutils). It makes all files itself in a temporary folder: no console,
 no nx-connect, no Windows files and no firmware are needed, and none are touched if they are there.
 """
-import json, os, re, shutil, signal, subprocess, tempfile, time
+import json, os, re, shutil, signal, subprocess, sys, tempfile, time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -35,16 +38,29 @@ args = sys.argv[1:]
 cmd = args[0] if args else ""
 cfg["calls"].append(args)
 
+new = os.environ["MOCK_CLI"] == "new"  # the host after 0.3.3: exit codes 1 to 5, the command in every error, more status
+
 def save():
     state_file.write_text(json.dumps(cfg))
 
 def rp(p):
     return sd / p.lstrip("/")
 
-def lost():
+def fail(kind, text):
     save()
-    print("Error: No such device (it may have been disconnected)", file=sys.stderr)
-    sys.exit(1)
+    codes = {"general": 1, "usage": 2, "disconnected": 3, "not found": 4, "refused": 5}
+    target = {"push": " -> ".join(args[1:]), "pull": " -> ".join(args[1:])}.get(cmd, args[-1] if len(args) > 1 else "")
+    print("Error: " + (f"{cmd} {target}".strip() + ": " if new else "") + text, file=sys.stderr)
+    sys.exit(codes[kind] if new else 1)
+
+def lost():
+    fail("disconnected", "No such device (it may have been disconnected)")
+
+# Only the calls that both versions understand.
+usage = {"status": [], "input": ["HOME"], "unlock": ["--yes", "--wait"], "screenshot": [None], "ls": [None], "push": [None] * 2,
+         "pull": [None] * 2, "replace": ["--yes", None, None], "rm": ["--yes", None], "reboot": ["--yes", None]}.get(cmd)
+if usage is None or len(usage) != len(args) - 1 or any(want not in (None, got) for want, got in zip(usage, args[1:])):
+    fail("usage", "unknown command or missing arguments")
 
 # The connection is lost during call number lose_at: before it did anything, after it did everything, or halfway.
 if cfg.get("lose_at") == len(cfg["calls"]) and not cfg.get("offline_polls"):
@@ -65,12 +81,23 @@ if cmd == "status":
     off = cfg.get("offline_polls", 0)
     if off > 0:
         cfg["offline_polls"] = off - 1
+        if off % 2:  # still plugged in, but it does not answer
+            fail("disconnected", "the Switch is not answering. It may be asleep or busy. Wake it and try again")
         save()
-        print('{"connected":false}')
+        print('{"connected":false,"transport":"none"}')
         sys.exit(0)
     save()
-    print('{"connected":true}')
+    more = {"file_hash": True, "sys_info": True, "replace_set": True, "home_ready": False, "sd_free_bytes": 5 << 30,
+            "sd_total_bytes": 9 << 30, "running_title_id": "none"} if new else {}
+    print(json.dumps({"connected": True, "file_management": True, "transfer_version": 2, "transport": "usb", **more},
+                     separators=(",", ":")))
     sys.exit(0)
+
+if cmd == "unlock" and cfg.get("no_lock_screen"):
+    # Waits 25 s in 0.3.3 and 60 s after it, and up to 5 s more for its last look at the screen.
+    if int(os.environ["MOCK_LIMIT"]) <= (65 if new else 30):
+        save(); sys.exit(124)
+    fail("general", "lock screen not detected before timeout. Nothing was pressed.")
 
 if cmd in ("input", "unlock", "screenshot"):
     if cmd == "screenshot" and len(args) > 1:
@@ -82,7 +109,7 @@ if cmd == "ls":
     p = rp(args[1])
     save()
     if not p.exists():
-        sys.exit(1)
+        fail("not found", "SD path not found")
     if "ls_junk" in cfg and args[1] == "/sources":
         print(cfg["ls_junk"])
         sys.exit(0)
@@ -93,8 +120,10 @@ if cmd == "ls":
 
 if cmd == "push":
     src, dst = Path(args[1]), rp(args[2])
-    if not src.exists() or dst.exists():
-        save(); sys.exit(1)
+    if not src.exists():
+        fail("not found", "No such file or directory (os error 2)")
+    if dst.exists():
+        fail("refused", "SD destination already exists")
     if cfg.get("hang_push"):
         dst.write_bytes(b"PARTIAL_INTERRUPTED")
         save()
@@ -104,7 +133,7 @@ if cmd == "push":
     if fails > 0:
         cfg["fail_push_count"] = fails - 1
         dst.write_bytes(b"PARTIAL_DATA")
-        save(); sys.exit(1)
+        fail("general", "file size or SHA-256 mismatch")
     dst.parent.mkdir(parents=True, exist_ok=True)
     dst.write_bytes(src.read_bytes())
     save(); sys.exit(0)
@@ -112,13 +141,13 @@ if cmd == "push":
 if cmd == "replace":
     src, dst = Path(args[2]), rp(args[3])
     if cfg.get("fail_replace_target") == args[3]:
-        save(); sys.exit(1)
+        fail("refused", f"SD path {args[3]} is outside allowed write folder /switch/test")
     fails = cfg.get("fail_replace_count", 0)
     if fails > 0:
         cfg["fail_replace_count"] = fails - 1
-        save(); sys.exit(1)
+        fail("refused", "an application, transfer or startup unlock is active. Close it or wait, then retry")
     if not src.exists() or not dst.exists():
-        save(); sys.exit(1)
+        fail("not found", "SD path not found")
     if cfg.get("wrong_replaces", 0) > 0:  # says it worked, but the card holds something else
         cfg["wrong_replaces"] -= 1
         dst.write_bytes(src.read_bytes()[:-1] + b"?")
@@ -128,8 +157,10 @@ if cmd == "replace":
 
 if cmd == "pull":
     src, dst = rp(args[1]), Path(args[2])
+    if dst.exists():
+        fail("refused", "local destination already exists")
     if not src.exists():
-        save(); sys.exit(1)
+        fail("not found", "SD path not found")
     if cfg.get("corrupt_wim_pull") and args[1].endswith(".wim"):
         dst.write_bytes(b"CORRUPT_WIM_READBACK")
         save(); sys.exit(0)
@@ -139,7 +170,7 @@ if cmd == "pull":
 if cmd == "rm":
     p = rp(args[2])
     if not p.exists():
-        save(); sys.exit(1)
+        fail("not found", "SD path not found")
     p.unlink()
     save(); sys.exit(0)
 
@@ -150,7 +181,7 @@ save(); sys.exit(1)
 """
 
 
-def setup_sandbox(root: Path):
+def setup_sandbox(root: Path, cli):
     home = root / "home"
     for name, data in {"orig/BCD": b"ORIG_BCD_BYTES", "orig/bl31.bin": b"ORIG_BL31_BYTES", "orig/bl33.bin": b"ORIG_BL33_BYTES",
                        "BCD.gpio": TEST_BCD, "fw/bl31.bin": b"TEST_BL31", "fw/bl33.bin": b"TEST_BL33",
@@ -172,6 +203,9 @@ def setup_sandbox(root: Path):
     mockbin.mkdir()
     (mockbin / "sleep").write_text("#!/bin/sh\nexit 0\n")
     (mockbin / "sleep").chmod(0o755)
+    # The real one, but it tells the pretend nx-connect how long it may take.
+    (mockbin / "timeout").write_text(f'#!/bin/sh\nMOCK_LIMIT=$1 exec {shutil.which("timeout")} "$@"\n')
+    (mockbin / "timeout").chmod(0o755)
     (mockbin / "nx-connect").write_text(MOCK_NX)
     (mockbin / "nx-connect").chmod(0o755)
 
@@ -180,6 +214,7 @@ def setup_sandbox(root: Path):
         **os.environ,
         "HOME": str(home),
         "PATH": f"{mockbin}:{os.environ['PATH']}",
+        "MOCK_CLI": cli,
         "MOCK_SD": str(sd),
         "MOCK_STATE": str(state),
         "IOWA_ORIG": str(home / "orig"),
@@ -199,9 +234,9 @@ FILES = {"EFI/Microsoft/Boot/BCD": b"ORIG_BCD_BYTES", "switchroot/iowa-pe/bl31.b
          "switchroot/iowa-pe/bl33.bin": b"ORIG_BL33_BYTES"}
 
 
-def lose_connection(root, step, steps, wrong):
+def lose_connection(root, cli, step, steps, wrong):
     """Lose the connection at every call of perestore.sh and stage.sh (this worker: every steps-th case)."""
-    home, sd, state, env = setup_sandbox(root)
+    home, sd, state, env = setup_sandbox(root, cli)
     (root / "bin/seq").write_text("#!/bin/sh\necho 1 2 3 4 5\n")  # 5 tries to reconnect instead of 400
     (root / "bin/seq").chmod(0o755)
     local = {f: f.read_bytes() for f in home.rglob("*") if f.is_file()}
@@ -275,7 +310,7 @@ def lose_connection(root, step, steps, wrong):
     return number
 
 
-def main():
+def suites(cli):
     # 0. Syntax
     for s in ("stage.sh", "petest.sh", "perestore.sh"):
         r = subprocess.run(["bash", "-n", str(HERE / s)], capture_output=True, text=True)
@@ -283,7 +318,7 @@ def main():
 
     with tempfile.TemporaryDirectory() as td:
         root = Path(td)
-        home, sd, state, env = setup_sandbox(root)
+        home, sd, state, env = setup_sandbox(root, cli)
         before = set(HERE.iterdir())
         bad_tmp = str(root / "deleted-tmpdir-does-not-exist")
 
@@ -389,7 +424,7 @@ def main():
         (sd / "switchroot/iowa-pe/bl33.bin").write_bytes(b"SWAPPED")
         (sd / "sources/gpio.wim").write_bytes(b"STAGED")
         r = run([str(HERE / "perestore.sh"), "gpio.wim"], env, state, {"fail_replace_target": "/switchroot/iowa-pe/bl33.bin"})
-        assert r.returncode == 1 and "FAILED /switchroot/iowa-pe/bl33.bin" in r.stdout, r.stdout
+        assert r.returncode == 1 and "FAILED /switchroot/iowa-pe/bl33.bin" in r.stdout and "outside allowed" in r.stdout, r.stdout
         assert (sd / "EFI/Microsoft/Boot/BCD").read_bytes() == b"ORIG_BCD_BYTES"
         assert (sd / "switchroot/iowa-pe/bl31.bin").read_bytes() == b"ORIG_BL31_BYTES"
         assert not (sd / "sources/gpio.wim").exists()
@@ -426,19 +461,37 @@ def main():
             assert json.loads(state.read_text()).get("calls", []) == [], script
         print("PASS 10: missing backup or setting fails fast without calling nx-connect")
 
-        # 11. The connection is lost at any point, for a moment or for good, or a listing is damaged
+        # 11. No lock screen: nx-connect must get the time to give up by itself and say so
+        (home / "orig/BCD").write_bytes(b"ORIG_BCD_BYTES")
+        for command in [["stage.sh", WIM, "gpio.wim"], ["petest.sh", "BCD.gpio", "fw"], ["perestore.sh", "gpio.wim"]]:
+            r = run([str(HERE / command[0]), *command[1:]], env, state, {"no_lock_screen": True})
+            assert r.returncode == 0 and "lock screen not detected" in r.stdout, r.stdout
+        print("PASS 11: an unlock that finds no lock screen is not cut short")
+
+        # 12. The connection is lost at any point, for a moment or for good, or a listing is damaged
         wrong = []
         for n in range(3):
             (root / f"lose{n}").mkdir()
         with ThreadPoolExecutor(3) as pool:
-            cases = list(pool.map(lambda n: lose_connection(root / f"lose{n}", n, 3, wrong), range(3)))[0]
+            cases = list(pool.map(lambda n: lose_connection(root / f"lose{n}", cli, n, 3, wrong), range(3)))[0]
         assert not wrong, f"{len(wrong)} problems:\n" + "\n".join(sorted(wrong))
-        print(f"PASS 11: connection lost in {cases} ways + damaged listings: no false success, local backups untouched")
+        print(f"PASS 12: connection lost in {cases} ways + damaged listings: no false success, local backups untouched")
 
         after = set(HERE.iterdir())
         assert after == before, f"files left behind: {after - before}"
-        print("ALL 11 MOCK SUITES PASSED")
+        print("ALL 12 MOCK SUITES PASSED")
+
+
+def main():
+    if len(sys.argv) > 1:
+        return suites(sys.argv[1])
+    # Everything against both versions of nx-connect, at the same time.
+    both = {cli: subprocess.Popen([sys.executable, "-B", __file__, cli], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+            for cli in ("0.3.3", "new")}
+    for cli, process in both.items():
+        print(f"--- nx-connect {cli}\n{process.communicate()[0]}", end="", flush=True)
+    return max(process.returncode != 0 for process in both.values())
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())
