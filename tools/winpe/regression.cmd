@@ -28,6 +28,7 @@ pnputil /enum-devices /class HIDClass 2>&1 | log
 echo [6] reading both again| log
 battery-info.exe 2>&1 | log
 call :show IOWA0501\0
+pnputil /enum-drivers 2>&1 | log
 echo [7] done, still running| log
 goto :eof
 :show

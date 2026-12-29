@@ -51,6 +51,15 @@ def touch(log):
         re.search(r"^Status:\s+Started", d, re.M) for d in screen)
 
 
+def installed(log, version):
+    """Windows can keep an older driver, so look at what each of our devices really uses."""
+    store = {name: found.split() for name, found in re.findall(
+        r"^Published Name:\s+(oem\d+\.inf)\n(?:.+\n)*?Driver Version:\s+(.+)", log, re.M)}
+    used = set(re.findall(r"^Driver Name:\s+(oem\d+\.inf)", log, re.M))
+    yield f"Windows uses the drivers of this image ({version})", bool(used) and all(
+        store.get(name) == version.split() for name in used)
+
+
 def temperature(log):
     yield "sensor answered at the start", "sensor as found:" in log and not re.search(r"as found:.*no answer", log)
     # Otherwise an earlier test left its offset behind, and "as found again" only means still wrong.
@@ -78,6 +87,9 @@ def judge(log, version=None):
     if version is not None:
         lines = set(version.split("\n")[:-1])
         checks.append(("the log is from this image", bool(lines) and {x.strip() for x in lines} <= set(log.split("\n"))))
+    build = re.search(r"^build \S+ \w+ (\S+ [\d.]+)$", log, re.M)  # images up to f1ee144 do not say it
+    if build:
+        checks += installed(log, build[1])
     if name == "temperature":
         checks += temperature(log)
     else:
@@ -111,6 +123,17 @@ def self_check():
         assert failed(log, change(version, "log.exe 39", "log.exe 40")) == ["the log is from this image"]
         assert failed(log + "\n*** WINDOWS CRASH d1 0 0 0 0\n*** END\n")[0] == "Windows did not crash"
     assert failed(change(good, "[1] regression", "[1] battery")) == []
+    # shortcut: the driver list is made up from the texts in pnputil.exe, replace it when a console log has one.
+    now = change(good, "build f1ee144 regress", "build 0000000 regress 12/29/2026 1.0.23.0")
+    now = change(now, "[7]", "Microsoft PnP Utility\n\n" + "".join(
+        f"Published Name:     oem{i}.inf\nOriginal Name:      {name}.inf\nProvider Name:      SwitchV2-Iowa-WOA\n"
+        f"Driver Version:     12/29/2026 1.0.23.0\nSigner Name:        SwitchIowaTestSign\n\n"
+        for i, name in enumerate(("tegrai2cspb", "switchbattery", "switchtouchftm4"))) + "[7]")
+    assert failed(now) == []
+    head, tail = now.split("oem1.inf\nOriginal")
+    for log in (head + "oem1.inf\nOriginal" + change(tail, "1.0.23.0", "1.0.22.0", 1),
+                head + "oem7.inf\nOriginal" + tail, now[:now.index("Published")] + "[7] done, still running\n"):
+        assert failed(log) == ["Windows uses the drivers of this image (12/29/2026 1.0.23.0)"], failed(log)
     assert failed("nothing") and failed(good.split("[4]")[0])
 
     mode = "    ModeStatus    REG_DWORD    0x0\n"

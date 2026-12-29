@@ -6,7 +6,9 @@
 
 Both contain only drivers that have already run on the console. IOWA_WDK is the folder that
 build_drivers_linux.sh uses, plus wimlib in tools/ and hivex/ there; WINPE is the unchanged boot.wim.
-The result is a new folder $IOWA_WDK/regress/<commit>; an existing one is never overwritten.
+The result is a new folder $IOWA_WDK/regress/<commit>; an existing one is never overwritten. It is called
+<commit>.partial until every check has passed. Building a commit again gives the same <image>.txt (file hashes);
+the .wim files themselves always differ.
 Judge the logs from the console with check_log.py LOG <folder>/<image>.txt.
 """
 import base64, ctypes, hashlib, os, re, shutil, struct, subprocess, sys
@@ -153,7 +155,10 @@ def build(name, script, files, service, out, base):
         shutil.copyfile(source, parts / target)
     (parts / "trust.reg").write_bytes(trust(base64.b64decode("".join(
         (KIT / "cert/test.crt").read_text().split("-----")[2].split()))).encode("utf-16"))
-    lines = [f"build {out.name} {name}"] + [f"{f} {hashlib.sha256((parts / f).read_bytes()).hexdigest()[:16]}"
+    # The version that the build script gave all drivers, for check_log.py.
+    version = next((re.search(r"^DriverVer *= *(\S+)", f.read_text(), re.M)[1].replace(",", " ")
+                    for f in parts.glob("*.inf")), "")
+    lines = [f"build {out.stem} {name} {version}".rstrip()] + [f"{f} {hashlib.sha256((parts / f).read_bytes()).hexdigest()[:16]}"
                                             for f in sorted(files)]
     (parts / "version.txt").write_bytes("".join(line + "\r\n" for line in lines).encode())
     shutil.copyfile(parts / "version.txt", out / f"{name}.txt")
@@ -217,7 +222,11 @@ def main():
     commit = run("git", "-C", HERE, "rev-parse", "--short", "HEAD").strip()
     if run("git", "-C", HERE, "status", "--porcelain"):
         commit += "-dirty"
-    out = KIT / "regress" / commit
+    done = KIT / "regress" / commit
+    out = done.with_name(commit + ".partial")
+    if done.exists():
+        sys.exit(f"{done} already exists")
+    shutil.rmtree(out, ignore_errors=True)  # left by an interrupted run
     out.mkdir(parents=True)
     run(DRIVERS / "build_drivers_linux.sh", *PACKAGES, "IowaCrashLog", "IowaSensorLog")
     (out / "tools").mkdir()
@@ -237,7 +246,8 @@ def main():
     (out / "SHA256SUMS").write_text(sums)
     report = "\n".join(f"{job[0]}.wim\n  " + "\n  ".join(n) for job, n in zip(jobs, notes)) + "\n"
     (out / "report.txt").write_text(report + sums)
-    print(f"{out}\n{report}{sums}", end="")
+    out.rename(done)
+    print(f"{done}\n{report}{sums}", end="")
 
 
 if __name__ == "__main__":

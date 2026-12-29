@@ -75,11 +75,13 @@ def member(path, algorithm):
 
 
 def catalog(paths):
+    members = seq(*(der for _, der in sorted(member(p, a) for p in paths for a in HASHES)))
+    now = time.gmtime(int(os.environ.get("SOURCE_DATE_EPOCH") or time.time()))
     trust_list = seq(
-        seq(oid(MS + "12.1.1")), octets(os.urandom(16)),
-        tlv(0x17, time.strftime("%y%m%d%H%M%SZ", time.gmtime()).encode()),
+        seq(oid(MS + "12.1.1")), octets(hashlib.sha256(members).digest()[:16]),  # the list's name: same files, same name
+        tlv(0x17, time.strftime("%y%m%d%H%M%SZ", now).encode()),
         seq(oid(MS + "12.1.3"), NULL),
-        seq(*(der for _, der in sorted(member(p, a) for p in paths for a in HASHES))),
+        members,
         tlv(0xA0, seq(seq(oid(MS + "12.2.1"), octets(name_value("OSAttr", "2:10.0"))))))
     return seq(oid("1.2.840.113549.1.7.2"), tlv(0xA0, seq(
         b"\x02\x01\x01", tlv(0x31), seq(oid(MS + "10.1"), tlv(0xA0, trust_list)), tlv(0x31))))

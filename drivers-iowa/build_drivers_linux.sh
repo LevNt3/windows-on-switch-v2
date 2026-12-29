@@ -3,6 +3,8 @@
 #   build_drivers_linux.sh [driver...]      default: all of them, except the test tools IowaCrashLog and IowaSensorLog
 # IOWA_WDK holds the unpacked NuGet packages (Microsoft licence, never commit them):
 #   wdk/ = Microsoft.Windows.WDK.ARM64 10.0.26100.*   sdk/ = Microsoft.Windows.SDK.CPP 10.0.26100.*
+# The same commit always gives the same files. DriverVer is the date and number of the last commit in this folder,
+# 1.0.<number>.0, so Windows takes the newer of two builds. Uncommitted changes: the time now, 1.0.<number>.<minute + 1>.
 # ZIG is the zig program (the "ziglang" pip package has it). Signing needs osslsigncode and openssl.
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -25,6 +27,20 @@ def tree(path):
 json.dump({"version": 0, "case-sensitive": "false",
            "roots": [{"name": p, "type": "directory", "contents": tree(p)} for p in sys.argv[2:]]}, open(sys.argv[1], "w"))
 PY
+
+version=
+export SOURCE_DATE_EPOCH=$(git log -1 --format=%ct -- . 2>/dev/null || true)   # make_cat.py uses it too
+if [ -z "$SOURCE_DATE_EPOCH" ]; then
+    SOURCE_DATE_EPOCH=$(date +%s)
+    echo "no git history here: every driver keeps the DriverVer of its .inf" >&2
+else
+    minute=0
+    if [ -n "$(git status --porcelain -- .)" ]; then
+        SOURCE_DATE_EPOCH=$(date +%s)
+        minute=$((SOURCE_DATE_EPOCH / 60 % 1440 + 1))
+    fi
+    version=$(date -u -d "@$SOURCE_DATE_EPOCH" +%m/%d/%Y),1.0.$(git rev-list --count HEAD -- .).$minute
+fi
 
 cert=$wdk/cert
 if [ ! -e "$cert/test.key" ]; then
@@ -72,17 +88,18 @@ for name; do
         "/imsvc$wdk/wdk/c/Include/wdf/kmdf/1.$minor" "${flags[@]}" "/Fo$obj/$name.obj" -- "$src"
     # Windows refuses the file (code 39, C0000018) without the P (not paged) flags that link.exe sets itself.
     "$zig" lld-link /nologo /driver /subsystem:native,10.0 /machine:arm64 /entry:$entry /nodefaultlib \
-        /release /opt:ref /opt:icf /tsaware:no /merge:.impcall=.rdata \
+        /release "/timestamp:$SOURCE_DATE_EPOCH" /opt:ref /opt:icf /tsaware:no /merge:.impcall=.rdata \
         /section:.text,ERP /section:.rdata,RP /section:.data,RWP /section:.pdata,RP /section:INIT,ERD "/out:$obj/$name.sys" "$obj/$name.obj" \
         "$lib/ntoskrnl.lib" "$lib/hal.lib" \
         "$lib/bufferoverflowfastfailk.lib" "${libs[@]}"
     rm -f "$out/$name".{sys,cat}
-    "$sign" sign -certs "$cert/test.crt" -key "$cert/test.key" -h sha256 -ph \
+    "$sign" sign -certs "$cert/test.crt" -key "$cert/test.key" -h sha256 -time "$SOURCE_DATE_EPOCH" -ph \
         -in "$obj/$name.sys" -out "$out/$name.sys" >/dev/null
     [ -e "${src%.*}.inf" ] || { echo "$out/$name.sys"; continue; }
-    sed 's/\r*$/\r/' "${src%.*}.inf" > "$out/$name.inf"
+    sed "s/\r*\$/\r/${version:+; s|^\(DriverVer *= *\)[^\r]*|\1$version|}" "${src%.*}.inf" > "$out/$name.inf"
+    grep "^DriverVer.*$version" "$out/$name.inf" >/dev/null || { echo "$name.inf has no DriverVer" >&2; exit 1; }
     python3 make_cat.py "$obj/$name.cat" "$out/$name.sys" "$out/$name.inf"
-    "$sign" sign -certs "$cert/test.crt" -key "$cert/test.key" -h sha256 \
+    "$sign" sign -certs "$cert/test.crt" -key "$cert/test.key" -h sha256 -time "$SOURCE_DATE_EPOCH" \
         -in "$obj/$name.cat" -out "$out/$name.cat" >/dev/null
     # The catalog must be signed and list both files. osslsigncode cannot hash an INF, so look that one up.
     "$sign" verify -CAfile "$cert/test.crt" -catalog "$out/$name.cat" "$out/$name.sys" > "$obj/verify.log" 2>&1 ||
