@@ -6,17 +6,17 @@ UEFI Interactive Shell v2.2
 Starting Windows Boot Manager
 
 [1] regression test, Windows is up
-build f1ee144 regress
-IowaCrashLog.sys 5294d673b1a0ddef
-SwitchBattery.cat eccaa7a75cf7c5ab
-SwitchBattery.inf 59908183a7975386
-SwitchBattery.sys e0c49e26217f63a6
-SwitchTouchFtm4.cat 311e90743b99acb8
-SwitchTouchFtm4.inf b490570f3db88907
-SwitchTouchFtm4.sys aee7910467a4337e
-TegraI2cSpb.cat 00abdda4f6fa2e9e
-TegraI2cSpb.inf d2614b63c5eba11c
-TegraI2cSpb.sys 5b3d34e508fe10c6
+build b5fc6a2 regress 12/29/2026 1.0.25.0
+IowaCrashLog.sys b0991dbf06a8fbae
+SwitchBattery.cat 7da3e3a557f30960
+SwitchBattery.inf d3c8ed542847af6c
+SwitchBattery.sys 4818f44b0669ca39
+SwitchTouchFtm4.cat f0d1c0e4b45d8ba0
+SwitchTouchFtm4.inf 73a511e9e57645fc
+SwitchTouchFtm4.sys 836b84c257cced42
+TegraI2cSpb.cat d4083e2c270ccc05
+TegraI2cSpb.inf 35979ffec0c5cb0f
+TegraI2cSpb.sys ecca9133205ad492
 battery-info.exe a4cdef9cd9a63d35
 log.exe 39a1a33b76b4bcb1
 touch-keys.exe 6eab62a96e698898
@@ -35,11 +35,11 @@ DrvLoad: Successfully loaded SwitchBattery.inf.
 IOWA0301\0
 Status:                     Started
 Driver Name:                oem1.inf
-battery: design 17267 mWh, full 16705 mWh, 109 cycles
-battery: 35.6 C
-battery: 16705 mWh, 4202 mV, 684 mW, state 5
-battery: 16705 mWh, 4203 mV, 743 mW, state 5
-battery: 16709 mWh, 4200 mV, 764 mW, state 5
+battery: design 17267 mWh, full 16738 mWh, 117 cycles
+battery: 35.4 C
+battery: 15943 mWh, 4200 mV, 1701 mW, state 5
+battery: 15943 mWh, 4203 mV, 1937 mW, state 5
+battery: 15943 mWh, 4200 mV, 1680 mW, state 5
 [4] loading the touch driver
 DrvLoad: Successfully loaded SwitchTouchFtm4.inf.
 
@@ -77,12 +77,38 @@ Status:                     Started
 Driver Name:                oem2.inf
 
 [6] reading both again
-battery: design 17267 mWh, full 16705 mWh, 109 cycles
-battery: 35.6 C
-battery: 16709 mWh, 4201 mV, 512 mW, state 5
-battery: 16709 mWh, 4204 mV, 773 mW, state 5
-battery: 16712 mWh, 4203 mV, 487 mW, state 5
+battery: design 17267 mWh, full 16738 mWh, 117 cycles
+battery: 35.4 C
+battery: 15950 mWh, 4202 mV, 1508 mW, state 5
+battery: 15950 mWh, 4203 mV, 1824 mW, state 5
+battery: 15954 mWh, 4201 mV, 1663 mW, state 5
 IOWA0501\0
 Status:                     Started
 Driver Name:                oem2.inf
+Microsoft PnP Utility
+
+Published Name:     oem1.inf
+Original Name:      switchbattery.inf
+Provider Name:      SwitchV2-Iowa-WOA
+Class Name:         Battery
+Class GUID:         {72631e54-78a4-11d0-bcf7-00aa00b7b32a}
+Driver Version:     12/29/2026 1.0.25.0
+Signer Name:        Unknown
+
+Published Name:     oem2.inf
+Original Name:      switchtouchftm4.inf
+Provider Name:      SwitchV2-Iowa-WOA
+Class Name:         HIDClass
+Class GUID:         {745a17a0-74d3-11d0-b6fe-00a0c90f57da}
+Driver Version:     12/29/2026 1.0.25.0
+Signer Name:        Unknown
+
+Published Name:     oem0.inf
+Original Name:      tegrai2cspb.inf
+Provider Name:      SwitchV2-Iowa-WOA
+Class Name:         System
+Class GUID:         {4d36e97d-e325-11ce-bfc1-08002be10318}
+Driver Version:     12/29/2026 1.0.25.0
+Signer Name:        Unknown
+
 [7] done, still running

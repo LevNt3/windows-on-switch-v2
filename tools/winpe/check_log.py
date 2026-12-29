@@ -4,7 +4,7 @@
 The first step in the log names the test: "battery test", "regression test" (battery and touch) or
 "temperature test". Prints one line per check. Exit code: 0 all passed, 1 something failed.
 
---self-check uses testdata/: logs from the console (f1ee144, 2026-12-28), without most firmware lines and with
+--self-check uses testdata/: logs from the console (b5fc6a2 of 2026-12-29 and f1ee144 of 2026-12-28), without most firmware lines and with
 the numbers in the VHF device names set to 0.
 """
 import pathlib, re, sys
@@ -119,21 +119,15 @@ def self_check():
     for log in good, heat:
         version = log[log.index("\nbuild ") + 1:log.index("[2]")].replace("\n", "\r\n")
         assert failed(log, version) == [] == failed(log.replace("\n", "\r\n"), version)
-        assert failed(log, change(version, "build f1ee144", "build 0000000")) == ["the log is from this image"]
+        assert failed(log, version.replace("build ", "build 0")) == ["the log is from this image"]
         assert failed(log, change(version, "log.exe 39", "log.exe 40")) == ["the log is from this image"]
         assert failed(log + "\n*** WINDOWS CRASH d1 0 0 0 0\n*** END\n")[0] == "Windows did not crash"
     assert failed(change(good, "[1] regression", "[1] battery")) == []
-    # shortcut: the driver list is made up from the texts in pnputil.exe, replace it when a console log has one.
-    now = change(good, "build f1ee144 regress", "build 0000000 regress 12/29/2026 1.0.23.0")
-    now = change(now, "[7]", "Microsoft PnP Utility\n\n" + "".join(
-        f"Published Name:     oem{i}.inf\nOriginal Name:      {name}.inf\nProvider Name:      SwitchV2-Iowa-WOA\n"
-        f"Driver Version:     12/29/2026 1.0.23.0\nSigner Name:        SwitchIowaTestSign\n\n"
-        for i, name in enumerate(("tegrai2cspb", "switchbattery", "switchtouchftm4"))) + "[7]")
-    assert failed(now) == []
-    head, tail = now.split("oem1.inf\nOriginal")
-    for log in (head + "oem1.inf\nOriginal" + change(tail, "1.0.23.0", "1.0.22.0", 1),
-                head + "oem7.inf\nOriginal" + tail, now[:now.index("Published")] + "[7] done, still running\n"):
-        assert failed(log) == ["Windows uses the drivers of this image (12/29/2026 1.0.23.0)"], failed(log)
+    head, tail = good.split("oem1.inf\nOriginal")
+    for log in (head + "oem1.inf\nOriginal" + change(tail, "1.0.25.0", "1.0.24.0", 1),
+                head + "oem7.inf\nOriginal" + tail, good[:good.index("Published")] + "[7] done, still running\n"):
+        assert failed(log) == ["Windows uses the drivers of this image (12/29/2026 1.0.25.0)"], failed(log)
+    assert failed(change(good, " 12/29/2026 1.0.25.0\nIowa", "\nIowa")) == []  # images up to f1ee144
     assert failed("nothing") and failed(good.split("[4]")[0])
 
     mode = "    ModeStatus    REG_DWORD    0x0\n"
@@ -151,9 +145,9 @@ def self_check():
         (change(good, "HID-compliant touch screen", "HID-compliant device"), screen),
         (re.sub(r"Instance ID: +(HID|VHF)\\(.+\n)+\n", "", good), screen),
         (change(good, "design 17267", "design 15947"), "capacities come from the chip"),
-        (change(good, "full 16705", "full 16000", 1), "capacities are the same every time"),
-        (change(good, "battery: design 17267 mWh, full 16705 mWh, 109 cycles\n", "", 1), "battery answered 2 times"),
-        (change(good, "battery: 16705 mWh, 4202 mV, 684 mW, state 5\n", ""), "6 readings"),
+        (change(good, "full 16738", "full 16000", 1), "capacities are the same every time"),
+        (change(good, "battery: design 17267 mWh, full 16738 mWh, 117 cycles\n", "", 1), "battery answered 2 times"),
+        (change(good, "battery: 15943 mWh, 4203 mV, 1937 mW, state 5\n", ""), "6 readings"),
         (change(good, "[7]", "battery: error 1f\n[7]"), "no battery error"),
         (change(good, "4202 mV", "0 mV"), "voltage and charge are possible"),
         (change(good, "[7] done, still running\n", ""), "the last step was reached"),

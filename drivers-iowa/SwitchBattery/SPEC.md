@@ -51,6 +51,6 @@ Each read during the start (`DevName`, `DesignCap`, `FullCap`) is tried up to th
 
 `tools/test_drivers.c` (`battery_start`) runs this on the simulated I2C controller with no answer, a lost bus and a hanging bus, each for one, two, three and all further transfers. This has not been tested with a real fault on the console.
 
-Later reads are also tried up to three times. If the gauge still does not answer, Windows gets `STATUS_IO_DEVICE_ERROR`: I2C's own `STATUS_NO_SUCH_DEVICE` would tell `battc.sys` that the battery was taken out. This was added after `f1ee144` and has not run on the console.
+Later reads are also tried up to three times. If the gauge still does not answer, Windows gets `STATUS_IO_DEVICE_ERROR`: I2C's own `STATUS_NO_SUCH_DEVICE` would tell `battc.sys` that the battery was taken out. This was added after `f1ee144`. With it, `b5fc6a2` gave six good readings on the console on 2026-12-29; no read failed, so the error itself has not been seen.
 
 On 2026-12-28 this start code (`f1ee144`) ran on `HAD-001` in WinPE: both capacities came from the gauge (design 17267 mWh, full 16705 mWh), and six readings over two calls gave 16705 to 16712 mWh at 4200 to 4204 mV while charging, without an error.

@@ -51,6 +51,6 @@ Each start writes once whether finger mode (`0xC3`) got through. `reg query HKLM
 
 `tools/test_drivers.c` (`touch_start`) runs this on the simulated I2C controller with no answer, a lost bus and a hanging bus, each for one, two, three and all further transfers. This has not been tested with a real fault on the console.
 
-A failed read while polling can lose the event that a finger was lifted. A finger without any event in the next 30 polls (0.3 s, longer on a hanging bus) is therefore reported as lifted, and comes back when it moves. So a finger held still can be lifted by mistake, but only after a failed read. `tools/test_touch.c` tests this; it was added after `f1ee144` and has not run on the console.
+A failed read while polling can lose the event that a finger was lifted. A finger without any event in the next 30 polls (0.3 s, longer on a hanging bus) is therefore reported as lifted, and comes back when it moves. So a finger held still can be lifted by mistake, but only after a failed read. `tools/test_touch.c` tests this. A driver with it (`b5fc6a2`) started on the console on 2026-12-29, but nobody touched the screen.
 
 On 2026-12-28 this start code (`f1ee144`) ran on `HAD-001` in WinPE: `ModeStatus` was 0 and Windows started the `HID-compliant touch screen`. Nobody touched the screen in that run; typing was tested with an earlier version.
