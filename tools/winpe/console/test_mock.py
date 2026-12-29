@@ -512,9 +512,52 @@ def suites(cli):
         print("ALL 13 MOCK SUITES PASSED")
 
 
+def check_kit():
+    """check_kit.sh accepts these scripts, finds old ones and never starts nx-connect."""
+    with tempfile.TemporaryDirectory() as td:
+        root = Path(td)
+        (root / "orig").mkdir()
+        for name, text in ("nx-old", ""), ("nx-new", "NX_ALLOW_DIR"):
+            (root / name).write_text(f"#!/bin/sh\ntouch {root}/started\n# {text}\n")
+            (root / name).chmod(0o755)
+        for name in "BCD", "bl31.bin", "bl33.bin":
+            (root / "orig" / name).write_text(name)
+        sums = subprocess.run(["sha256sum", "BCD", "bl31.bin", "bl33.bin"], cwd=root / "orig", capture_output=True, text=True).stdout
+        (root / "orig/SHA256SUMS").write_text(sums)
+
+        def check(want, host, script=None, a="", b=""):
+            kit = root / "kit"
+            shutil.rmtree(kit, ignore_errors=True)
+            kit.mkdir()
+            for name in "stage.sh", "petest.sh", "perestore.sh":
+                text = (HERE / name).read_text()
+                assert name != script or a in text
+                (kit / name).write_text(text.replace(a, b) if name == script else text)
+            r = subprocess.run([str(HERE / "check_kit.sh"), str(kit), str(root / host)], capture_output=True, text=True,
+                               env={"PATH": os.environ["PATH"], "IOWA_ORIG": str(root / "orig")})
+            assert r.returncode == want and ("OLD " in r.stdout) == (script is not None), r.stdout + r.stderr
+
+        for host, code in ("nx-old", 0), ("nx-new", 1):
+            check(0, host)
+            for script in "stage.sh", "petest.sh", "perestore.sh":
+                check(code, host, script, "lim=90 nx unlock", "nx unlock")
+            check(code, host, "petest.sh", "${lim:-60}", "60")
+            check(code, host, "stage.sh", "for v in NX_ALLOW_DIR", "# for v in NX_ALLOW_DIR")
+            check(code, host, "petest.sh", "for v in NX_ALLOW_DIR", "# for v in NX_ALLOW_DIR")
+            check(code, host, "perestore.sh", "lim=${NX_LIMIT_RATE", "# lim=${NX_LIMIT_RATE")
+        (root / "orig/SHA256SUMS").write_text(sums.splitlines()[0] + "\n")
+        check(1, "nx-old")
+        (root / "orig/SHA256SUMS").write_text(sums)
+        (root / "orig/bl33.bin").write_text("damaged")
+        check(1, "nx-old")
+        assert not (root / "started").exists(), "nx-connect was started"
+    print("PASS check_kit.sh")
+
+
 def main():
     if len(sys.argv) > 1:
         return suites(sys.argv[1])
+    check_kit()
     # Everything against both versions of nx-connect, at the same time.
     both = {cli: subprocess.Popen([sys.executable, "-B", __file__, cli], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
             for cli in ("0.3.3", "new")}

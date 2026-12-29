@@ -8,6 +8,7 @@ These scripts put a test image on the SD card over USB, run it, and put the orig
 | `petest.sh <test BCD> <firmware folder>` | Swaps the `BCD`, then runs `port-test.py` and passes on its exit code. |
 | `perestore.sh [name ...]` | Puts the original `BCD`, `bl31.bin` and `bl33.bin` back, compares them, and deletes the named images. |
 | `make_test_bcd.py <BCD> <new file>` | Makes the test `BCD`: starts `\sources\gpio.wim`, `testsigning` on. |
+| `check_kit.sh [folder] [nx-connect]` | Checks, without running them, that the scripts, `nx-connect` and saved boot files fit together. |
 
 ## Test the scripts
 
@@ -58,6 +59,33 @@ export IOWA_ORIG=/path/to/orig PORT_TEST=/path/to/port-test.py
 ```
 
 Always run `perestore.sh`, also after a failed test. Then judge the log with [`check_log.py`](../check_log.py).
+
+## Move an older copy of these scripts to the later nx-connect
+
+Copies made before `bbfdf14` stop `unlock` after 60 s and do not know `NX_ALLOW_DIR` and `NX_LIMIT_RATE`. They work with 0.3.3, not safely with the later host. Both hosts call themselves 0.3.3, so do not go by the version number. Do not patch the old copy. Leave it as it is, for the way back, and use these scripts with its files.
+
+Do steps 1 to 4 before the new host is installed. They need no Switch.
+
+1. **Finish first.** No test image may be on the card and the original boot files must be back: the last `perestore.sh` ended with exit code 0.
+2. **Keep the old program and the old scripts** (`old-kit` and `kit-backup` stand for your own folders):
+   ```bash
+   mkdir kit-backup
+   cp -p "$(command -v nx-connect)" kit-backup/nx-connect-old
+   cp -a old-kit kit-backup/scripts
+   diff -r old-kit kit-backup/scripts && cmp "$(command -v nx-connect)" kit-backup/nx-connect-old && echo saved
+   ```
+3. **Collect the originals** in one new folder, as copies. An older copy may take the `BCD` and the firmware from two places: look at `ORIG_BCD=` and `r=` in its `perestore.sh`. Compare them with any checksums you noted when they were saved, then write `SHA256SUMS` as in step 5 of the setup. The test `BCD`, test firmware and images can stay where they are: `petest.sh` and `stage.sh` now take their full paths.
+4. **Dry run:**
+   ```bash
+   export IOWA_ORIG=/path/to/orig
+   ./check_kit.sh old-kit              # shows what is old
+   ./check_kit.sh . /path/to/new/nx-connect   # must end with "Safe together."
+   ./test_mock.py                      # both hosts, pretend console
+   ```
+5. **Install the new host**, then run `./check_kit.sh` once more. It now checks the installed program. The module on the Switch does not have to change at the same time.
+6. **First real run:** one image that has passed before, with somebody near the console.
+
+**Way back:** run `perestore.sh` of this folder first if a test was started. It works with both hosts. Then copy `kit-backup/nx-connect-old` over the installed program and run `./check_kit.sh old-kit`. Only then use the old scripts again.
 
 ## If something goes wrong
 
