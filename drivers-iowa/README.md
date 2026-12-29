@@ -39,4 +39,6 @@ Run from a **Visual Studio 2022 + Windows 11 WDK** PowerShell prompt inside `dri
 .\inject_drivers_offline.ps1 -WindowsRoot W:\ -DriverDir .\out\ARM64 -EspRoot S:\
 ```
 
+Both this script and `tools\prepare_win11_23h2_iowa.ps1` install only `TegraI2cSpb`, `SwitchBattery` and `SwitchTouchFtm4`, not everything in the folder: Windows would start the other drivers by itself, and they switch pins, 5 V or clocks, or are unfinished. `-Drivers` changes the list.
+
 If you have extracted your own console's Broadcom Bluetooth firmware patchram (`BCM4356A3.hcd`), pass `-BcmFirmwareHcd path\to\BCM4356A3.hcd` to stage it into `W:\Windows\System32\drivers\SwitchBt\BCM4356A3.hcd`. Never commit proprietary firmware blobs into git.

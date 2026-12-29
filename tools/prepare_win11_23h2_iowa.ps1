@@ -37,6 +37,10 @@ param(
 
     [string]$DriverDir = "",
 
+    # Only these are installed. The others start with Windows and switch pins, 5 V or clocks, or are unfinished:
+    # add one only after it has been approved and tested on the console (AGENTS.md).
+    [string[]]$Drivers = @("TegraI2cSpb", "SwitchBattery", "SwitchTouchFtm4"),
+
     [ValidateSet("SD", "USB")]
     [string]$TargetMedia = "USB",
 
@@ -126,9 +130,12 @@ if ($FirmwareOutDir) {
         }
     }
 }
-if ($DriverDir -and (-not (Test-Path -LiteralPath $DriverDir -PathType Container) -or
-    -not (Get-ChildItem -LiteralPath $DriverDir -Filter *.inf -File -Recurse | Select-Object -First 1))) {
-    throw "No driver INF files found in $DriverDir"
+if ($DriverDir) {
+    foreach ($name in $Drivers) {
+        if (-not (Test-Path -LiteralPath (Join-Path $DriverDir "$name\$name.inf") -PathType Leaf)) {
+            throw "Driver package not found: $DriverDir\$name\$name.inf"
+        }
+    }
 }
 
 Write-Host "[2/6] Verifying target disk #$DiskNumber..." -ForegroundColor Cyan
@@ -184,10 +191,12 @@ if ($LASTEXITCODE -ne 0) {
 }
 
 if ($DriverDir) {
-    Write-Host "      Injecting unsigned/test-signed ARM64 KMDF drivers from $DriverDir..."
-    & dism.exe /English /Image:"$WinRoot\" /Add-Driver /Driver:"$DriverDir" /Recurse /ForceUnsigned
-    if ($LASTEXITCODE -ne 0) {
-        throw "DISM Add-Driver failed with exit code $LASTEXITCODE"
+    Write-Host "      Injecting unsigned/test-signed ARM64 KMDF drivers from ${DriverDir}: $($Drivers -join ', ')..."
+    foreach ($name in $Drivers) {
+        & dism.exe /English /Image:"$WinRoot\" /Add-Driver /Driver:"$DriverDir\$name\$name.inf" /ForceUnsigned
+        if ($LASTEXITCODE -ne 0) {
+            throw "DISM Add-Driver failed for $name with exit code $LASTEXITCODE"
+        }
     }
 }
 

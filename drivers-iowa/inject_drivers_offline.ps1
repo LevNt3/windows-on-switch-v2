@@ -3,7 +3,7 @@
 .SYNOPSIS
     Injects compiled Switch V2 (Iowa) ARM64 driver packages into an offline Windows 11 partition.
 .DESCRIPTION
-    Runs DISM /Add-Driver /Recurse /ForceUnsigned against a mounted Windows 11 23H2 ARM64
+    Runs DISM /Add-Driver /ForceUnsigned for each driver in -Drivers against a mounted Windows 11 23H2 ARM64
     system partition, optionally stages console-extracted Broadcom BCM4356A3 Bluetooth HCD
     firmware, and verifies/enables testsigning + nointegritychecks in the ESP BCD store.
 .EXAMPLE
@@ -15,6 +15,10 @@ param(
     [string]$WindowsRoot,
 
     [string]$DriverDir = ".\out\ARM64",
+
+    # Only these are installed. The others start with Windows and switch pins, 5 V or clocks, or are unfinished:
+    # add one only after it has been approved and tested on the console (AGENTS.md).
+    [string[]]$Drivers = @("TegraI2cSpb", "SwitchBattery", "SwitchTouchFtm4"),
 
     [string]$EspRoot = "",
 
@@ -43,15 +47,18 @@ if (-not (Test-Path $DriverDirFull)) {
     throw "Driver staging directory not found: $DriverDirFull (run build_drivers_arm64.ps1 first)."
 }
 
-$InfList = Get-ChildItem -Path $DriverDirFull -Recurse -Filter "*.inf" -ErrorAction SilentlyContinue
-if (-not $InfList -or $InfList.Count -eq 0) {
-    throw "No .inf driver packages found under $DriverDirFull."
+foreach ($name in $Drivers) {
+    if (-not (Test-Path (Join-Path $DriverDirFull "$name\$name.inf"))) {
+        throw "Driver package not found: $DriverDirFull\$name\$name.inf"
+    }
 }
 
-Write-Host "[1/4] Found $($InfList.Count) driver INF(s) under $DriverDirFull. Injecting via DISM..."
-& dism.exe /English "/Image:$WinRootClean\" /Add-Driver "/Driver:$DriverDirFull" /Recurse /ForceUnsigned | Out-Host
-if ($LASTEXITCODE -ne 0) {
-    throw "DISM /Add-Driver failed with exit code $LASTEXITCODE"
+Write-Host "[1/4] Injecting $($Drivers -join ', ') from $DriverDirFull via DISM..."
+foreach ($name in $Drivers) {
+    & dism.exe /English "/Image:$WinRootClean\" /Add-Driver "/Driver:$DriverDirFull\$name\$name.inf" /ForceUnsigned | Out-Host
+    if ($LASTEXITCODE -ne 0) {
+        throw "DISM /Add-Driver failed for $name with exit code $LASTEXITCODE"
+    }
 }
 
 Write-Host "[2/4] Listing injected third-party drivers in offline image..."
