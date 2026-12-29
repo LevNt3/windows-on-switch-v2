@@ -74,6 +74,13 @@ int Max17050Read(void *Ctx, u8_t Reg, u16_t *Value)
     return SwBatReadReg16(((PSWBAT_DEVICE)Ctx)->GaugeTarget, Reg, Value);
 }
 
+static NTSTATUS SwBatRead(PSWBAT_DEVICE Dev, UCHAR Reg, USHORT *Value)
+{
+    NTSTATUS status = Max17050ReadRetry(Dev, Reg, Value);
+    /* I2C says this when the chip does not answer. For battc.sys it means that the battery was taken out. */
+    return status == STATUS_NO_SUCH_DEVICE ? STATUS_IO_DEVICE_ERROR : status;
+}
+
 static NTSTATUS OpenResHubTarget(WDFDEVICE Device, LARGE_INTEGER ConnId, WDFIOTARGET *OutTarget)
 {
     WDF_OBJECT_ATTRIBUTES attrs;
@@ -145,7 +152,7 @@ NTSTATUS SwBatQueryInformation(
         info.DefaultAlert1        = dev->DesignCapMwh / 10u; /* 10% */
         info.DefaultAlert2        = dev->DesignCapMwh / 20u; /* 5% */
         info.CriticalBias         = 0;
-        if (NT_SUCCESS(SwBatReadReg16(dev->GaugeTarget, MAX17050_REG_CYCLES, &raw))) {
+        if (NT_SUCCESS(SwBatRead(dev, MAX17050_REG_CYCLES, &raw))) {
             info.CycleCount = raw;
         }
         RtlCopyMemory(Buffer, &info, sizeof(info));
@@ -155,7 +162,7 @@ NTSTATUS SwBatQueryInformation(
     case BatteryTemperature: {
         ULONG tenthsK;
         if (BufferLength < sizeof(ULONG)) return STATUS_BUFFER_TOO_SMALL;
-        status = SwBatReadReg16(dev->GaugeTarget, MAX17050_REG_TEMP, &raw);
+        status = SwBatRead(dev, MAX17050_REG_TEMP, &raw);
         if (!NT_SUCCESS(status)) return status;
         tenthsK = (ULONG)Max17050RawToTenthsKelvin((s16_t)raw);
         RtlCopyMemory(Buffer, &tenthsK, sizeof(tenthsK));
@@ -166,8 +173,8 @@ NTSTATUS SwBatQueryInformation(
         ULONG seconds = BATTERY_UNKNOWN_TIME;
         USHORT tte = 0;
         if (BufferLength < sizeof(ULONG)) return STATUS_BUFFER_TOO_SMALL;
-        if (NT_SUCCESS(SwBatReadReg16(dev->GaugeTarget, MAX17050_REG_CURRENT, &raw)) && ((s16_t)raw) < 0 &&
-            NT_SUCCESS(SwBatReadReg16(dev->GaugeTarget, MAX17050_REG_TTE, &tte)) && tte != 0xFFFFu) {
+        if (NT_SUCCESS(SwBatRead(dev, MAX17050_REG_CURRENT, &raw)) && ((s16_t)raw) < 0 &&
+            NT_SUCCESS(SwBatRead(dev, MAX17050_REG_TTE, &tte)) && tte != 0xFFFFu) {
             seconds = ((ULONG)tte * 5625u) / 1000u;
         }
         RtlCopyMemory(Buffer, &seconds, sizeof(seconds));
@@ -215,14 +222,14 @@ NTSTATUS SwBatQueryStatus(_In_ PVOID Context, _In_ ULONG BatteryTag, _Out_ PBATT
         return STATUS_NO_SUCH_DEVICE;
     }
 
-    status = SwBatReadReg16(dev->GaugeTarget, MAX17050_REG_VCELL, &rawVcell);
+    status = SwBatRead(dev, MAX17050_REG_VCELL, &rawVcell);
     if (!NT_SUCCESS(status)) return status;
-    status = SwBatReadReg16(dev->GaugeTarget, MAX17050_REG_REPCAP, &rawCap);
+    status = SwBatRead(dev, MAX17050_REG_REPCAP, &rawCap);
     if (!NT_SUCCESS(status)) return status;
-    status = SwBatReadReg16(dev->GaugeTarget, MAX17050_REG_CURRENT, &rawCurr);
+    status = SwBatRead(dev, MAX17050_REG_CURRENT, &rawCurr);
     if (!NT_SUCCESS(status)) return status;
     /* A failed read must not look like 0 %: Windows shuts down on BATTERY_CRITICAL. */
-    status = SwBatReadReg16(dev->GaugeTarget, MAX17050_REG_REPSOC, &rawSoc);
+    status = SwBatRead(dev, MAX17050_REG_REPSOC, &rawSoc);
     if (!NT_SUCCESS(status)) return status;
 
     vcellMv = Max17050RawToMv(rawVcell);

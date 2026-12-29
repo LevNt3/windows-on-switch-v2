@@ -351,7 +351,7 @@ static struct {
     _Alignas(4) UCHAR regs[0x100];
     UCHAR address, chip[256], point, first;
     ULONG tx[8], rx[8], word, header, status, bit_us;
-    int tx_count, rx_count, size, done, go, busy, running, waited, open, halted, cut, stuck, clear, bytes, deaf;
+    int tx_count, rx_count, size, done, go, busy, running, waited, open, halted, cut, stuck, clear, bytes, deaf, flags_stay;
     unsigned long long at, stop;
     int soc, board; // real temperatures, in sixteenths of a degree
     int wrote[256];
@@ -456,7 +456,7 @@ static ULONG bus_read(volatile ULONG *reg) {
     case TEGRA_I2C_FIFO_STATUS: return (ULONG)(8 - bus.tx_count) << 4 | (ULONG)bus.rx_count;
     case TEGRA_I2C_INT_STATUS: return bus.status;
     case TEGRA_I2C_RX_FIFO: return bus_pop(bus.rx, &bus.rx_count);
-    default: return 0; // flush and configuration load are done at once
+    default: return bus.flags_stay ? ~0u : 0; // normally flush and configuration load are done at once
     }
 }
 
@@ -466,7 +466,7 @@ static void bus_write(volatile ULONG *reg, ULONG value) {
     case TEGRA_I2C_FIFO_CONTROL: bus.tx_count = bus.rx_count = bus.halted = 0; break;
     case TEGRA_I2C_BUS_CLEAR_CONFIG: bus.clear = value & I2C_BUS_CLEAR_ENABLE; break;
     case TEGRA_I2C_CONFIG_LOAD:
-        if (bus.clear) { bus.clear = bus.stuck = bus.cut = 0; bus.status |= I2C_INT_BUS_CLEAR_DONE; }
+        if (bus.clear) { bus.clear = bus.stuck = bus.cut = 0; if (!bus.flags_stay) bus.status |= I2C_INT_BUS_CLEAR_DONE; }
         break;
     case TEGRA_I2C_CNFG:
         if (value & I2C_CNFG_PACKET_MODE_GO) { bus.go = 1; break; }
@@ -532,6 +532,14 @@ static void i2c(void) {
     bus_reset(0x36);
     bus.rx_count = 3; bus.tx_count = 2; bus.status = ~0u; bus.chip[9] = 0x77;
     assert(TegraI2cPacketTransfer(&i2c1, 0x36, out, 1, in, 1, &done) == STATUS_SUCCESS && in[0] == 0x77);
+    // Flags that never change (flush, configuration load, bus clear) cost a little time, but nothing waits forever.
+    bus_reset(0x36);
+    bus.flags_stay = 1; bus.chip[9] = 0x66;
+    assert(TegraI2cPacketTransfer(&i2c1, 0x36, out, 1, in, 1, &done) == STATUS_SUCCESS && in[0] == 0x66 && bus_us < 1000);
+    fail_at = bus_transfers + 1; fail_until = fail_at + 1; fail_byte = 0; fail_kind = BUS_HANGS;
+    assert(TegraI2cPacketTransfer(&i2c1, 0x36, out, 1, in, 1, &done) == STATUS_IO_DEVICE_ERROR);
+    assert(bus_us < TEGRA_I2C_POLL_TIMEOUT_US + 4000);
+    assert(TegraI2cPacketTransfer(&i2c1, 0x36, out, 1, in, 1, &done) == STATUS_SUCCESS && in[0] == 0x66);
     // Impossible lengths never reach the controller.
     bus_reset(0x36);
     assert(TegraI2cPacketTransfer(&i2c1, 0x36, out, 33, 0, 0, &done) == STATUS_INVALID_PARAMETER && !done);

@@ -116,9 +116,13 @@ VOID Ftm4EvtWorkItem(_In_ WDFWORKITEM WorkItem)
     UCHAR raw[FTM4_EVENT_SIZE];
     ULONG i;
 
+    if (Ftm4LiftDoubtful(dev->Slots)) {
+        Ftm4SubmitHidReport(dev);
+    }
     for (i = 0; i < FTM4_MAX_BATCH_EVENTS; ++i) {
         FTM4_DECODED_EVENT ev;
         if (!NT_SUCCESS(Ftm4SpbWriteRead(dev->I2cTarget, &evCmd, 1, raw, sizeof(raw)))) {
+            Ftm4ReadFailed(dev->Slots);
             break;
         }
         Ftm4DecodeEvent(raw, &ev);

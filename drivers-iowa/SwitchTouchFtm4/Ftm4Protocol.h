@@ -133,6 +133,7 @@ typedef struct _FTM4_HID_TOUCH_REPORT {
 typedef struct _FTM4_SLOT {
     int   Active;
     int   Lifted;   /* reported once with TipSwitch 0 */
+    int   Doubt;    /* polls until it is lifted if no event comes, 0 = no doubt */
     u16_t X;
     u16_t Y;
 } FTM4_SLOT;
@@ -143,6 +144,7 @@ static __inline int Ftm4ApplyEvent(FTM4_SLOT Slots[FTM4_MAX_CONTACTS], const FTM
     FTM4_SLOT *slot;
     if (Ev->Slot >= FTM4_MAX_CONTACTS) return 0;
     slot = &Slots[Ev->Slot];
+    slot->Doubt = 0;
     if (Ev->TipSwitch) {
         slot->Active = 1;
         slot->Lifted = 0;
@@ -154,6 +156,29 @@ static __inline int Ftm4ApplyEvent(FTM4_SLOT Slots[FTM4_MAX_CONTACTS], const FTM
     slot->Active = 0;
     slot->Lifted = 1;
     return 1;
+}
+
+#define FTM4_DOUBT_POLLS                30 /* 0.3 s */
+
+/* A failed read can lose the event that a finger was lifted, and Windows would hold it down until the next touch. */
+static __inline void Ftm4ReadFailed(FTM4_SLOT Slots[FTM4_MAX_CONTACTS])
+{
+    u8_t id;
+    for (id = 0; id < FTM4_MAX_CONTACTS; ++id)
+        if (Slots[id].Active && !Slots[id].Doubt) Slots[id].Doubt = FTM4_DOUBT_POLLS;
+}
+
+/* Once per poll. Returns nonzero if a finger was lifted and needs a report. One that moves again comes back. */
+static __inline int Ftm4LiftDoubtful(FTM4_SLOT Slots[FTM4_MAX_CONTACTS])
+{
+    u8_t id;
+    int lifted = 0;
+    for (id = 0; id < FTM4_MAX_CONTACTS; ++id) {
+        if (!Slots[id].Doubt || --Slots[id].Doubt) continue;
+        Slots[id].Active = 0;
+        Slots[id].Lifted = lifted = 1;
+    }
+    return lifted;
 }
 
 static __inline void Ftm4BuildReport(FTM4_SLOT Slots[FTM4_MAX_CONTACTS], FTM4_HID_TOUCH_REPORT *Report)

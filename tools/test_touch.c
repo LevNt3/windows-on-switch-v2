@@ -30,5 +30,28 @@ int main(void) {
     assert(event(4, 1, 0, 0));
     // Ignored: a second lift, bad slots, other events.
     assert(!event(4, 9, 0, 0) && !event(3, 10, 5, 5) && !event(0, 0, 0, 0) && !event(15, 0, 0, 0));
+    // A failed read may have lost a lift: a finger without further events is lifted after 30 polls, once.
+    assert(!Ftm4LiftDoubtful(slots));
+    Ftm4ReadFailed(slots); // no finger down
+    for (int i = 0; i < 100; i++) assert(!Ftm4LiftDoubtful(slots));
+    assert(event(3, 2, 100, 100) && event(3, 4, 200, 200) && event(3, 5, 300, 300) && r.ContactCount == 3);
+    Ftm4ReadFailed(slots);
+    assert(event(5, 4, 210, 200) && event(4, 5, 0, 0)); // these two did send something
+    for (int i = 1; i < 30; i++) {
+        assert(!Ftm4LiftDoubtful(slots));
+        Ftm4ReadFailed(slots); // failing again and again does not put it off
+        assert(event(5, 4, 210 + i, 200)); // finger 4 keeps moving
+    }
+    assert(Ftm4LiftDoubtful(slots));
+    Ftm4BuildReport(slots, &r);
+    assert(r.ContactCount == 2 && r.Contacts[0].ContactId == 2 && !r.Contacts[0].Flags && r.Contacts[1].Flags == 3);
+    for (int i = 0; i < 100; i++) assert(!Ftm4LiftDoubtful(slots));
+    // It was still there after all: the next movement brings it back.
+    assert(event(5, 2, 100, 110) && r.ContactCount == 2 && r.Contacts[0].Flags == 3);
+    // The bus stays dead: every finger is lifted.
+    int lifted = 0;
+    for (int i = 0; i < 31; i++) { lifted += Ftm4LiftDoubtful(slots); Ftm4ReadFailed(slots); }
+    Ftm4BuildReport(slots, &r);
+    assert(lifted == 1 && r.ContactCount == 2 && !r.Contacts[0].Flags && !r.Contacts[1].Flags);
     puts("Touch reports: PASS");
 }
