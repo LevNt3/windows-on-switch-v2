@@ -50,3 +50,5 @@ Each transfer during the start (`0xB6` chip ID, `0xA1` clear, `0xC3` finger mode
 Each start writes once whether finger mode (`0xC3`) got through. `reg query HKLM\HARDWARE\DEVICEMAP\IowaTouch` shows it as `ModeStatus`: 0 = yes, also after a repeated try; 1 = not sent, because the start ended before it; anything else = the error of the third and last try. The key exists in memory only. A lost `0xA1` is not reported.
 
 `tools/test_drivers.c` (`touch_start`) runs this on the simulated I2C controller with no answer, a lost bus and a hanging bus, each for one, two, three and all further transfers. This has not been tested with a real fault on the console.
+
+On 2026-12-28 this start code (`f1ee144`) ran on `HAD-001` in WinPE: `ModeStatus` was 0 and Windows started the `HID-compliant touch screen`. Nobody touched the screen in that run; typing was tested with an earlier version.

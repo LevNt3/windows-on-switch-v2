@@ -50,3 +50,5 @@
 Each read during the start (`DevName`, `DesignCap`, `FullCap`) is tried up to three times. If the gauge never answers, the start fails with the last error of the bus; if another chip answers, it fails with `STATUS_DEVICE_DOES_NOT_EXIST` without a second try. If only a capacity cannot be read, the battery still starts and uses 4310 mAh for it.
 
 `tools/test_drivers.c` (`battery_start`) runs this on the simulated I2C controller with no answer, a lost bus and a hanging bus, each for one, two, three and all further transfers. This has not been tested with a real fault on the console.
+
+On 2026-12-28 this start code (`f1ee144`) ran on `HAD-001` in WinPE: both capacities came from the gauge (design 17267 mWh, full 16705 mWh), and six readings over two calls gave 16705 to 16712 mWh at 4200 to 4204 mV while charging, without an error.

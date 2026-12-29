@@ -1,0 +1,88 @@
+Tianocore/EDK2 firmware version 0.01
+USB-C chip 0603/0D7C config C0E0 status 45E0, charger 64
+USB port power off: the port already has power
+USB host for Windows: Success
+UEFI Interactive Shell v2.2
+Starting Windows Boot Manager
+
+[1] regression test, Windows is up
+build f1ee144 regress
+IowaCrashLog.sys 5294d673b1a0ddef
+SwitchBattery.cat eccaa7a75cf7c5ab
+SwitchBattery.inf 59908183a7975386
+SwitchBattery.sys e0c49e26217f63a6
+SwitchTouchFtm4.cat 311e90743b99acb8
+SwitchTouchFtm4.inf b490570f3db88907
+SwitchTouchFtm4.sys aee7910467a4337e
+TegraI2cSpb.cat 00abdda4f6fa2e9e
+TegraI2cSpb.inf d2614b63c5eba11c
+TegraI2cSpb.sys 5b3d34e508fe10c6
+battery-info.exe a4cdef9cd9a63d35
+log.exe 39a1a33b76b4bcb1
+touch-keys.exe 6eab62a96e698898
+[2] loading the I2C driver
+DrvLoad: Successfully loaded TegraI2cSpb.inf.
+
+SWOA0201\1
+Status:                     Started
+Driver Name:                oem0.inf
+SWOA0201\3
+Status:                     Started
+Driver Name:                oem0.inf
+[3] loading the battery driver
+DrvLoad: Successfully loaded SwitchBattery.inf.
+
+IOWA0301\0
+Status:                     Started
+Driver Name:                oem1.inf
+battery: design 17267 mWh, full 16705 mWh, 109 cycles
+battery: 35.6 C
+battery: 16705 mWh, 4202 mV, 684 mW, state 5
+battery: 16705 mWh, 4203 mV, 743 mW, state 5
+battery: 16709 mWh, 4200 mV, 764 mW, state 5
+[4] loading the touch driver
+DrvLoad: Successfully loaded SwitchTouchFtm4.inf.
+
+IOWA0501\0
+Status:                     Started
+Driver Name:                oem2.inf
+
+HKEY_LOCAL_MACHINE\HARDWARE\DEVICEMAP\IowaTouch
+    ModeStatus    REG_DWORD    0x0
+
+[5] starting the touch keyboard, then waiting 15 seconds
+Microsoft PnP Utility
+
+Instance ID:                HID\HID_DEVICE_SYSTEM_VHF\4&0&0&0000
+Device Description:         HID-compliant touch screen
+Class Name:                 HIDClass
+Class GUID:                 {745a17a0-74d3-11d0-b6fe-00a0c90f57da}
+Manufacturer Name:          (Standard system devices)
+Status:                     Started
+Driver Name:                input.inf
+
+Instance ID:                VHF\HID_DEVICE_SYSTEM_VHF\3&0&0&{00000000-0000-0000-0000-000000000000}
+Device Description:         Unknown
+Class Name:                 HIDClass
+Class GUID:                 {745a17a0-74d3-11d0-b6fe-00a0c90f57da}
+Manufacturer Name:          Microsoft
+Status:                     Started
+
+Instance ID:                ACPI\IOWA0501\0
+Device Description:         Nintendo Switch V2 (Iowa) 6.2in FTM4 Touch Screen
+Class Name:                 HIDClass
+Class GUID:                 {745a17a0-74d3-11d0-b6fe-00a0c90f57da}
+Manufacturer Name:          SwitchV2-Iowa-WOA
+Status:                     Started
+Driver Name:                oem2.inf
+
+[6] reading both again
+battery: design 17267 mWh, full 16705 mWh, 109 cycles
+battery: 35.6 C
+battery: 16709 mWh, 4201 mV, 512 mW, state 5
+battery: 16709 mWh, 4204 mV, 773 mW, state 5
+battery: 16712 mWh, 4203 mV, 487 mW, state 5
+IOWA0501\0
+Status:                     Started
+Driver Name:                oem2.inf
+[7] done, still running

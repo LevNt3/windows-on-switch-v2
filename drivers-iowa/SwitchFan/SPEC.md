@@ -51,6 +51,17 @@ Without `SWITCH_FAN_DUTY`, `FAN0` has no `PWM1` register and there is no thermal
 | 100.0 s | 36.8 C | 37.0 C |
 | 174.1 s (last) | 36.4 C | 36.6 C |
 
-It fell slowly, so an idle WinPE does not heat the console up. Whether the fan was turning is not known. The sensor was awake at its chip defaults, with offset 0. Without the -12.5 C offset it showed 49.7 C.
+2026-12-28, same conditions, with the sensor code of `f1ee144` (61 readings, one every 2 s, none failed):
+
+| Time | SoC | Board |
+|---:|---:|---:|
+| 52.2 s (first) | 36.7 C | 36.6 C |
+| 56.2 s (highest) | 37.0 C | 36.6 C |
+| 100.3 s | 36.4 C | 36.6 C |
+| 172.5 s (last) | 36.1 C | 36.4 C |
+
+The sensor again started with offset 0, and at 174.5 s the log read back that its settings were as found. All transfers worked, so the retries were not needed.
+
+Both times it fell slowly, so an idle WinPE does not heat the console up. Whether the fan was turning is not known. The sensor was awake at its chip defaults, with offset 0. Without the -12.5 C offset it showed 49.7 C.
 
 `tools/test_drivers.c` simulates the I2C controller and this sensor as it was found, and gets the same first lines as the console's log. With these measurements the driver would run the fan at 51 at first and switch it off at 81.9 s.

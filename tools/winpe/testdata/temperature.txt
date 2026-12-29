@@ -1,0 +1,78 @@
+Tianocore/EDK2 firmware version 0.01
+USB-C chip 0603/0D7C config C0E0 status 45E0, charger 74
+USB port power off: the port already has power
+USB host for Windows: Success
+UEFI Interactive Shell v2.2
+Starting Windows Boot Manager
+[t=50.1] sensor log starts
+sensor as found: fe=55 2=80 3=0 4=8 5=55 6=0 7=55 8=0 19=6c 20=55 21=a 11=0 12=0 0=24 15=a0 1=31 10=40
+sensor: register 11 set to f3
+sensor: register 12 set to 80
+[t=52.2] SoC 36.7 board 36.6
+[t=54.2] SoC 36.9 board 36.6
+[t=56.2] SoC 37.0 board 36.6
+[t=58.2] SoC 37.0 board 36.6
+
+[1] temperature test, Windows is up
+build f1ee144 heat
+IowaCrashLog.sys f15ecf3df9c8459b
+log.exe 39a1a33b76b4bcb1
+[2] waiting for the time limit
+[t=60.2] SoC 37.0 board 36.7
+[t=62.2] SoC 37.0 board 36.7
+[t=64.3] SoC 37.0 board 36.7
+[t=66.3] SoC 36.8 board 36.7
+[t=68.3] SoC 37.0 board 36.8
+[t=70.3] SoC 36.8 board 36.8
+[t=72.3] SoC 36.8 board 36.7
+[t=74.3] SoC 36.7 board 36.7
+[t=76.3] SoC 36.6 board 36.7
+[t=78.3] SoC 36.6 board 36.7
+[t=80.3] SoC 36.6 board 36.7
+[t=82.3] SoC 36.5 board 36.6
+[t=84.3] SoC 36.7 board 36.6
+[t=86.3] SoC 36.6 board 36.6
+[t=88.3] SoC 36.5 board 36.6
+[t=90.3] SoC 36.5 board 36.6
+[t=92.3] SoC 36.5 board 36.6
+[t=94.3] SoC 36.5 board 36.6
+[t=96.3] SoC 36.4 board 36.6
+[t=98.3] SoC 36.5 board 36.6
+[t=100.3] SoC 36.4 board 36.6
+[t=102.3] SoC 36.4 board 36.6
+[t=104.3] SoC 36.4 board 36.6
+[t=106.3] SoC 36.4 board 36.5
+[t=108.4] SoC 36.3 board 36.5
+[t=110.4] SoC 36.3 board 36.5
+[t=112.4] SoC 36.4 board 36.5
+[t=114.4] SoC 36.3 board 36.5
+[t=116.4] SoC 36.3 board 36.5
+[t=118.4] SoC 36.3 board 36.5
+[t=120.4] SoC 36.3 board 36.5
+[t=122.4] SoC 36.3 board 36.5
+[t=124.4] SoC 36.3 board 36.5
+[t=126.4] SoC 36.3 board 36.5
+[t=128.4] SoC 36.3 board 36.5
+[t=130.4] SoC 36.3 board 36.5
+[t=132.4] SoC 36.1 board 36.5
+[t=134.4] SoC 36.1 board 36.5
+[t=136.4] SoC 36.1 board 36.5
+[t=138.4] SoC 36.1 board 36.4
+[t=140.4] SoC 36.1 board 36.4
+[t=142.4] SoC 36.2 board 36.4
+[t=144.4] SoC 36.1 board 36.4
+[t=146.4] SoC 36.2 board 36.4
+[t=148.4] SoC 36.3 board 36.4
+[t=150.4] SoC 36.2 board 36.4
+[t=152.4] SoC 36.2 board 36.4
+[t=154.4] SoC 36.1 board 36.4
+[t=156.4] SoC 36.1 board 36.4
+[t=158.5] SoC 36.1 board 36.4
+[t=160.5] SoC 36.1 board 36.4
+[t=162.5] SoC 36.2 board 36.4
+[t=164.5] SoC 36.1 board 36.4
+[t=166.5] SoC 36.3 board 36.4
+[t=168.5] SoC 36.1 board 36.4
+[t=170.5] SoC 36.1 board 36.3
+[t=172.5] SoC 36.1 board 36.4
+[t=174.5] sensor: settings are as found again
