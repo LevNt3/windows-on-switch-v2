@@ -3,6 +3,9 @@
 # Usage: stage.sh <wim> <name on /sources>   Settings and order of the scripts: README.md
 set -u
 exec 2>&1
+for v in NX_ALLOW_DIR NX_LIMIT_RATE; do  # before anything is changed: the restore needs three folders and enough speed
+    [ -z "${!v:-}" ] || { echo "$v=${!v} is set, so nx-connect could refuse or cut short this test or its restore. Nothing was changed. If you may lift that limit, run: unset $v"; exit 1; }
+done
 : "${IOWA_ORIG:?set it to the folder with the original BCD, bl31.bin and bl33.bin}"
 SRC=${1:-}; N=${2:-}; ORIG_BCD=$IOWA_ORIG/BCD
 

@@ -3,6 +3,9 @@
 # Usage: petest.sh <test BCD> <folder with the test bl31.bin and bl33.bin> [WIM name on /sources]
 set -u
 exec 2>&1
+for v in NX_ALLOW_DIR NX_LIMIT_RATE; do  # before anything is changed: the restore needs three folders and enough speed
+    [ -z "${!v:-}" ] || { echo "$v=${!v} is set, so nx-connect could refuse or cut short this test or its restore. Nothing was changed. If you may lift that limit, run: unset $v"; exit 1; }
+done
 : "${PORT_TEST:?set it to the path of port-test.py}"
 bcd=${1:-}; fw=${2:-}; wim=${3:-}; PT=$PORT_TEST
 

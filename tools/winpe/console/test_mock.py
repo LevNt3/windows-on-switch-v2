@@ -62,6 +62,14 @@ usage = {"status": [], "input": ["HOME"], "unlock": ["--yes", "--wait"], "screen
 if usage is None or len(usage) != len(args) - 1 or any(want not in (None, got) for want, got in zip(usage, args[1:])):
     fail("usage", "unknown command or missing arguments")
 
+# Only the later host knows these limits. Every file counts as 1 MiB; a replace reads, writes and reads back.
+if new and cmd in ("push", "replace", "rm") and os.environ.get("NX_ALLOW_DIR"):
+    if not args[-1].startswith(os.environ["NX_ALLOW_DIR"] + "/"):
+        fail("refused", f"SD path {args[-1]} is outside allowed write folder {os.environ['NX_ALLOW_DIR']}")
+if new and cmd in ("push", "replace", "pull") and os.environ.get("NX_LIMIT_RATE"):
+    if (3 if cmd == "replace" else 1) * 1024 / int(os.environ["NX_LIMIT_RATE"].rstrip("K")) >= int(os.environ["MOCK_LIMIT"]):
+        save(); sys.exit(124)
+
 # The connection is lost during call number lose_at: before it did anything, after it did everything, or halfway.
 if cfg.get("lose_at") == len(cfg["calls"]) and not cfg.get("offline_polls"):
     if cfg["lose_how"] == "done":
@@ -211,7 +219,7 @@ def setup_sandbox(root: Path, cli):
 
     state = root / "state.json"
     env = {
-        **os.environ,
+        **{k: v for k, v in os.environ.items() if not k.startswith("NX_")},
         "HOME": str(home),
         "PATH": f"{mockbin}:{os.environ['PATH']}",
         "MOCK_CLI": cli,
@@ -468,18 +476,40 @@ def suites(cli):
             assert r.returncode == 0 and "lock screen not detected" in r.stdout, r.stdout
         print("PASS 11: an unlock that finds no lock screen is not cut short")
 
-        # 12. The connection is lost at any point, for a moment or for good, or a listing is damaged
+        # 12. Limits from outside: no test starts with them, but a restore always tries
+        card = lambda: {f: f.read_bytes() for f in sd.rglob("*") if f.is_file()}
+        limits = {"NX_ALLOW_DIR": "/switch/test", "NX_LIMIT_RATE": "10K"}
+        for name, value in limits.items():
+            (sd / "sources/gpio.wim").write_bytes(b"STAGED")  # so that only the limit can stop petest.sh
+            before_run = card()
+            for command in ["stage.sh", WIM, "new.wim"], ["petest.sh", "BCD.gpio", "fw"]:
+                r = run([str(HERE / command[0]), *command[1:]], {**env, name: value}, state)
+                assert r.returncode == 1 and f"unset {name}" in r.stdout, (command, r.stdout)
+                assert json.loads(state.read_text()).get("calls", []) == [] and card() == before_run, command
+            for file in FILES:
+                (sd / file).write_bytes(b"SWAPPED")
+            swapped = card()
+            r = run([str(HERE / "perestore.sh"), "gpio.wim"], {**env, name: value}, state)
+            if cli == "new" and name == "NX_ALLOW_DIR":  # refused by nx-connect, not worked around
+                assert r.returncode == 1 and card() == swapped, r.stdout
+                assert "outside allowed write folder" in r.stdout and f"unset {name}" in r.stdout, r.stdout
+                r = run([str(HERE / "perestore.sh"), "gpio.wim"], env, state)
+            assert r.returncode == 0 and not (sd / "sources/gpio.wim").exists(), r.stdout
+            assert all((sd / file).read_bytes() == data for file, data in FILES.items()), name
+        print("PASS 12: NX_ALLOW_DIR and NX_LIMIT_RATE stop a test before it changes anything, not a restore")
+
+        # 13. The connection is lost at any point, for a moment or for good, or a listing is damaged
         wrong = []
         for n in range(3):
             (root / f"lose{n}").mkdir()
         with ThreadPoolExecutor(3) as pool:
             cases = list(pool.map(lambda n: lose_connection(root / f"lose{n}", cli, n, 3, wrong), range(3)))[0]
         assert not wrong, f"{len(wrong)} problems:\n" + "\n".join(sorted(wrong))
-        print(f"PASS 12: connection lost in {cases} ways + damaged listings: no false success, local backups untouched")
+        print(f"PASS 13: connection lost in {cases} ways + damaged listings: no false success, local backups untouched")
 
         after = set(HERE.iterdir())
         assert after == before, f"files left behind: {after - before}"
-        print("ALL 12 MOCK SUITES PASSED")
+        print("ALL 13 MOCK SUITES PASSED")
 
 
 def main():

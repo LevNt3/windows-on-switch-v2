@@ -23,7 +23,7 @@ Run it after every change to the scripts.
 
 None of these files are in the repository. Keep them, and everything made from them, outside it.
 
-1. **[`nx-connect`](https://github.com/LevNt3/nx-connect)** in `PATH`, with its module running on the Switch. The scripts work with 0.3.3 and are written for the later host with its own exit codes too (tested only against a pretend one). Leave `NX_ALLOW_DIR` and `NX_LIMIT_RATE` unset: the first can make it refuse the restore, the second can make copying an image take longer than the 400 s it gets.
+1. **[`nx-connect`](https://github.com/LevNt3/nx-connect)** in `PATH`, with its module running on the Switch. The scripts work with 0.3.3 and are written for the later host with its own exit codes too (tested only against a pretend one). `NX_ALLOW_DIR` and `NX_LIMIT_RATE` must be unset: the first makes the later host refuse the restore, the second can make copying an image take longer than the 400 s it gets. `stage.sh` and `petest.sh` stop before they change anything if one of them is set.
 2. **`port-test.py`**, a separate local tool (SHA-256 `0796bef16548…`). `petest.sh` calls it with `--bl31 --bl33 --folder iowa-pe --entry "Iowa WinPE RAM test"`. It copies both files to the card, restarts into that entry, waits and saves the screen and log. Exit codes: 0 captured, 2 came back without a capture, 3 did not come back.
 3. **A WinPE card**: the ARM64 22621 or 22631 WinPE files, firmware in `/switchroot/iowa-pe/`, and this Hekate entry:
    ```ini
@@ -62,6 +62,7 @@ Always run `perestore.sh`, also after a failed test. Then judge the log with [`c
 ## If something goes wrong
 
 - **The connection drops:** the scripts wait for it and try again. If they give up, connect the Switch and run `perestore.sh gpio.wim` again. It can be repeated as often as needed, and only exit code 0 means that everything is back.
+- **`NX_ALLOW_DIR` or `NX_LIMIT_RATE` is set after an image was staged:** `perestore.sh` still tries, and gives slow transfers up to 400 s. If `nx-connect` refuses the files, only lifting the limit helps: `unset NX_ALLOW_DIR`, if you may do that, then run it again.
 - **`stage.sh` says that the `BCD` does not match:** an earlier test was not cleaned up. Run `perestore.sh gpio.wim`.
 - **The Switch does not come back (exit code 3):** hold POWER until it is off, turn it on, start Atmosphere from Hekate, then run `perestore.sh gpio.wim`.
 - **The Switch cannot start Atmosphere:** put the card in a computer and copy the three files from `orig/` to the places in step 5.

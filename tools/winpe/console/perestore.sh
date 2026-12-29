@@ -36,6 +36,10 @@ sys.exit(0 if sys.argv[1] in names else 3)' "$2" <<<"$out"
     case $? in 0) return 0 ;; 3) return 1 ;; *) echo "unreadable listing of $1"; return 2 ;; esac
 }
 
+# Limits from outside are respected, but they never stop a restore from trying.
+[ -z "${NX_ALLOW_DIR:-}" ] || echo "WARNING: NX_ALLOW_DIR=$NX_ALLOW_DIR is set. If nx-connect refuses the files below and you may lift that limit, run: unset NX_ALLOW_DIR"
+lim=${NX_LIMIT_RATE:+400}  # slow transfers get more than 60 s
+
 wake || { echo "never connected"; exit 1; }
 
 fail=0
