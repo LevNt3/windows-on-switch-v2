@@ -1,0 +1,67 @@
+# Unattended WinPE tests on the console
+
+These scripts put a test image on the SD card over USB, run it, and put the original boot files back. The Switch stays in Atmosphere before and after. `test_mock.py` tests them without a console.
+
+| File | Job |
+|---|---|
+| `stage.sh <wim> <name>` | Copies the image to `/sources/<name>` and reads it back. Stops if the card does not have its original `BCD`. |
+| `petest.sh <test BCD> <firmware folder>` | Swaps the `BCD`, then runs `port-test.py` and passes on its exit code. |
+| `perestore.sh [name ...]` | Puts the original `BCD`, `bl31.bin` and `bl33.bin` back, compares them, and deletes the named images. |
+| `make_test_bcd.py <BCD> <new file>` | Makes the test `BCD`: starts `\sources\gpio.wim`, `testsigning` on. |
+
+## Test the scripts
+
+This works in a clean checkout and takes about a minute. It needs bash, Python 3.8 or later and `strings` (binutils). It makes its own files in a temporary folder and always uses a pretend `nx-connect`.
+
+```bash
+python3 tools/winpe/console/test_mock.py
+```
+
+Run it after every change to the scripts.
+
+## Set up for a real console
+
+None of these files are in the repository. Keep them, and everything made from them, outside it.
+
+1. **[`nx-connect`](https://github.com/LevNt3/nx-connect)** in `PATH`, with its module running on the Switch.
+2. **`port-test.py`**, a separate local tool (SHA-256 `0796bef16548…`). `petest.sh` calls it with `--bl31 --bl33 --folder iowa-pe --entry "Iowa WinPE RAM test"`. It copies both files to the card, restarts into that entry, waits and saves the screen and log. Exit codes: 0 captured, 2 came back without a capture, 3 did not come back.
+3. **A WinPE card**: the ARM64 22621 or 22631 WinPE files, firmware in `/switchroot/iowa-pe/`, and this Hekate entry:
+   ```ini
+   [Iowa WinPE RAM test]
+   l4t=1
+   boot_prefixes=switchroot/iowa-pe/
+   id=IOWAPE
+   ram_oc=1600000
+   uart_port=1
+   sld_type=1
+   nx_return=1
+   ```
+4. **Test firmware**: a folder with a matching `bl31.bin` and `bl33.bin`. Build it from an isolated copy of this repository with the three patches that come with `port-test.py`: `port-return-test.patch` (`nx_return`, restart after 180 s), `sd-read-only.patch` and `port-capture.patch`. **Never leave out `sd-read-only.patch`**: an emuMMC with games and saves can be a raw partition on the same card. The normal firmware of this repository has none of this and must not be used here.
+5. **The originals**, saved once before the first test, while the card is known to be good:
+   ```bash
+   mkdir orig
+   nx-connect pull /EFI/Microsoft/Boot/BCD orig/BCD
+   nx-connect pull /switchroot/iowa-pe/bl31.bin orig/bl31.bin
+   nx-connect pull /switchroot/iowa-pe/bl33.bin orig/bl33.bin
+   (cd orig && sha256sum BCD bl31.bin bl33.bin | tee SHA256SUMS)
+   ```
+   Keep a second copy. `perestore.sh` writes whatever is in this folder to the card.
+6. **The test `BCD`** (needs the `hivex` Python module, `python3-hivex` on Fedora): `make_test_bcd.py orig/BCD BCD.gpio`
+7. **The images**, from [`make_regression.py`](../make_regression.py).
+
+## Run a test
+
+```bash
+export IOWA_ORIG=/path/to/orig PORT_TEST=/path/to/port-test.py
+./stage.sh /path/to/regress.wim gpio.wim && ./petest.sh /path/to/BCD.gpio /path/to/firmware
+./perestore.sh gpio.wim
+```
+
+Always run `perestore.sh`, also after a failed test. Then judge the log with [`check_log.py`](../check_log.py).
+
+## If something goes wrong
+
+- **The connection drops:** the scripts wait for it and try again. If they give up, connect the Switch and run `perestore.sh gpio.wim` again. It can be repeated as often as needed, and only exit code 0 means that everything is back.
+- **`stage.sh` says that the `BCD` does not match:** an earlier test was not cleaned up. Run `perestore.sh gpio.wim`.
+- **The Switch does not come back (exit code 3):** hold POWER until it is off, turn it on, start Atmosphere from Hekate, then run `perestore.sh gpio.wim`.
+- **The Switch cannot start Atmosphere:** put the card in a computer and copy the three files from `orig/` to the places in step 5.

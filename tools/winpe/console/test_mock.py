@@ -1,0 +1,444 @@
+#!/usr/bin/env python3
+"""Test stage.sh, petest.sh and perestore.sh against a pretend console. Takes about a minute.
+
+Needs bash, Python 3.8+ and strings (binutils). It makes all files itself in a temporary folder: no console,
+no nx-connect, no Windows files and no firmware are needed, and none are touched if they are there.
+"""
+import json, os, re, shutil, signal, subprocess, tempfile, time
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+WIM = "regress.wim"
+TEST_BCD = b"regf" + "\\sources\\gpio.wim\0".encode("utf-16le")
+
+# The parts of port-test.py that petest.sh relies on: its arguments, what it changes and its exit code.
+FAKE_PORT_TEST = """import json, os, subprocess, sys
+a = dict(zip(sys.argv[1::2], sys.argv[2::2]))
+assert sorted(a) == ["--bl31", "--bl33", "--entry", "--folder"], a
+for name in "bl31", "bl33":
+    subprocess.run(["nx-connect", "replace", "--yes", a["--" + name], f"/switchroot/{a['--folder']}/{name}.bin"], check=True)
+subprocess.run(["nx-connect", "reboot", "--yes", a["--entry"]], check=True)
+sys.exit(json.load(open(os.environ["MOCK_STATE"])).get("port_test_exit", 0))
+"""
+
+
+MOCK_NX = r"""#!/usr/bin/python3 -ISB
+import json, os, sys, time
+from pathlib import Path
+
+sd = Path(os.environ["MOCK_SD"])
+state_file = Path(os.environ["MOCK_STATE"])
+cfg = json.loads(state_file.read_text()) if state_file.exists() else {}
+cfg.setdefault("calls", [])
+args = sys.argv[1:]
+cmd = args[0] if args else ""
+cfg["calls"].append(args)
+
+def save():
+    state_file.write_text(json.dumps(cfg))
+
+def rp(p):
+    return sd / p.lstrip("/")
+
+def lost():
+    save()
+    print("Error: No such device (it may have been disconnected)", file=sys.stderr)
+    sys.exit(1)
+
+# The connection is lost during call number lose_at: before it did anything, after it did everything, or halfway.
+if cfg.get("lose_at") == len(cfg["calls"]) and not cfg.get("offline_polls"):
+    if cfg["lose_how"] == "done":
+        save()
+        import subprocess
+        plain = Path(str(state_file) + ".plain")
+        plain.write_text("{}")
+        subprocess.run([sys.executable, "-ISB", __file__, *args], env={**os.environ, "MOCK_STATE": str(plain)})
+    if cfg["lose_how"] == "half":
+        rp(args[-1]).write_bytes(b"HALF") if cmd == "push" else rp(args[-1]).unlink()
+    cfg["offline_polls"] = 999999 if cfg.get("lose_forever") else 2
+    lost()
+if cmd != "status" and cfg.get("offline_polls", 0) > 0:
+    lost()
+
+if cmd == "status":
+    off = cfg.get("offline_polls", 0)
+    if off > 0:
+        cfg["offline_polls"] = off - 1
+        save()
+        print('{"connected":false}')
+        sys.exit(0)
+    save()
+    print('{"connected":true}')
+    sys.exit(0)
+
+if cmd in ("input", "unlock", "screenshot"):
+    if cmd == "screenshot" and len(args) > 1:
+        Path(args[1]).write_bytes(b"MOCKJPG")
+    save()
+    sys.exit(0)
+
+if cmd == "ls":
+    p = rp(args[1])
+    save()
+    if not p.exists():
+        sys.exit(1)
+    if "ls_junk" in cfg and args[1] == "/sources":
+        print(cfg["ls_junk"])
+        sys.exit(0)
+    names = sorted(x.name for x in p.iterdir())
+    print(json.dumps({"entries": [{"bytes": (p / n).stat().st_size, "name": n, "type": "file"} for n in names],
+                      "path": args[1]}))
+    sys.exit(0)
+
+if cmd == "push":
+    src, dst = Path(args[1]), rp(args[2])
+    if not src.exists() or dst.exists():
+        save(); sys.exit(1)
+    if cfg.get("hang_push"):
+        dst.write_bytes(b"PARTIAL_INTERRUPTED")
+        save()
+        time.sleep(30)
+        sys.exit(1)
+    fails = cfg.get("fail_push_count", 0)
+    if fails > 0:
+        cfg["fail_push_count"] = fails - 1
+        dst.write_bytes(b"PARTIAL_DATA")
+        save(); sys.exit(1)
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    dst.write_bytes(src.read_bytes())
+    save(); sys.exit(0)
+
+if cmd == "replace":
+    src, dst = Path(args[2]), rp(args[3])
+    if cfg.get("fail_replace_target") == args[3]:
+        save(); sys.exit(1)
+    fails = cfg.get("fail_replace_count", 0)
+    if fails > 0:
+        cfg["fail_replace_count"] = fails - 1
+        save(); sys.exit(1)
+    if not src.exists() or not dst.exists():
+        save(); sys.exit(1)
+    if cfg.get("wrong_replaces", 0) > 0:  # says it worked, but the card holds something else
+        cfg["wrong_replaces"] -= 1
+        dst.write_bytes(src.read_bytes()[:-1] + b"?")
+        save(); sys.exit(0)
+    dst.write_bytes(src.read_bytes())
+    save(); sys.exit(0)
+
+if cmd == "pull":
+    src, dst = rp(args[1]), Path(args[2])
+    if not src.exists():
+        save(); sys.exit(1)
+    if cfg.get("corrupt_wim_pull") and args[1].endswith(".wim"):
+        dst.write_bytes(b"CORRUPT_WIM_READBACK")
+        save(); sys.exit(0)
+    dst.write_bytes(src.read_bytes())
+    save(); sys.exit(0)
+
+if cmd == "rm":
+    p = rp(args[2])
+    if not p.exists():
+        save(); sys.exit(1)
+    p.unlink()
+    save(); sys.exit(0)
+
+if cmd == "reboot":
+    save(); sys.exit(0)
+
+save(); sys.exit(1)
+"""
+
+
+def setup_sandbox(root: Path):
+    home = root / "home"
+    for name, data in {"orig/BCD": b"ORIG_BCD_BYTES", "orig/bl31.bin": b"ORIG_BL31_BYTES", "orig/bl33.bin": b"ORIG_BL33_BYTES",
+                       "BCD.gpio": TEST_BCD, "fw/bl31.bin": b"TEST_BL31", "fw/bl33.bin": b"TEST_BL33",
+                       "regress.wim": b"REGRESS_WIM_PAYLOAD_123456", "heat.wim": b"HEAT_WIM_PAYLOAD_654321",
+                       "port-test.py": FAKE_PORT_TEST.encode()}.items():
+        (home / name).parent.mkdir(parents=True, exist_ok=True)
+        (home / name).write_bytes(data)
+
+    sd = root / "sd"
+    (sd / "sources").mkdir(parents=True)
+    (sd / "sources/boot.wim").write_bytes(b"ORIG_BOOT_WIM")
+    (sd / "EFI/Microsoft/Boot").mkdir(parents=True)
+    (sd / "EFI/Microsoft/Boot/BCD").write_bytes(b"ORIG_BCD_BYTES")
+    (sd / "switchroot/iowa-pe").mkdir(parents=True)
+    (sd / "switchroot/iowa-pe/bl31.bin").write_bytes(b"ORIG_BL31_BYTES")
+    (sd / "switchroot/iowa-pe/bl33.bin").write_bytes(b"ORIG_BL33_BYTES")
+
+    mockbin = root / "bin"
+    mockbin.mkdir()
+    (mockbin / "sleep").write_text("#!/bin/sh\nexit 0\n")
+    (mockbin / "sleep").chmod(0o755)
+    (mockbin / "nx-connect").write_text(MOCK_NX)
+    (mockbin / "nx-connect").chmod(0o755)
+
+    state = root / "state.json"
+    env = {
+        **os.environ,
+        "HOME": str(home),
+        "PATH": f"{mockbin}:{os.environ['PATH']}",
+        "MOCK_SD": str(sd),
+        "MOCK_STATE": str(state),
+        "IOWA_ORIG": str(home / "orig"),
+        "PORT_TEST": str(home / "port-test.py"),
+        "PYTHONDONTWRITEBYTECODE": "1",
+    }
+    assert shutil.which("nx-connect", path=env["PATH"]) == str(mockbin / "nx-connect")  # never the real one
+    return home, sd, state, env
+
+
+def run(cmd, env, state, cfg=None):
+    state.write_text(json.dumps(cfg or {}))
+    return subprocess.run(cmd, env=env, cwd=env["HOME"], capture_output=True, text=True)
+
+
+FILES = {"EFI/Microsoft/Boot/BCD": b"ORIG_BCD_BYTES", "switchroot/iowa-pe/bl31.bin": b"ORIG_BL31_BYTES",
+         "switchroot/iowa-pe/bl33.bin": b"ORIG_BL33_BYTES"}
+
+
+def lose_connection(root, step, steps, wrong):
+    """Lose the connection at every call of perestore.sh and stage.sh (this worker: every steps-th case)."""
+    home, sd, state, env = setup_sandbox(root)
+    (root / "bin/seq").write_text("#!/bin/sh\necho 1 2 3 4 5\n")  # 5 tries to reconnect instead of 400
+    (root / "bin/seq").chmod(0o755)
+    local = {f: f.read_bytes() for f in home.rglob("*") if f.is_file()}
+    wim, restore = sd / "sources/gpio.wim", [str(HERE / "perestore.sh"), "gpio.wim"]
+    stage = [str(HERE / "stage.sh"), WIM, "gpio.wim"]
+
+    def test_state(staged=True):
+        for name, data in FILES.items():
+            (sd / name).write_bytes(b"TEST" if staged else data)
+        wim.write_bytes(b"STAGED")
+
+    def truth(out, code, script):
+        """What the script says must be true on the card."""
+        good = {f"/{n}": (sd / n).exists() and (sd / n).read_bytes() == d for n, d in FILES.items()}
+        said = [line.split()[1] for line in out.splitlines() if line.startswith("RESTORED ")]
+        problems = [f"said restored: {n}" for n in said if not good[n]]
+        if re.search("^(REMOVED|ABSENT) ", out, re.M) and wim.exists():
+            problems.append("said the image is gone")
+        if script == "perestore.sh" and code == 0 and (wim.exists() or not all(good.values())):
+            problems.append("exit 0")
+        if script == "stage.sh" and code == 0 and wim.read_bytes() != b"REGRESS_WIM_PAYLOAD_123456":
+            problems.append("exit 0")
+        if (sd / "sources/boot.wim").read_bytes() != b"ORIG_BOOT_WIM":
+            problems.append("boot.wim changed")
+        if any(f.read_bytes() != data for f, data in local.items()):
+            problems.append("a local backup changed")
+        return problems
+
+    number = 0
+    for command in restore, stage:
+        name = Path(command[0]).name
+        test_state(command is restore)
+        assert run(command, env, state).returncode == 0
+        calls = json.loads(state.read_text())["calls"]
+        for at, call in enumerate(calls, 1):
+            for how in ("nothing", "done", "half") if call[0] in ("replace", "push", "rm") else ("nothing",):
+                for forever in False, True:
+                    number += 1
+                    if number % steps != step:
+                        continue
+                    test_state(command is restore)
+                    r = run(command, env, state, {"lose_at": at, "lose_how": how, "lose_forever": forever})
+                    where = f"{name} call {at} ({call[0]}), {how}, {'for good' if forever else 'for a moment'}: "
+                    wrong += [where + p for p in truth(r.stdout, r.returncode, name)]
+                    # stage.sh may give up before it has changed anything; perestore.sh must get through.
+                    if command is restore and (r.returncode != 0) != forever:
+                        wrong.append(where + f"exit {r.returncode}")
+                    if f"nx-connect {call[0]} failed" not in r.stdout and call[0] not in ("status", "screenshot"):
+                        wrong.append(where + "the failed call is not named")
+                    polls = sum(c[0] == "status" for c in json.loads(state.read_text())["calls"][at:])
+                    if forever and polls > 7:
+                        wrong.append(where + f"waited again for every file ({polls} polls)")
+                    if forever and command is restore:  # plugged in again: the same command finishes the job
+                        r = run(command, env, state)
+                        wrong += [where + "second run: " + p for p in truth(r.stdout, r.returncode, name)]
+                        if r.returncode:
+                            wrong.append(where + "the second run fails")
+    if step == 0:
+        # A replace that says it worked is not believed: once wrong is repaired, always wrong is a failure.
+        for count, code in (1, 0), (4, 0), (999, 1):
+            test_state()
+            r = run(restore, env, state, {"wrong_replaces": count})
+            wrong += [f"{count} wrong replaces: {p}" for p in truth(r.stdout, r.returncode, "perestore.sh")]
+            if r.returncode != code or (code and "FAILED /EFI/Microsoft/Boot/BCD" not in r.stdout):
+                wrong.append(f"{count} wrong replaces: exit {r.returncode}")
+        # A listing that makes no sense is not an empty folder.
+        for junk in "", "busy", "{}", '{"error": "busy"}', '{"entries": null}', '{"entries": [{}]}', "[]":
+            test_state()
+            r = run(restore, env, state, {"ls_junk": junk})
+            wrong += [f"listing {junk!r}: {p}" for p in truth(r.stdout, r.returncode, "perestore.sh")]
+    return number
+
+
+def main():
+    # 0. Syntax
+    for s in ("stage.sh", "petest.sh", "perestore.sh"):
+        r = subprocess.run(["bash", "-n", str(HERE / s)], capture_output=True, text=True)
+        assert r.returncode == 0, f"syntax error in {s}: {r.stderr}"
+
+    with tempfile.TemporaryDirectory() as td:
+        root = Path(td)
+        home, sd, state, env = setup_sandbox(root)
+        before = set(HERE.iterdir())
+        bad_tmp = str(root / "deleted-tmpdir-does-not-exist")
+
+        # 1. TMPDIR points to a missing folder: normal end-to-end stage -> petest -> perestore
+        env_badtmp = {**env, "TMPDIR": bad_tmp}
+        r = run([str(HERE / "stage.sh"), WIM, "gpio.wim"], env_badtmp, state)
+        assert r.returncode == 0 and "WIM verified" in r.stdout and "done ok=1" in r.stdout, r.stdout
+        assert (sd / "sources/gpio.wim").read_bytes() == b"REGRESS_WIM_PAYLOAD_123456"
+
+        r = run([str(HERE / "petest.sh"), "BCD.gpio", "fw"], env_badtmp, state)
+        assert r.returncode == 0 and "exit 0" in r.stdout, r.stdout
+        assert (sd / "EFI/Microsoft/Boot/BCD").read_bytes() == TEST_BCD
+        assert (sd / "switchroot/iowa-pe/bl31.bin").read_bytes() == b"TEST_BL31"
+        assert (sd / "switchroot/iowa-pe/bl33.bin").read_bytes() == b"TEST_BL33"
+
+        r = run([str(HERE / "perestore.sh"), "gpio.wim"], env_badtmp, state)
+        assert r.returncode == 0 and "REMOVED /sources/gpio.wim" in r.stdout, r.stdout
+        assert not (sd / "sources/gpio.wim").exists()
+        assert (sd / "sources/boot.wim").read_bytes() == b"ORIG_BOOT_WIM"
+        assert (sd / "EFI/Microsoft/Boot/BCD").read_bytes() == b"ORIG_BCD_BYTES"
+        assert (sd / "switchroot/iowa-pe/bl31.bin").read_bytes() == b"ORIG_BL31_BYTES"
+        assert (sd / "switchroot/iowa-pe/bl33.bin").read_bytes() == b"ORIG_BL33_BYTES"
+        print("PASS 1: normal run with a missing TMPDIR")
+
+        # 2. Two-image unattended sequence (regress then heat)
+        for img, payload in [("regress.wim", b"REGRESS_WIM_PAYLOAD_123456"), ("heat.wim", b"HEAT_WIM_PAYLOAD_654321")]:
+            r = run([str(HERE / "stage.sh"), img, "gpio.wim"], env, state)
+            assert r.returncode == 0 and (sd / "sources/gpio.wim").read_bytes() == payload, r.stdout
+            r = run([str(HERE / "petest.sh"), "BCD.gpio", "fw"], env, state)
+            assert r.returncode == 0, r.stdout
+            r = run([str(HERE / "perestore.sh"), "gpio.wim"], env, state)
+            assert r.returncode == 0 and not (sd / "sources/gpio.wim").exists(), r.stdout
+        print("PASS 2: two-image unattended sequence with full rollback")
+
+        # 3. Interrupted staging (SIGTERM mid-push) + temp cleanup + recovery on re-run and via perestore.sh
+        tmp_watch = root / "tmp_watch"
+        tmp_watch.mkdir()
+        state.write_text(json.dumps({"hang_push": True}))
+        proc = subprocess.Popen([str(HERE / "stage.sh"), WIM, "gpio.wim"],
+                                env={**env, "TMPDIR": str(tmp_watch)}, cwd=home, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        for _ in range(50):
+            if (sd / "sources/gpio.wim").exists():
+                break
+            time.sleep(0.05)
+        assert (sd / "sources/gpio.wim").exists(), "mock push never started"
+        proc.send_signal(signal.SIGTERM)
+        out, _ = proc.communicate(timeout=5)
+        assert proc.returncode == 143, f"expected 143 after SIGTERM, got {proc.returncode}: {out}"
+        assert list(tmp_watch.iterdir()) == [], f"temp dir leaked after SIGTERM: {list(tmp_watch.iterdir())}"
+        assert (sd / "sources/gpio.wim").read_bytes() == b"PARTIAL_INTERRUPTED"
+        # Recovery path A: re-running stage.sh cleans partial file and succeeds
+        r = run([str(HERE / "stage.sh"), WIM, "gpio.wim"], env, state)
+        assert r.returncode == 0 and (sd / "sources/gpio.wim").read_bytes() == b"REGRESS_WIM_PAYLOAD_123456", r.stdout
+        # Recovery path B: perestore.sh cleans staged WIM too
+        r = run([str(HERE / "perestore.sh"), "gpio.wim"], env, state)
+        assert r.returncode == 0 and not (sd / "sources/gpio.wim").exists(), r.stdout
+        print("PASS 3: SIGTERM mid-push interrupt + recovery via stage.sh and perestore.sh")
+
+        # 4. Transient push failure (partial file left on try 1, succeeds on try 2)
+        r = run([str(HERE / "stage.sh"), WIM, "gpio.wim"], env, state, {"fail_push_count": 1})
+        assert r.returncode == 0 and "push failed" in r.stdout and "WIM verified" in r.stdout, r.stdout
+        r = run([str(HERE / "perestore.sh"), "gpio.wim"], env, state)
+        assert r.returncode == 0
+        print("PASS 4: transient push failure leaves partial file, auto-cleaned and verified on retry")
+
+        # 5. Persistent corrupt readback: stage.sh deletes unverified remote WIM and exits 1
+        r = run([str(HERE / "stage.sh"), WIM, "gpio.wim"], env, state, {"corrupt_wim_pull": True})
+        assert r.returncode == 1 and "removed unverified /sources/gpio.wim" in r.stdout, r.stdout
+        assert not (sd / "sources/gpio.wim").exists()
+        print("PASS 5: persistent verify failure removes unverified remote WIM and exits 1")
+
+        # 6. Unsafe remote name protection & substring collision protection
+        for bad in ("boot.wim", "../evil.wim", "a/b.wim", ""):
+            r = run([str(HERE / "stage.sh"), WIM, bad], env, state)
+            assert r.returncode == 2, (bad, r.returncode, r.stdout)
+            r = run([str(HERE / "perestore.sh"), bad], env, state)
+            assert r.returncode == 2, (bad, r.returncode, r.stdout)
+        assert (sd / "sources/boot.wim").read_bytes() == b"ORIG_BOOT_WIM"
+        # Substring collision: old_gpio.wim must NOT fool petest.sh into swapping BCD
+        (sd / "sources/old_gpio.wim").write_bytes(b"WRONG")
+        r = run([str(HERE / "petest.sh"), "BCD.gpio", "fw"], env, state)
+        assert r.returncode == 1 and "not found on SD" in r.stdout, r.stdout
+        assert (sd / "EFI/Microsoft/Boot/BCD").read_bytes() == b"ORIG_BCD_BYTES"
+        (sd / "sources/old_gpio.wim").unlink()
+        print("PASS 6: boot.wim protection, unsafe name rejection, and substring collision guard")
+
+        # 7. Dirty SD BCD detection (from interrupted earlier turn)
+        (sd / "EFI/Microsoft/Boot/BCD").write_bytes(b"LEFTOVER_SWAPPED_BCD")
+        r = run([str(HERE / "stage.sh"), WIM, "gpio.wim"], env, state)
+        assert r.returncode == 1 and "does not match known original" in r.stdout, r.stdout
+        assert not (sd / "sources/gpio.wim").exists()
+        # Boot file deleted on SD card -> perestore.sh recovers via push and verifies byte-for-byte
+        (sd / "switchroot/iowa-pe/bl33.bin").unlink()
+        r = run([str(HERE / "perestore.sh"), "gpio.wim"], env, state, {"fail_replace_count": 1})
+        assert r.returncode == 0 and "ABSENT /sources/gpio.wim" in r.stdout, r.stdout
+        assert (sd / "EFI/Microsoft/Boot/BCD").read_bytes() == b"ORIG_BCD_BYTES"
+        assert (sd / "switchroot/iowa-pe/bl33.bin").read_bytes() == b"ORIG_BL33_BYTES"
+        print("PASS 7: dirty BCD refused by stage.sh; deleted boot file + transient error recovered by perestore.sh")
+
+        # 8. Partial restore failure must STILL restore other files AND exit 1 (never 0!)
+        (sd / "EFI/Microsoft/Boot/BCD").write_bytes(b"SWAPPED")
+        (sd / "switchroot/iowa-pe/bl31.bin").write_bytes(b"SWAPPED")
+        (sd / "switchroot/iowa-pe/bl33.bin").write_bytes(b"SWAPPED")
+        (sd / "sources/gpio.wim").write_bytes(b"STAGED")
+        r = run([str(HERE / "perestore.sh"), "gpio.wim"], env, state, {"fail_replace_target": "/switchroot/iowa-pe/bl33.bin"})
+        assert r.returncode == 1 and "FAILED /switchroot/iowa-pe/bl33.bin" in r.stdout, r.stdout
+        assert (sd / "EFI/Microsoft/Boot/BCD").read_bytes() == b"ORIG_BCD_BYTES"
+        assert (sd / "switchroot/iowa-pe/bl31.bin").read_bytes() == b"ORIG_BL31_BYTES"
+        assert not (sd / "sources/gpio.wim").exists()
+        # Clean up bl33.bin
+        assert run([str(HERE / "perestore.sh")], env, state).returncode == 0
+        print("PASS 8: partial restore failure restores remaining files, deletes WIM, and exits 1")
+
+        # 9. petest.sh propagates port-test.py exit codes 2 and 3, and checks missing files before BCD swap
+        r = run([str(HERE / "petest.sh"), "BCD.gpio", "nonexistent-fw"], env, state)
+        assert r.returncode == 1 and "missing firmware" in r.stdout, r.stdout
+        assert (sd / "EFI/Microsoft/Boot/BCD").read_bytes() == b"ORIG_BCD_BYTES"
+        (sd / "sources/gpio.wim").write_bytes(b"REGRESS_WIM_PAYLOAD_123456")
+        r = run([str(HERE / "petest.sh"), "BCD.gpio", "fw"], env, state, {"port_test_exit": 2})
+        assert r.returncode == 2 and "exit 2" in r.stdout, r.stdout
+        r = run([str(HERE / "petest.sh"), "BCD.gpio", "fw"], env, state, {"port_test_exit": 3})
+        assert r.returncode == 3 and "exit 3" in r.stdout, r.stdout
+        assert run([str(HERE / "perestore.sh"), "gpio.wim"], env, state).returncode == 0
+        print("PASS 9: petest.sh preflight checks + exit code 2 and 3 propagation")
+
+        # 10. Missing local backup on perestore.sh fails fast before touching SD
+        orig_bcd = home / "orig/BCD"
+        orig_bcd.unlink()
+        r = run([str(HERE / "perestore.sh")], env, state)
+        assert r.returncode == 1 and "missing local backup" in r.stdout, r.stdout
+        assert json.loads(state.read_text()).get("calls", []) == []
+        # The same without the settings, or when nobody knows which image the test BCD starts
+        (home / "BCD.empty").write_bytes(b"regf")
+        (home / "BCD.two").write_bytes(TEST_BCD + "\\sources\\boot.wim\0".encode("utf-16le"))  # leftover in unused space
+        for script, args, unset in (("stage.sh", [WIM, "gpio.wim"], "IOWA_ORIG"), ("perestore.sh", [], "IOWA_ORIG"),
+                                    ("petest.sh", ["BCD.gpio", "fw"], "PORT_TEST"), ("petest.sh", ["BCD.empty", "fw"], None),
+                                    ("petest.sh", ["BCD.two", "fw"], None)):
+            r = run([str(HERE / script), *args], {k: v for k, v in env.items() if k != unset}, state)
+            assert r.returncode and (unset or "cannot tell which WIM") in r.stdout, (script, r.stdout)
+            assert json.loads(state.read_text()).get("calls", []) == [], script
+        print("PASS 10: missing backup or setting fails fast without calling nx-connect")
+
+        # 11. The connection is lost at any point, for a moment or for good, or a listing is damaged
+        wrong = []
+        for n in range(3):
+            (root / f"lose{n}").mkdir()
+        with ThreadPoolExecutor(3) as pool:
+            cases = list(pool.map(lambda n: lose_connection(root / f"lose{n}", n, 3, wrong), range(3)))[0]
+        assert not wrong, f"{len(wrong)} problems:\n" + "\n".join(sorted(wrong))
+        print(f"PASS 11: connection lost in {cases} ways + damaged listings: no false success, local backups untouched")
+
+        after = set(HERE.iterdir())
+        assert after == before, f"files left behind: {after - before}"
+        print("ALL 11 MOCK SUITES PASSED")
+
+
+if __name__ == "__main__":
+    main()
