@@ -1,6 +1,6 @@
 # Unattended WinPE tests on the console
 
-These scripts put a test image on the SD card over USB, run it, and put the original boot files back. The Switch stays in Atmosphere before and after. `test_mock.py` tests them without a console.
+These scripts put a test image on the SD card over USB, run it, and put the original boot files back. The Switch stays in Atmosphere before and after. Only one of them runs at a time. `test_mock.py` tests them without a console.
 
 | File | Job |
 |---|---|
@@ -14,7 +14,7 @@ These scripts put a test image on the SD card over USB, run it, and put the orig
 
 ## Test the scripts
 
-This works in a clean checkout and takes one to two minutes on up to 8 processors. It needs Linux with bash, Python 3.8 or later, `strings` (binutils) and `pgrep` (procps). It makes its own files in a temporary folder and always uses a pretend `nx-connect`, once behaving like 0.3.3 and once like the later host.
+This works in a clean checkout and takes one to two minutes on up to 8 processors. It needs Linux with bash, Python 3.8 or later, `flock` and `setpriv` (util-linux), `strings` (binutils) and `pgrep` (procps). It makes its own files in a temporary folder and always uses a pretend `nx-connect`, once behaving like 0.3.3 and once like the later host.
 
 ```bash
 python3 tools/winpe/console/test_mock.py
@@ -62,6 +62,24 @@ export IOWA_ORIG=/path/to/orig PORT_TEST=/path/to/port-test.py
 
 Always run `perestore.sh`, also after a failed test, and look at its exit code or the last line of its report. Then judge the log with [`check_log.py`](../check_log.py).
 
+### One at a time
+
+`stage.sh`, `petest.sh` and `perestore.sh` share one lock, `~/.local/state/iowa-console.lock`, from every folder and every copy of these scripts. If one is running, another ends at once with exit code 5 and `BUSY`, names the processes that have the lock, and calls nothing on the Switch. It does not wait and leaves no report. Run it again when the other one has ended.
+
+The lock is free as soon as the script and everything it started have ended, also after Ctrl-C, `kill -9` or a crash. There is nothing to clean up: the empty file stays, and it must not be deleted while a script runs. If an `nx-connect` hangs after its script was killed, the lock stays taken until that process ends, because it may still write to the card.
+
+To let nobody in between the steps, hold the lock around all of them:
+
+```bash
+flock -n -E 5 ~/.local/state/iowa-console.lock bash -c '
+    ./stage.sh /path/to/regress.wim gpio.wim && ./petest.sh /path/to/BCD.gpio /path/to/firmware
+    ./perestore.sh gpio.wim'
+```
+
+Scripts started like this run under the lock of their caller, so start them one after another, never with `&`. A Python caller must pass the open file on (`pass_fds`).
+
+The lock does not know about `nx-connect` or `port-test.py` started by hand, copies of the scripts from before it, or another user account.
+
 ## Check the backups and read the restore report
 
 `verify_backups.py` compares all copies with one list, in as many places as you name. A place is a folder or a file. In a folder it finds the three names, the paths of the card, and nx-connect's automatic backups (`~/.local/state/nx-connect/backups/<checksum>.bin`):
@@ -72,13 +90,14 @@ Always run `perestore.sh`, also after a failed test, and look at its exit code o
 
 It exits with 0 only if every copy it found is good, every place has at least one, and each file has at least one. Links to the same file count as one copy. It cannot know whether two copies are on the same disk.
 
-Every `perestore.sh` run writes a new `restore-<UTC time>-<process>.txt` in `~/.local/state/iowa-console/` (`IOWA_REPORTS` changes the folder). It has the checksums of the script, `nx-connect`, the backups and what was read back from the card, each line with its time and saved to disk at once. Reports are never overwritten or deleted. The last line is the state:
+Every `perestore.sh` run that gets the lock writes a new `restore-<UTC time>-<process>.txt` in `~/.local/state/iowa-console/` (`IOWA_REPORTS` changes the folder). It has the checksums of the script, `nx-connect`, the backups and what was read back from the card, each line with its time and saved to disk at once. Reports are never overwritten or deleted. The last line is the state:
 
 | Last line | Exit code | Meaning |
 |---|---|---|
 | `RESULT PASS` | 0 | All three files were read back from the card and match the known-good checksums. The named images are gone. |
 | `RESULT FAILED: ...` | 1 | Something is not back, or nothing was started because a backup is damaged. The `FAILED` lines say what and why. |
 | `RESULT UNPROVEN: ...` | 4 | Everything is back, but there were no known-good checksums or the report is incomplete. |
+| `BUSY` on the screen, no report | 5 | Another script is running. Nothing was done. |
 | `RESULT INTERRUPTED: ...` | 129, 130, 143 | Stopped by a signal (closed terminal, Ctrl-C, `kill`). Run it again. |
 | no `RESULT` line | any | Killed, or the computer lost power. Run it again. |
 

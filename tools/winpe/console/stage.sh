@@ -14,11 +14,12 @@ case "$N" in
     boot.wim|*/*|*..*) echo "refusing unsafe remote name: $N"; exit 2 ;;
 esac
 [ -f "$SRC" ] || { echo "missing WIM: $SRC"; exit 1; }
+here=$(dirname "$(readlink -f "$0")")
+. "$here/common.sh" || exit 1
 # Nothing starts without originals that are known to be good: perestore.sh would refuse damaged ones.
-here=$(dirname "$(readlink -f "$0")"); sums=${IOWA_MANIFEST:-$IOWA_ORIG/SHA256SUMS}
+sums=${IOWA_MANIFEST:-$IOWA_ORIG/SHA256SUMS}
 python3 -ISB "$here/verify_backups.py" "$sums" "$IOWA_ORIG" || { echo "the saved originals in $IOWA_ORIG do not match $sums. Nothing was changed."; exit 1; }
 
-. "$here/common.sh" || exit 1
 [ -n "$W" ] || { echo "cannot create temp dir"; exit 1; }
 stop() {  # <exit code>
     kill_child

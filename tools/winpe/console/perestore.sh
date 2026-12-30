@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 # Put the original WinPE boot files back, compare them with known-good checksums, and optionally delete staged test WIM(s).
-# Every run leaves a report. Its last line is RESULT and the state. Without that line the run was killed and proves nothing.
+# Every run that starts leaves a report. Its last line is RESULT and the state. Without that line the run was killed and
+# proves nothing.
 # Usage: perestore.sh [remote-wim-to-delete ...]
 # Exit codes: 0 PASS, 1 FAILED, 2 wrong use, 4 UNPROVEN (everything is back, but without checksums or without a complete
-# report), 129, 130 or 143 INTERRUPTED
+# report), 5 BUSY (another script is running: nothing was done, no report), 129, 130 or 143 INTERRUPTED
 set -u
 exec 2>&1
 trap '' PIPE  # a restore goes on when nobody reads its output any more
@@ -18,6 +19,7 @@ for w in "$@"; do
     esac
 done
 
+. "$here/common.sh" || exit 1
 report=$reports/restore-$(date -u +%Y%m%dT%H%M%SZ)-$$.txt; unproven=
 { (umask 077; mkdir -p "$reports" && set -C && : >"$report") && sync "$report" "$reports"; } 2>/dev/null ||
     { echo "WARNING: cannot save a report in $reports. The restore goes on."; unproven="no complete report"; }
@@ -35,7 +37,6 @@ finish() {  # <state> <exit code> [reason]
     exit "$code"
 }
 
-. "$here/common.sh" || exit 1
 stop() {  # <signal> <exit code>
     trap '' INT TERM HUP
     kill_child

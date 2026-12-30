@@ -4,8 +4,9 @@
 Usage: test_mock.py [0.3.3 | new [PART]]   Without an argument it tests against both versions of nx-connect: 0.3.3, and the
 later host with its own exit codes, longer status and the command in every error.
 
-Needs Linux, bash, Python 3.8+, strings (binutils) and pgrep (procps). It makes all files itself in a temporary folder: no console,
-no nx-connect, no Windows files and no firmware are needed, and none are touched if they are there.
+Needs Linux, bash, Python 3.8+, flock and setpriv (util-linux), strings (binutils) and pgrep (procps). It makes all
+files itself in a temporary folder: no console, no nx-connect, no Windows files and no firmware are needed, and none are
+touched if they are there.
 """
 import hashlib, json, os, re, shutil, signal, subprocess, sys, tempfile, time
 from concurrent.futures import ThreadPoolExecutor
@@ -13,6 +14,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 WIM = "regress.wim"
+LOCK = ".local/state/iowa-console.lock"
 TEST_BCD = b"regf" + "\\sources\\gpio.wim\0".encode("utf-16le")
 
 # The parts of port-test.py that petest.sh relies on: its arguments, what it changes and its exit code.
@@ -91,9 +93,15 @@ def really_do_it():
 if cfg.get("hang_at") == len(cfg["calls"]):
     if cfg["hang_done"]:
         really_do_it()
+    if cfg.get("stubborn"):
+        import signal
+        signal.signal(signal.SIGTERM, signal.SIG_IGN)
     cfg["hanging"] = True
     save()
-    time.sleep(60)
+    for _ in range(600):  # or until the test lets it go on
+        if Path(str(state_file) + ".go").exists():
+            break
+        time.sleep(0.1)
 if cfg.get("damage_backups"):  # somebody changes the originals while the restore runs
     for name in "BCD", "bl31.bin", "bl33.bin":
         Path(os.environ["IOWA_ORIG"], name).write_bytes(b"CHANGED")
@@ -287,6 +295,24 @@ def report_problems(out, code):
     return problems
 
 
+def helpers_left(root):
+    """The processes that still have the lock open or are nx-connect. They get 2 s to end."""
+    for _ in range(100):
+        left = set(subprocess.run(["pgrep", "-f", str(root / "bin/nx-connect")], capture_output=True, text=True).stdout.split())
+        left |= {fd.parts[2] for fd in Path("/proc").glob("[0-9]*/fd/*") if links_to(fd, root / "home" / LOCK)}
+        if not left:
+            break
+        time.sleep(0.02)
+    return left
+
+
+def links_to(fd, file):
+    try:
+        return os.readlink(fd) == str(file)
+    except OSError:  # it has just ended
+        return False
+
+
 def interrupt(root, cli, step, steps, wrong):
     """Stop each script while each of its calls hangs, before or after the call did its work."""
     home, sd, state, env = setup_sandbox(root, cli)
@@ -330,16 +356,19 @@ def interrupt(root, cli, step, steps, wrong):
                         actual = script.wait(timeout=5)
                     except subprocess.TimeoutExpired:
                         actual = "none within 5 s"
-                    left = subprocess.run(["pgrep", "-f", str(root / "bin/nx-connect")], capture_output=True, text=True).stdout.split()
+                    # Nothing that it started may go on, not even after SIGKILL, and the lock must be free.
+                    left = helpers_left(root)
+                    if subprocess.run(["flock", "-n", home / LOCK, "true"]).returncode:
+                        wrong.append(where + "the lock is not free")
                     for pid in left:
                         os.kill(int(pid), signal.SIGKILL)
                     if actual != code:
                         script.kill()
                         wrong.append(where + f"exit {actual}")
                     out = Path(root / "out").read_text()
+                if left:
+                    wrong.append(where + "nx-connect still runs")
                 if sig != signal.SIGKILL:
-                    if left:
-                        wrong.append(where + "nx-connect still runs")
                     if list((root / "tmp").iterdir()):
                         wrong.append(where + "temporary files left")
                     if "nterrupted" not in out and "INTERRUPTED" not in out:
@@ -720,6 +749,135 @@ def reports(cli):
         print("PASS 14: every restore leaves a true report; damaged originals or checksums stop it before it changes anything")
 
 
+def locks(cli):
+    """Only one script at a time, from any folder and any copy, and the lock never outlives its last helper."""
+    with tempfile.TemporaryDirectory() as td:
+        root = Path(td)
+        home, sd, state, env = setup_sandbox(root, cli)
+        (root / "tmp").mkdir()
+        other = root / "other copy"  # another checkout, used from another folder
+        shutil.copytree(HERE, other)
+        go, refused_state = Path(f"{state}.go"), root / "refused.json"
+        scripts = {"stage.sh": [str(home / WIM), "gpio.wim"], "petest.sh": [str(home / "BCD.gpio"), str(home / "fw")], "perestore.sh": ["gpio.wim"]}
+        reports = home / ".local/state/iowa-console"
+
+        def seen():
+            return ({f: f.read_bytes() for f in sd.rglob("*") if f.is_file()}, sorted(reports.glob("*")), sorted((root / "tmp").iterdir()))
+
+        def start(command, cfg):
+            go.unlink(missing_ok=True)
+            state.write_text(json.dumps(cfg))
+            return subprocess.Popen(command, env=env, cwd=home, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, start_new_session=True)
+
+        def hangs():
+            for _ in range(400):
+                try:
+                    if json.loads(state.read_text()).get("hanging"):
+                        return
+                except ValueError:
+                    pass  # it is being written
+                time.sleep(0.02)
+            raise AssertionError("it never got there")
+
+        def refused(holder):
+            before = seen()
+            for name, args in scripts.items():
+                refused_state.write_text("{}")
+                r = subprocess.run([str(other / name), *args], cwd=other, capture_output=True, text=True, timeout=10,
+                                   env={**env, "MOCK_STATE": str(refused_state), "TMPDIR": str(root / "tmp")})
+                assert r.returncode == 5 and r.stdout.startswith("BUSY: ") and holder in r.stdout and not r.stderr, (name, r)
+                assert refused_state.read_text() == "{}" and seen() == before, f"{name} did something"
+
+        def restore():
+            r = run([str(HERE / "perestore.sh"), "gpio.wim"], env, state)
+            assert r.returncode == 0 and not report_problems(r.stdout, 0), r.stdout
+            assert all((sd / f).read_bytes() == data for f, data in FILES.items()) and not (sd / "sources/gpio.wim").exists()
+
+        # 16. While one runs, at its first call or in the middle of its work, all are refused, and it finishes undisturbed
+        for name, args in scripts.items():
+            for at in 1, 6, 9:
+                if name == "petest.sh":
+                    (sd / "sources/gpio.wim").write_bytes(b"STAGED")
+                holder = start([str(HERE / name), *args], {"hang_at": at, "hang_done": False})
+                hangs()
+                refused(str(HERE / name))
+                go.touch()
+                out, _ = holder.communicate(timeout=30)
+                assert holder.returncode == 0, (name, at, out)
+                restore()
+
+        # Many at the same moment: exactly one gets it
+        many = [start([str(HERE / "perestore.sh")], {"hang_at": 1, "hang_done": False}) for _ in range(8)]
+        hangs()
+        for _ in range(400):
+            if sum(p.poll() is not None for p in many) == 7:
+                break
+            time.sleep(0.02)
+        assert sorted(str(p.poll()) for p in many) == ["5"] * 7 + ["None"], [p.poll() for p in many]
+        go.touch()
+        assert sorted(p.wait(timeout=30) for p in many) == [0] + [5] * 7
+        for p in many:
+            p.stdout.close()
+
+        # The script is killed and its nx-connect does not end: still refused. Then free.
+        for name in "stage.sh", "perestore.sh":
+            holder = start([str(HERE / name), *scripts[name]], {"hang_at": 6, "hang_done": False, "stubborn": True})
+            hangs()
+            pid = int(subprocess.run(["pgrep", "-f", f"python3 -ISB {root}/bin/nx-connect"], capture_output=True, text=True).stdout)
+            holder.kill()
+            holder.wait()
+            refused(f"{root}/bin/nx-connect")
+            os.kill(pid, signal.SIGKILL)
+            assert not helpers_left(root)
+            restore()
+            holder.stdout.close()
+        # petest.sh is killed while port-test.py works: that ends too, and cannot restart the Switch later
+        (sd / "sources/gpio.wim").write_bytes(b"STAGED")
+        petest = [str(HERE / "petest.sh"), *scripts["petest.sh"]]
+        assert run(petest, env, state).returncode == 0
+        calls = json.loads(state.read_text())["calls"]
+        assert calls[-1][0] == "reboot"
+        holder = start(petest, {"hang_at": len(calls) - 1, "hang_done": False})
+        hangs()
+        holder.kill()
+        holder.communicate()
+        assert not helpers_left(root) and len(json.loads(state.read_text())["calls"]) == len(calls) - 1
+        restore()
+        print("PASS 16: one script at a time, from any folder or copy; refused before any call, free again when the last helper ends")
+
+        # 17. A caller with the lock can run the scripts one after another, and nobody gets between them
+        (home / "all.sh").write_text(f'''set -eu
+"{HERE}/stage.sh" {WIM} gpio.wim
+rc=0; (for f in /proc/$BASHPID/fd/*; do [ ! "$f" -ef {LOCK} ] || {{ n=${{f##*/}}; exec {{n}}<&-; }}; done; exec "{HERE}/perestore.sh" gpio.wim) || rc=$?
+[ "$rc" = 5 ]
+"{HERE}/petest.sh" BCD.gpio fw
+"{HERE}/perestore.sh" gpio.wim
+''')
+        r = run(["flock", "-n", "-E", "5", LOCK, "bash", "all.sh"], env, state)
+        assert r.returncode == 0 and r.stdout.count("BUSY: ") == 1 and "RESULT PASS" in r.stdout, r.stdout + r.stderr
+        restore()
+        print("PASS 17: scripts under the lock of their caller run, others are refused between them")
+
+        # 18. No lock, no work. A file that can only be read is enough.
+        lock = home / LOCK
+        lock.unlink()
+        lock.symlink_to(root / "missing/lock")
+        before = seen()
+        for name, args in scripts.items():
+            r = run([str(HERE / name), *args], env, state)
+            assert r.returncode == 1 and "Nothing was changed" in r.stdout and state.read_text() == "{}" and seen() == before, r.stdout
+        lock.unlink()
+        (root / "bin/flock").write_text("#!/bin/sh\nexit 1\n")  # it fails for another reason than a lock that is taken
+        (root / "bin/flock").chmod(0o755)
+        r = run([str(HERE / "perestore.sh")], env, state)
+        assert r.returncode == 1 and "cannot lock" in r.stdout and state.read_text() == "{}", r.stdout
+        (root / "bin/flock").unlink()
+        lock.unlink()
+        lock.touch(0o400)
+        restore()
+        print("PASS 18: without a lock nothing starts")
+
+
 def every_call(cli, suite, step):
     """One third of a suite that breaks something at every call of the scripts."""
     wrong = []
@@ -855,7 +1013,7 @@ def check_backups():
     print("PASS verify_backups.py")
 
 
-PARTS = {"basics": basics, "reports": reports,
+PARTS = {"basics": basics, "reports": reports, "locks": locks,
          **{f"loss{n}": lambda cli, n=n: every_call(cli, lose_connection, n) for n in range(3)},
          **{f"stop{n}": lambda cli, n=n: every_call(cli, interrupt, n) for n in range(3)}}
 

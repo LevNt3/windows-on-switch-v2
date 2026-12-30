@@ -17,11 +17,12 @@ if [ -z "$wim" ]; then
     wim=$(strings -el "$bcd" 2>/dev/null | sed -n 's/.*\\sources\\//Ip' | sort -u)
 fi
 [ "$(wc -l <<<"$wim")" = 1 ] && [ -n "$wim" ] || { echo "cannot tell which WIM $bcd starts; give its name as the third argument"; exit 1; }
+here=$(dirname "$(readlink -f "$0")")
+. "$here/common.sh" || exit 1
 # Nothing starts without originals that are known to be good: perestore.sh would refuse damaged ones.
-here=$(dirname "$(readlink -f "$0")"); sums=${IOWA_MANIFEST:-$IOWA_ORIG/SHA256SUMS}
+sums=${IOWA_MANIFEST:-$IOWA_ORIG/SHA256SUMS}
 python3 -ISB "$here/verify_backups.py" "$sums" "$IOWA_ORIG" || { echo "the saved originals in $IOWA_ORIG do not match $sums. Nothing was changed."; exit 1; }
 
-. "$here/common.sh" || exit 1
 [ -n "$W" ] || { echo "cannot create temp dir"; exit 1; }
 export TMPDIR="$W"
 stop() {  # <exit code>
@@ -44,7 +45,7 @@ done
 [ "$ok" = 1 ] || { echo "BCD swap failed"; exit 1; }
 
 # timeout 0 sets no limit. It passes a signal on to everything that port-test.py started.
-timeout 0 python3 "$PT" --bl31 "$fw/bl31.bin" --bl33 "$fw/bl33.bin" --folder iowa-pe --entry "Iowa WinPE RAM test" & child=$!
+setpriv --pdeathsig TERM timeout 0 python3 "$PT" --bl31 "$fw/bl31.bin" --bl33 "$fw/bl33.bin" --folder iowa-pe --entry "Iowa WinPE RAM test" & child=$!
 wait "$child"; rc=$?; child=
 echo "exit $rc"
 exit "$rc"
