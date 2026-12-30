@@ -102,7 +102,7 @@ u32_t JcExchange(void *Ctx, const u8_t *Tx, u32_t TxLen, u8_t *Rx, u32_t RxSize)
     WDF_MEMORY_DESCRIPTOR desc;
     /* A late answer to the previous packet must not be taken for the answer to this one. */
     WDF_MEMORY_DESCRIPTOR_INIT_BUFFER(&desc, &purge, sizeof(purge));
-    (VOID)WdfIoTargetSendIoctlSynchronously(Dev->UartTarget, NULL, IOCTL_SERIAL_PURGE, &desc, NULL, NULL, NULL);
+    if (!NT_SUCCESS(WdfIoTargetSendIoctlSynchronously(Dev->UartTarget, NULL, IOCTL_SERIAL_PURGE, &desc, NULL, NULL, NULL))) return 0;
     if (!NT_SUCCESS(JcUartWrite(Dev->UartTarget, Tx, TxLen))) return 0;
     return NT_SUCCESS(JcUartRead(Dev->UartTarget, Rx, RxSize, &got)) ? got : 0;
 }
@@ -116,6 +116,25 @@ static NTSTATUS JcUartSetTimeouts(WDFIOTARGET Target)
     to.ReadTotalTimeoutConstant = JC_REPLY_TIMEOUT_MS;
     WDF_MEMORY_DESCRIPTOR_INIT_BUFFER(&desc, &to, sizeof(to));
     return WdfIoTargetSendIoctlSynchronously(Target, NULL, IOCTL_SERIAL_SET_TIMEOUTS, &desc, NULL, NULL, NULL);
+}
+
+static VOID JcSubmit(PJC_RAIL_DEVICE Dev)
+{
+    HID_XFER_PACKET xfer;
+    xfer.reportBuffer    = (PUCHAR)&Dev->Report;
+    xfer.reportBufferLen = sizeof(Dev->Report);
+    xfer.reportId        = NWCP_GAMEPAD_REPORT_ID;
+    (VOID)VhfReadReportSubmit(Dev->VhfHandle, &xfer);
+}
+
+/* Without a Joy-Con nothing is pressed. Windows would keep the last report, with whatever was held when it was pulled off. */
+static VOID JcReleaseAll(PJC_RAIL_DEVICE Dev)
+{
+    if (Dev->Report.ReportId == 0) return; /* already done, or nothing sent yet */
+    RtlZeroMemory(&Dev->Report, sizeof(Dev->Report));
+    Dev->Report.ReportId = NWCP_GAMEPAD_REPORT_ID;
+    JcSubmit(Dev);
+    Dev->Report.ReportId = 0;
 }
 
 static VOID JcPollOnce(PJC_RAIL_DEVICE Dev)
@@ -139,7 +158,6 @@ static VOID JcPollOnce(PJC_RAIL_DEVICE Dev)
         if (hid[0] == NWCP_HID_IN_STANDARD || hid[0] == NWCP_HID_IN_SUBCMD) {
             ULONG btns = (ULONG)hid[3] | ((ULONG)hid[4] << 8) | ((ULONG)hid[5] << 16);
             u16_t rx12 = 2048, ry12 = 2048;
-            HID_XFER_PACKET xfer;
 
             RtlZeroMemory(&Dev->Report, sizeof(Dev->Report));
             Dev->Report.ReportId = NWCP_GAMEPAD_REPORT_ID;
@@ -155,11 +173,7 @@ static VOID JcPollOnce(PJC_RAIL_DEVICE Dev)
                 Dev->Report.RightY  = NwcpNormalizeAxis(ry12, &Dev->CalY, 1);
                 Dev->Report.Buttons = (USHORT)(btns & NWCP_BTN_RIGHT_MASK);
             }
-
-            xfer.reportBuffer    = (PUCHAR)&Dev->Report;
-            xfer.reportBufferLen = sizeof(Dev->Report);
-            xfer.reportId        = NWCP_GAMEPAD_REPORT_ID;
-            (VOID)VhfReadReportSubmit(Dev->VhfHandle, &xfer);
+            JcSubmit(Dev);
         }
     }
 }
@@ -175,6 +189,7 @@ VOID JcRailEvtPollTimer(_In_ WDFTIMER Timer)
         Dev->Handshaked = Dev->Side != 0;
         Dev->Misses = 0;
     }
+    if (!Dev->Handshaked) JcReleaseAll(Dev);
     if (Dev->Polling) {
         WdfTimerStart(Timer, WDF_REL_TIMEOUT_IN_MS(Dev->Handshaked ? JC_POLL_INTERVAL_MS : JC_RETRY_MS));
     }

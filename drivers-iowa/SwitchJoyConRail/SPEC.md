@@ -46,6 +46,7 @@ The driver does the same as Hekate's menu (Nyx) when it starts (`bdk/input/joyco
    - Send `HID_DISC` (`0x91 0x11`), `HID_CONN` (`0x91 0x10`) and `SET_HIDRATE` (`0x91 0x12`, `15 ms`). Stick calibration is not read yet, so the sticks use default values.
    - If an answer is missing, start over after 100 ms. `JcHandshake` in `JoyConNwcp.h` does this; `tools/test_drivers.c` compares every byte with a captured console ([dekuNukem's notes](https://github.com/dekuNukem/Nintendo_Switch_Reverse_Engineering)).
    - Poll standard HID status (`0x92 0x00`, `1` byte `0x1F`) every ~15 ms to receive `0x30` input reports.
+3. **Loss of the Joy-Con:** after 20 polls without an answer (about 1.3 s) or a sleep, the driver tells Windows once that nothing is pressed, and starts over at `1,000,000 baud`. Shorter gaps keep the last report. `tools/test_joycon_driver.c` runs the driver through this on a pretend Windows. Its Joy-Con forgets the connection after 2 s of silence, the time named in Hekate's `joycon.c`; not measured here.
 
 ---
 

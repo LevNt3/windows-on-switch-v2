@@ -58,10 +58,10 @@ Run the checks relevant to the files you touched:
 ### Provisioning Scripts (`tools/`)
 - Run `tools/test_media_preflight.sh` with wimlib installed to check supported and rejected images using synthetic WIMs without a target disk.
 - Run `tools/test_usb_clocks.sh` with GCC to check the Iowa USB clock, reset and port power code without hardware access.
-- Run the command at the top of `tools/test_touch.c` to check touch event decoding and HID reports, and those at the top of `tools/test_touch_driver.c` and `tools/test_battery_driver.c` to run the whole touch and battery drivers on a pretend Windows (`tools/host-wdk/`): lost events, failed reads, sleep.
+- Run the command at the top of `tools/test_touch.c` to check touch event decoding and HID reports, and those at the top of `tools/test_touch_driver.c`, `tools/test_battery_driver.c` and `tools/test_joycon_driver.c` to run these whole drivers on a pretend Windows (`tools/host-wdk/`): lost events, failed reads, a Joy-Con pulled off, sleep.
 - Run `tools/test_rotated_blt.sh` with GCC to check overlapping UEFI framebuffer moves in both rotations.
 - Run `python3 tools/winpe/console/test_mock.py` to check the scripts that stage and restore console tests ([README](tools/winpe/console/README.md)) against a pretend console. It takes one to two minutes.
-- Run `python3 tools/winpe/test_dry_run.py` after a commit that touches the test images: it builds them in clean checkouts and takes them through copying, a pretend run, `check_log.py` and the restore. It needs the build tools in `IOWA_WDK`, Python 3.11 and about 20 seconds on 16 processors, but no Windows files, signing key, firmware or console.
+- Run `python3 tools/winpe/test_dry_run.py` after a commit that touches the test images: it builds them in clean checkouts and takes them through copying, a pretend run, `check_log.py` and the restore. It needs the build tools in `IOWA_WDK`, Python 3.11 and about 20 seconds on 20 processors, but no Windows files, signing key, firmware or console.
 
 ---
 
