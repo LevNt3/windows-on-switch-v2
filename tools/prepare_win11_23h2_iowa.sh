@@ -11,7 +11,6 @@ ESP_SIZE_MB=512
 FIRMWARE_OUT=""
 TARGET_MEDIA="usb"
 DRY_RUN=0
-FORCE=0
 
 usage() {
   cat <<'EOF'
@@ -24,9 +23,9 @@ Options:
   --index <n>            WIM image index (default: 1)
   --esp-size-mb <mb>     FAT32 ESP size in MiB (default: 512)
   --firmware-out <dir>   Optional path to edk2-switch-iowa/out to stage bl31/bl33/hekate ini
-  --media <sd|usb>       Target boot medium (default: usb)
-  --dry-run              Check image metadata and supplied firmware without touching a disk
-  --force                Skip interactive disk-wipe confirmation
+  --media <sd|usb>       Target boot medium (default: usb). usb: an external USB SSD or hard disk,
+                         sd: a card in a card reader. Internal disks are always refused.
+  --dry-run              Check the image and, if given, the firmware and the disk. Writes nothing.
   -h, --help             Show this help message
 EOF
 }
@@ -43,7 +42,6 @@ while [[ $# -gt 0 ]]; do
     --firmware-out) FIRMWARE_OUT="${2:-}"; shift 2 ;;
     --media) TARGET_MEDIA="${2:-}"; shift 2 ;;
     --dry-run) DRY_RUN=1; shift ;;
-    --force) FORCE=1; shift ;;
     -h|--help) usage; exit 0 ;;
     *) die "Unknown option: $1" ;;
   esac
@@ -78,8 +76,9 @@ resolve_wim_path() {
 check_tools() {
   local missing=()
   local required=(wiminfo)
+  [[ -z "$DISK" ]] || required+=(lsblk)
   if [[ "$DRY_RUN" -eq 0 ]]; then
-    required+=(wimapply partprobe parted mkfs.fat mkfs.ntfs lsblk mount umount mountpoint realpath)
+    required+=(wimapply partprobe parted mkfs.fat mkfs.ntfs mount umount mountpoint)
   fi
   for cmd in "${required[@]}"; do
     command -v "$cmd" >/dev/null 2>&1 || missing+=("$cmd")
@@ -121,25 +120,39 @@ if [[ -n "$FIRMWARE_OUT" ]]; then
   fi
 fi
 
+# What the disk is, so that it can be compared again right before erasing.
+disk_identity() { lsblk -dnr -o NAME,SIZE,TYPE,TRAN,RM,VENDOR,MODEL,SERIAL "$DISK"; }
+
+if [[ -n "$DISK" ]]; then
+  DISK="$(realpath -e -- "$DISK")" || die "No such disk."
+  IDENTITY="$(disk_identity)" || die "Target is not a block device: $DISK"
+  log "Selected disk:"
+  lsblk -o NAME,SIZE,TYPE,TRAN,FSTYPE,LABEL,VENDOR,MODEL "$DISK"
+  read -r type tran removable < <(lsblk -dn -P -o TYPE,TRAN,RM "$DISK" | sed 's/[A-Z]*="\([^"]*\)"/\1-/g')
+  [[ "$type" == disk- ]] || die "Select a whole disk, not a partition."
+  if [[ "$TARGET_MEDIA" == "usb" ]]; then
+    [[ "$tran" == usb- ]] || die "Not a USB drive (connection: ${tran%-}). Internal disks are never erased."
+    # A card reader is a USB drive too, and the card in it may be the one with the games and saves.
+    [[ "$removable" == 0- ]] || die "This is a card reader or a USB stick. Use an external USB SSD or hard disk."
+  else
+    [[ "$tran$removable" == usb-1- || "$(cat "/sys/block/${DISK##*/}/device/type" 2>/dev/null)" == SD ]] ||
+      die "Not an SD card (connection: ${tran%-}). Internal disks are never erased."
+  fi
+  # Include device-mapper descendants, swap and all mount points. Never auto-unmount a live system.
+  used="$(lsblk -nr -o TYPE,MOUNTPOINTS "$DISK")" || die "Cannot inspect target mounts."
+  ! grep -qvxE '(disk|part) *' <<<"$used" || die "Target is in use. Unmount its filesystems first."
+fi
+
 if [[ "$DRY_RUN" -eq 1 ]]; then
   log "Dry run passed. No disk was modified."
   exit 0
 fi
 
-[[ $EUID -eq 0 ]] || die "Root privileges required for partitioning and mounting."
-[[ -b "$DISK" ]] || die "Target is not a block device: $DISK"
+[[ "$(id -u)" -eq 0 ]] || die "Root privileges required for partitioning and mounting."
 
-DISK="$(realpath -e -- "$DISK")"
-[[ "$(lsblk -dnro TYPE "$DISK")" == disk ]] || die "Select a whole disk, not a partition."
-# Include device-mapper descendants, swap and all mount points. Never auto-unmount a live system.
-mounts="$(lsblk -nr -o MOUNTPOINTS "$DISK")" || die "Cannot inspect target mounts."
-[[ -z "${mounts//[[:space:]]/}" ]] || die "Target is in use. Unmount its filesystems first."
-
-lsblk -o NAME,SIZE,TYPE,MODEL,TRAN "$DISK"
-if [[ "$FORCE" -eq 0 ]]; then
-  read -r -p "ALL DATA ON $DISK WILL BE ERASED. Type 'IOWA' to continue: " ans
-  [[ "$ans" == "IOWA" ]] || die "Aborted by user."
-fi
+read -r -p "ALL DATA ON $DISK (shown above) WILL BE ERASED. Type 'IOWA' to continue: " ans || true
+[[ "$ans" == "IOWA" ]] || die "Aborted by user."
+[[ "$(disk_identity)" == "$IDENTITY" ]] || die "$DISK is a different disk now. Nothing was erased."
 
 part_path() {
   local dev="$1" num="$2"
@@ -178,11 +191,12 @@ cleanup() {
 }
 trap cleanup EXIT
 
+log "Applying $WIM_FILE (index $IMAGE_INDEX) to $WIN_PART..."
+# To the partition, not a mounted folder: only this way wimlib keeps permissions, short names and links.
+wimapply "$WIM_FILE" "$IMAGE_INDEX" "$WIN_PART"
+
 mount "$ESP_PART" "$ESP_MNT"
 mount "$WIN_PART" "$WIN_MNT"
-
-log "Applying $WIM_FILE (index $IMAGE_INDEX) to $WIN_MNT..."
-wimapply "$WIM_FILE" "$IMAGE_INDEX" "$WIN_MNT"
 
 log "Copying Windows UEFI boot manager files to ESP..."
 mkdir -p "$ESP_MNT/EFI/BOOT" "$ESP_MNT/EFI/Microsoft/Boot"
@@ -279,9 +293,10 @@ if [[ -n "$FIRMWARE_OUT" ]]; then
     cp -f "$FIRMWARE_OUT/hekate_ipl_iowa.ini" "$ESP_MNT/bootloader/ini/win11_iowa.ini"
   fi
   if [[ "$TARGET_MEDIA" == "usb" && -f "$FIRMWARE_OUT/UsbPrepare.efi" ]]; then
-    mkdir -p "$WIN_MNT/SwitchWOA/Usb"
-    cp -f "$FIRMWARE_OUT/UsbPrepare.efi" "$WIN_MNT/SwitchWOA/Usb/UsbPrepare.efi"
-    log "NOTE: Also place tegra210b01_xusb_firmware in SwitchWOA/Usb/ before USB-C XUSB boot."
+    mkdir -p "$ESP_MNT/SwitchWOA/Usb"
+    cp -f "$FIRMWARE_OUT/UsbPrepare.efi" "$ESP_MNT/SwitchWOA/Usb/UsbPrepare.efi"
+    log "NOTE: The console reads switchroot, bootloader and SwitchWOA from its SD card, not from this drive."
+    log "      SwitchWOA/Usb there also needs tegra210b01_xusb_firmware."
   fi
 fi
 

@@ -91,6 +91,14 @@ What this relies on:
 
 **Fixed rule: no firmware goes on the Switch unless that exact file has passed `check_sd_protection.py`.** The user's games and saves are on the card, partly outside of any file system, where one wrong write destroys them. The rule also holds for `port-test.py` and copies made by hand, which check nothing.
 
+<a id="the-one-exception"></a>**The one exception:** putting the original `bl33.bin` back after a test. It applies only to the file with this SHA-256, and only for restoring:
+
+```text
+2d4b7ef9e4f38345fc04217ec273029ee2c2935c0a26bb8b06325e7fe12741b2
+```
+
+`check_sd_protection.py` refuses this file because its `SDM3` (the Wi-Fi scaffold) is visible to Windows. It is allowed because it is the known way back, the SD card is hidden in it, and its UEFI cannot write to the card. **Never start a Windows test with it.**
+
 ```bash
 ./check_sd_protection.py /path/to/firmware/bl33.bin
 ```

@@ -1,6 +1,10 @@
 # Next session on the console: three runs
 
-**Fixed rule: no firmware goes on the Switch unless that exact file has passed `check_sd_protection.py`** ([what it covers and what not](README.md#the-sd-card-must-be-protected)). `petest.sh` refuses it otherwise, also when the file is approved.
+**Fixed rule: no firmware goes on the Switch unless that exact file has passed `check_sd_protection.py`** ([what it covers and what not](README.md#the-sd-card-must-be-protected)). `petest.sh` refuses it otherwise, also when the file is approved. The only exception is [putting the original `bl33.bin` back](README.md#the-one-exception), never to start a Windows test.
+
+**Use the scripts in this folder, not the older copies in the test kit on the laptop.** The kit's `petest.sh` does not make this check.
+
+**Do not build the test firmware from the `README.txt` in the laptop's port-test folder alone.** It recommends `sd-read-only.patch` against writes to the card. That patch only stops UEFI. It does not hide the card from Windows.
 
 Nothing here is approved yet. Each line needs a yes or no from the owner of the console. Everything has only been simulated or built.
 

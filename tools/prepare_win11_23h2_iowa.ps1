@@ -42,9 +42,7 @@ param(
     [string[]]$Drivers = @("TegraI2cSpb", "SwitchBattery", "SwitchTouchFtm4"),
 
     [ValidateSet("SD", "USB")]
-    [string]$TargetMedia = "USB",
-
-    [switch]$Force
+    [string]$TargetMedia = "USB"
 )
 
 Set-StrictMode -Version Latest
@@ -152,17 +150,32 @@ if ($disk.IsSystem -or $disk.IsBoot -or $DiskNumber -eq 0) {
     throw "Refusing Disk #$DiskNumber (System=$($disk.IsSystem), Boot=$($disk.IsBoot)). Select an external/target SD or USB disk."
 }
 
-Write-Host ("      Target Disk : #{0} | {1} | Bus={2} | Size={3:N2} GiB" -f `
-    $disk.Number, $disk.FriendlyName, $disk.BusType, ($disk.Size / 1GB)) -ForegroundColor Yellow
+$media = (Get-CimInstance -ClassName Win32_DiskDrive -Filter "Index=$DiskNumber").MediaType
+Write-Host ("      Target Disk : #{0} | {1} | Bus={2} | {3} | Size={4:N2} GiB" -f `
+    $disk.Number, $disk.FriendlyName, $disk.BusType, $media, ($disk.Size / 1GB)) -ForegroundColor Yellow
+if ($TargetMedia -eq "USB") {
+    if ($disk.BusType -ne "USB") {
+        throw "Not a USB drive (Bus=$($disk.BusType)). Internal disks are never erased."
+    }
+    # A card reader is a USB drive too, and the card in it may be the one with the games and saves.
+    if ($media -notin "External hard disk media", "Fixed hard disk media") {
+        throw "This is a card reader or a USB stick. Use an external USB SSD or hard disk."
+    }
+}
+elseif ($disk.BusType -ne "SD" -and -not ($disk.BusType -eq "USB" -and $media -like "Removable media*")) {
+    throw "Not an SD card (Bus=$($disk.BusType)). Internal disks are never erased."
+}
 
 if (-not $PSCmdlet.ShouldProcess("Disk #$DiskNumber ($($disk.FriendlyName))", "Erase and provision Windows")) {
     return
 }
-if (-not $Force) {
-    $answer = Read-Host "ALL DATA ON DISK #$DiskNumber WILL BE ERASED. Type 'IOWA' to continue"
-    if ($answer -ne "IOWA") {
-        throw "Aborted by user."
-    }
+$answer = Read-Host "ALL DATA ON DISK #$DiskNumber ($($disk.FriendlyName)) WILL BE ERASED. Type 'IOWA' to continue"
+if ($answer -cne "IOWA") {
+    throw "Aborted by user."
+}
+$now = Get-Disk -Number $DiskNumber -ErrorAction Stop
+if ($now.UniqueId -ne $disk.UniqueId -or $now.Size -ne $disk.Size) {
+    throw "Disk #$DiskNumber is a different disk now. Nothing was erased."
 }
 
 Write-Host "[3/6] Creating GPT partition layout ($EspSizeMB MiB FAT32 ESP + NTFS Windows)..." -ForegroundColor Cyan
@@ -313,10 +326,10 @@ if ($FirmwareOutDir) {
 
     $usbPrepSrc = Join-Path $FirmwareOutDir "UsbPrepare.efi"
     if ((Test-Path -LiteralPath $usbPrepSrc) -and ($TargetMedia -eq "USB")) {
-        $usbDestDir = "$WinRoot\SwitchWOA\Usb"
+        $usbDestDir = "$EspRoot\SwitchWOA\Usb"
         New-Item -ItemType Directory -Path $usbDestDir -Force | Out-Null
         Copy-Item -LiteralPath $usbPrepSrc -Destination (Join-Path $usbDestDir "UsbPrepare.efi") -Force
-        Write-Warning "Copied UsbPrepare.efi to $usbDestDir. Also copy NVIDIA tegra210b01_xusb_firmware into $usbDestDir before USB-C XUSB boot."
+        Write-Warning "The console reads switchroot, bootloader and SwitchWOA from its SD card, not from this drive. SwitchWOA\Usb there also needs tegra210b01_xusb_firmware."
     }
 }
 
