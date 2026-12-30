@@ -43,3 +43,9 @@
    - At **`3,000,000 baud`**, enable `CAR` `CLK_SOURCE_UARTx` fractional override (`BIT(24) | 15` = `2 * 408 / (15 + 2) = 48 MHz = 16 × 3 Mbaud`, `DLL = 1`) and set `LCR_STOP` (**2 stop bits**) per Switchbrew/hekate timing requirements above 1 Mbaud.
 3. **Hardware RTS/CTS Flow Control:**
    - Enable `MCR_RTS_EN | MCR_CTS_EN | MCR_RTS` (`0x62`) when `SERIAL_HANDFLOW` requests CTS output handshake / RTS_CONTROL_HANDSHAKE; revert cleanly to `MCR_RTS` (`0x02`) when software disables HW flow control.
+
+---
+
+## 4. State
+
+All three ports started on `HAD-001` (WinPE), but no data has been sent there. `tools/test_uart_driver.c` runs the unchanged driver file on a pretend Windows with a simulated port: reads and writes of 1 to 300 bytes, cancelled waits, a speed change while a read waits, sleep. A speed change empties both FIFOs, so a client must wait for the answer to its last packet first; the Joy-Con and Bluetooth drivers do.

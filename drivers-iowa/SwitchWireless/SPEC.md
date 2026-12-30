@@ -13,6 +13,7 @@
    - `MAX77620` `GPIO4` outputs `32.768 kHz` LPO sleep clock (`AME_GPIO 0x40` / `GPIO4 0x3A`).
    - `PH4` (`GPIO 60`, `BT_REG_ON`): deasserted low (`>= 20 ms`), then driven HIGH (`>= 150 ms` ROM settle).
    - The driver switches `PH4` and `PH3` itself through `TegraGpio` (`BtPowerOn`), and `PH4` off in `D0Exit` or when the start fails.
+   - Open: after a hibernation the chip starts from scratch, but nothing tells the Bluetooth stack of Windows, which still believes in its old settings and connections. Seen in the code only.
    - **On Iowa** our firmware does not touch the 32 kHz clock (only `LiteBluetooth.inf` sets `AME_GPIO` bit 4). On the console the register read `0x1E` in Windows on 2026-12-27, so the bit was already set, after a restart from Horizon. Not known: who set it, and whether it is also set after a cold start. Setting it changes a power chip register and needs the user's approval.
    - `PH3` (`GPIO 59`, `AP_WAKE_BT`): active-low (`0` = awake). `PH5` (`GPIO 61`, `BT_WAKE_AP`): wake input.
    - Initial ROM UART speed: **`115200 baud` 8N1** (`PLLP 408 MHz`, `DLL = 221`, `MCR = RTS`).

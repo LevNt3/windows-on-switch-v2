@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: MIT */
 /*
  * A pretend Windows kernel, just enough to run SwitchTouchFtm4.c, SwitchBattery.c and, with
- * HOST_RAIL defined, SwitchJoyConRail.c unchanged on this computer.
+ * HOST_RAIL or HOST_UART defined, SwitchJoyConRail.c or TegraUartSerCx.c unchanged on this computer.
  * One device, one thread: work items run at once, and a timer fires when the test calls host_poll(). The numbers and
  * names follow the public documentation; nothing here comes from the WDK. It proves the logic of the drivers, not how
  * Windows behaves. The test provides host_i2c() and one host_*() for everything that a driver sends to Windows.
@@ -122,7 +122,7 @@ typedef struct {
     int Type;
     union { struct { int Class, Type; ULONG IdLowPart, IdHighPart; } Connection; } u;
 } CM_PARTIAL_RESOURCE_DESCRIPTOR, *PCM_PARTIAL_RESOURCE_DESCRIPTOR;
-static CM_PARTIAL_RESOURCE_DESCRIPTOR host_resources[] = {
+static __attribute__((unused)) CM_PARTIAL_RESOURCE_DESCRIPTOR host_resources[] = {
 #ifdef HOST_RAIL
     { CmResourceTypeInterrupt, { { 0, 0, 0, 0 } } }, { CmResourceTypeConnection, { { 2, 3, 7, 0 } } },
     { CmResourceTypeConnection, { { 1, 2, 8, 0 } } }, { CmResourceTypeConnection, { { 1, 2, 9, 0 } } },
@@ -147,7 +147,9 @@ typedef struct { PVOID Buffer; ULONG Bytes; } WDF_MEMORY_DESCRIPTOR;
 #define FILE_SHARE_WRITE 2
 #define FILE_OPEN 1
 
-#ifndef HOST_RAIL
+#ifdef HOST_UART
+/* The driver itself is the serial port: sercx.h */
+#elif !defined HOST_RAIL
 /* I2C. host_i2c() returns the NTSTATUS that TegraI2cSpb would. */
 static NTSTATUS host_i2c(const UCHAR *tx, ULONG tx_bytes, UCHAR *rx, ULONG rx_bytes);
 typedef enum { SpbTransferDirectionToDevice = 1, SpbTransferDirectionFromDevice } SPB_TRANSFER_DIRECTION;
