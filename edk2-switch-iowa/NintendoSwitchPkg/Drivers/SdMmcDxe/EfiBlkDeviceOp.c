@@ -24,6 +24,11 @@
 #include <LiteSdTarget.h>
 #endif
 
+// On Iowa the card holds the user's games and saves. Only -D SWITCH_UNPROTECTED_SD=TRUE lets UEFI write to it.
+#if defined(SWITCH_LITE_BOOT_SD) || (defined(SWITCH_BOARD_IOWA) && !defined(SWITCH_UNPROTECTED_SD))
+#define SD_READ_ONLY 1
+#endif
+
 STATIC BIO_INSTANCE mBioTemplate = {
     BIO_INSTANCE_SIGNATURE,
     NULL, // Handle
@@ -42,8 +47,8 @@ STATIC BIO_INSTANCE mBioTemplate = {
         TRUE,                                     // RemovableMedia
         TRUE,                                     // MediaPresent
         FALSE,                                    // LogicalPartition
-#ifdef SWITCH_LITE_BOOT_SD
-        TRUE,                                     // Lite boot media remains read-only in UEFI.
+#ifdef SD_READ_ONLY
+        TRUE,                                     // ReadOnly
 #else
         FALSE,                                    // ReadOnly (writes gated to FAT partitions, see SdWriteAllowed)
 #endif
@@ -359,7 +364,7 @@ MMCHSReadBlocks(
 
 #endif
 
-#ifndef SWITCH_LITE_BOOT_SD
+#ifndef SD_READ_ONLY
 //
 // ---- Write gate: allow writes only inside partitions whose first sector is a FAT boot sector ----
 //
@@ -513,7 +518,7 @@ MMCHSWriteBlocks(
     IN VOID                           *Buffer
 )
 {
-#ifdef SWITCH_LITE_BOOT_SD
+#ifdef SD_READ_ONLY
     return EFI_WRITE_PROTECTED;
 #else
     BIO_INSTANCE              *Instance;

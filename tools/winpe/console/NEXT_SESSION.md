@@ -1,5 +1,7 @@
 # Next session on the console: three runs
 
+**Fixed rule: no firmware goes on the Switch unless that exact file has passed `check_sd_protection.py`** ([what it covers and what not](README.md#the-sd-card-must-be-protected)). `petest.sh` refuses it otherwise, also when the file is approved.
+
 Nothing here is approved yet. Each line needs a yes or no from the owner of the console. Everything has only been simulated or built.
 
 All runs start Windows from memory (WinPE), and all three restart by themselves after 180 seconds, even when Windows hangs. Nothing is installed. Allow about 10 minutes for each, including copying, saving the log and putting the original boot files back.
@@ -24,6 +26,6 @@ By writing down the four checksums the owner agrees to this:
 1. The console may start with these files instead of the normal ones, for these runs only.
 2. They switch on what the table says, and nothing else that is new.
 3. They restart the console after 180 seconds.
-4. They do not let Windows or UEFI write to the SD card, where the games and saves are. `check_sd_protection.py` reads this from the finished files. One small part does write: `bl31.bin` saves the log into `/switchroot/nx-capture.bin`, after it has checked that the place belongs to that file.
+4. Windows cannot see the SD card, where the games and saves are, and UEFI refuses to write to it. `check_sd_protection.py` reads this from the finished `bl33.bin`. It cannot promise more than that: `bl31.bin` does write, it saves the log into `/switchroot/nx-capture.bin` after it has checked that the place belongs to that file. A program that uses the SD controller directly would not be stopped either, but none is part of these runs.
 
 The checksums are not in this file on purpose. They exist only after the final build, and a person has to copy them into the list ([README](README.md#the-approved-firmware-list)).

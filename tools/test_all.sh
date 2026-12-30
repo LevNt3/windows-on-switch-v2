@@ -31,7 +31,7 @@ check wifi_protocol gcc bash -c "cd edk2-switch-iowa/NintendoSwitchPkg/WindowsDr
 check rotated_blt edk2-switch-iowa/edk2/MdePkg/Include tools/test_rotated_blt.sh
 check media_preflight wimcapture tools/test_media_preflight.sh
 check check_log - python3 tools/winpe/check_log.py --self-check
-check sd_protection edk2-switch-iowa/out/bl33.bin python3 tools/winpe/console/test_sd_protection.py
+check sd_protection - python3 tools/winpe/console/test_sd_protection.py
 check console_scripts - python3 tools/winpe/console/test_mock.py
 check dry_run "$kit/wdk" python3 tools/winpe/test_dry_run.py
 wait

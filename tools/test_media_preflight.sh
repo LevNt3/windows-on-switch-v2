@@ -26,3 +26,19 @@ check_image 22631 9 "Unsupported architecture"
 check_image 22632 12 "Unsupported build"
 check_image 26100 12 "Unsupported build"
 check_image 22631 12 "firmware:" --firmware-out "$tmp/empty"
+# The firmware must protect the SD card, except for Windows on that card, which is erased for it.
+for name in protected SDM1 write; do
+  mkdir "$tmp/$name"
+  echo x > "$tmp/$name/bl31.bin"
+  python3 -c 'import sys; sys.path.insert(0, "winpe/console"); from test_sd_protection import pretend_firmware
+sys.stdout.buffer.write(pretend_firmware(*sys.argv[1:]))' "${name/protected/none}" > "$tmp/$name/bl33.bin"
+done
+mkdir "$tmp/unknown"
+echo x | tee "$tmp/unknown/bl31.bin" > "$tmp/unknown/bl33.bin"
+check_image 22631 12 "Dry run passed" --firmware-out "$tmp/protected"
+check_image 22631 12 "not proven to protect" --firmware-out "$tmp/SDM1"
+check_image 22631 12 "not proven to protect" --firmware-out "$tmp/write"
+check_image 22631 12 "not proven to protect" --firmware-out "$tmp/unknown"
+check_image 22631 12 "Dry run passed" --media sd --firmware-out "$tmp/SDM1"
+check_image 22631 12 "cannot start from microSD" --media sd --firmware-out "$tmp/protected"
+check_image 22631 12 "cannot start from microSD" --media sd --firmware-out "$tmp/unknown"

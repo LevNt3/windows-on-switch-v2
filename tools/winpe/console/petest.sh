@@ -39,6 +39,10 @@ mkdir "$W/fw" || finish FAILED 1 "cannot create temp dir"
 python3 -ISB "$here/verify_firmware.py" "$IOWA_FIRMWARE_MANIFEST" "$fw" "$W/fw" >"$W/check" 2>&1; rc=$?
 while IFS= read -r line; do note "$line"; done <"$W/check"
 [ "$rc" = 0 ] || finish FAILED 1 "$fw is not the firmware approved in $IOWA_FIRMWARE_MANIFEST. Nothing was changed."
+# An approved file can still be a mistake. There is no way around this: the user's games and saves are on the card.
+python3 -ISB "$here/check_sd_protection.py" "$W/fw/bl33.bin" >"$W/check" 2>&1; rc=$?
+while IFS= read -r line; do note "$line"; done <"$W/check"
+[ "$rc" = 0 ] || finish FAILED 1 "$fw/bl33.bin is not proven to protect the SD card. Nothing was changed."
 # What else runs now, so that the result can be matched with it later. port-test.py does not record it.
 for f in "$bcd" "$PT"; do note "USED $f sha256 $(sha "$f")"; done
 note "WIM /sources/$wim"

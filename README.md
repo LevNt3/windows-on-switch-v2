@@ -23,7 +23,7 @@ Bare-metal **Windows 11 ARM64** firmware, ACPI tables, clean-room Windows driver
 | Component | State | Notes |
 |---|---|---|
 | EL3 TF-A (`bl31.bin`) & EDK2 (`bl33.bin`) | Built & statically verified | `T210b01` `MAX77620` + `MAX77812` power/reset, 4x A57 `MPIDR 0x0..0x3`, `CNTVOFF_EL2 = 0`, `UART-A` (`0x70006000`) console/DBG2 |
-| ACPI 6.x (`MADT`, `GTDT`, `FADT`, `DBG2`, `PPTT`, `DSDT`) | Compiled & disassembled (`iasl -d`) | Non-coherent `SDM1` microSD, hidden eMMC (`SDM4`), `XHC0` Falcon safety gate, `PWRB` `_DEP { I2C5 }` |
+| ACPI 6.x (`MADT`, `GTDT`, `FADT`, `DBG2`, `PPTT`, `DSDT`) | Compiled & disassembled (`iasl -d`) | microSD (`SDM1`) and eMMC (`SDM4`) hidden from Windows, `XHC0` Falcon safety gate, `PWRB` `_DEP { I2C5 }` |
 | Display | WinPE output confirmed | Linear framebuffer at `0xF5A00000`. GPU acceleration unverified. |
 | XUSB | Host controller running in WinPE | `UsbPrepare.efi` switches on MAX77620 LDO1, starts the PLLs and the Falcon, then BL33 unhides `XHC0`. WinPE loaded the inbox USB 3 root hub driver with no error. `UsbPrepare.efi` can also power a device that is plugged in before boot, but this has only run against simulated chips. Real devices and USB3 speed remain unverified. |
 | Clean-Room Drivers ([`drivers-iowa/`](drivers-iowa/)) | All 10 compile and are test-signed; 5 run | `I2C`, `Touch`, `Battery`, `GPIO` and `UART` start in WinPE on the console (`GPIO` has not switched a pin and `UART` has not sent data). `Joy-Con Rails` and `BT HCI` have not run yet. `Wi-Fi` and `Audio` are unfinished. `Joy-Con Rails`, `BT HCI` and `Audio` still have to open their GPIO pins. |
@@ -151,6 +151,8 @@ Use `-WhatIf` on Windows to check inputs and identify the target before erasing 
 ```
 
 ### 2. Stage SD Card Files for `hekate`
+
+**The firmware protects the microSD card**, because games and saves are on it: Windows cannot see it, and UEFI refuses to write. `make-bl33.py` refuses an image without this. Windows therefore has to be on a USB drive. To run Windows from a card of its own, build with `-D SWITCH_UNPROTECTED_SD=TRUE` and give `make-bl33.py` `--unprotected-sd`. **Never use such a build with a card that has games or saves on it.** [What the protection does not cover](tools/winpe/console/README.md#the-sd-card-must-be-protected)
 
 Copy the built firmware and standard Switchroot L4T sys files to your microSD card:
 

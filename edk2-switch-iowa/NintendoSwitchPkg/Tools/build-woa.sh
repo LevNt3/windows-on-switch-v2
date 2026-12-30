@@ -18,5 +18,7 @@ done
 cd edk2 && . edksetup.sh && make -C BaseTools
 build -a AARCH64 -p NintendoSwitchPkg/NintendoSwitch.dsc -t GCC5 -b RELEASE \
   -D SWITCH_HEKATE=1 -D SWITCH_WOA=1 -D SWITCH_BIGFD=1 -D SWITCH_FB_ROTATE=2 "${ARGS[@]}"
+card=(--unprotected-sd)  # the other boards run Windows from the card
+[[ "${ARGS[*]}" != *SWITCH_BOARD_MARIKO* ]] || card=()
 R=Build/NintendoSwitch-AARCH64/RELEASE_GCC5
-python3 ../NintendoSwitchPkg/Tools/make-bl33.py --fd $R/FV/TEGRA210_EFI.fd --map $R/FV/FVMAIN_COMPACT.Fv.map -o bl33.bin
+python3 ../NintendoSwitchPkg/Tools/make-bl33.py --fd $R/FV/TEGRA210_EFI.fd --map $R/FV/FVMAIN_COMPACT.Fv.map -o bl33.bin "${card[@]}"

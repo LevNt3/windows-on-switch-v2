@@ -24,7 +24,7 @@ from pathlib import Path
 a, sd = dict(zip(sys.argv[1::2], sys.argv[2::2])), Path(os.environ["MOCK_SD"])
 for name in "bl31", "bl33":
     subprocess.run(["nx-connect", "replace", "--yes", a["--" + name], f"/switchroot/{a['--folder']}/{name}.bin"], check=True)
-    assert (sd / f"switchroot/iowa-pe/{name}.bin").read_bytes() == b"PRETEND TEST " + name.encode()
+    assert (sd / f"switchroot/iowa-pe/{name}.bin").read_bytes().startswith(b"PRETEND TEST " + name.encode())
 names = set(re.findall(r"\\sources\\(\w+\.wim)", (sd / "EFI/Microsoft/Boot/BCD").read_bytes().decode("utf-16le", "ignore")))
 assert names == {"gpio.wim"}, names
 subprocess.run([os.environ["WIMLIB"], "extract", sd / "sources/gpio.wim", "1", "/Windows/iowa/version.txt",
@@ -125,7 +125,8 @@ def dry_run(root):
 
     # A WinPE without the system libraries: the build must refuse it, and leaves the programs that tell what they need.
     make = load(second / "tools/winpe/make_regression.py")
-    sys.path.insert(0, str(next(KIT.glob("hivex/**/site-packages"))))
+    packages = str(next(KIT.glob("hivex/**/site-packages")))
+    sys.path.insert(0, packages)
     make.ctypes.CDLL(str(next(KIT.glob("hivex/**/libhivex.so.0"))), make.ctypes.RTLD_GLOBAL)
     import hivex
     (root / "pe").mkdir()
@@ -165,19 +166,20 @@ def dry_run(root):
 
     # The card, the originals and the approved list are made up too.
     console = second / "tools/winpe/console"
-    home, sd, _, env = load(console / "test_mock.py").setup_sandbox(root / "console", "0.3.3")
+    mock = load(console / "test_mock.py")
+    home, sd, _, env = mock.setup_sandbox(root / "console", "0.3.3")
     boot = lambda signs: {"Elements": {"21000001": {"Element": (3, b"device" + "\\sources\\boot.wim\0".encode("utf-16le"))}} if signs
                           else {"11000001": {"Element": (3, "\\sources\\boot.wim\0".encode("utf-16le"))}}}
     hive(hivex, home / "orig/BCD", {"Objects": {"{windows}": boot(True), "{ramdisk}": boot(False)}})
     shutil.copy(home / "orig/BCD", sd / "EFI/Microsoft/Boot/BCD")
     for name in "bl31", "bl33":
-        (home / f"fw/{name}.bin").write_bytes(b"PRETEND TEST " + name.encode())
+        (home / f"fw/{name}.bin").write_bytes(b"PRETEND TEST " + name.encode() + (mock.TEST_BL33 if name == "bl33" else b""))
     for folder, names, sums in ("orig", ("BCD", "bl31.bin", "bl33.bin"), home / "orig/SHA256SUMS"), \
                                ("fw", ("bl31.bin", "bl33.bin"), home / "approved.txt"):
         sums.write_text("".join(f"{hashlib.sha256((home / folder / n).read_bytes()).hexdigest()}  {n}\n" for n in names))
     (home / "port-test.py").write_text(PORT_TEST)
     env |= {"WIMLIB": str(wimlib), "TESTDATA": str(second / "tools/winpe/testdata"), "RESULTS": str(root / "log.txt"),
-            "PYTHONPATH": sys.path[0]}
+            "PYTHONPATH": packages}
     (home / "BCD.gpio").unlink()
     run(0, sys.executable, console / "make_test_bcd.py", home / "orig/BCD", home / "BCD.gpio", env=env)
     card = lambda: {f.relative_to(sd): f.read_bytes() for f in sd.rglob("*") if f.is_file()}

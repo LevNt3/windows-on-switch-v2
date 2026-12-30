@@ -5,10 +5,11 @@ These scripts put a test image on the SD card over USB, run it, and put the orig
 | File | Job |
 |---|---|
 | `stage.sh <wim> <name>` | Copies the image to `/sources/<name>` and reads it back. Stops if the card does not have its original `BCD`. |
-| `petest.sh <test BCD> <firmware folder>` | Checks the firmware against the approved list, swaps the `BCD`, then runs `port-test.py` and passes on its exit code. |
+| `petest.sh <test BCD> <firmware folder>` | Checks the firmware against the approved list and that it protects the SD card, swaps the `BCD`, then runs `port-test.py` and passes on its exit code. |
 | `perestore.sh [name ...]` | Puts the original `BCD`, `bl31.bin` and `bl33.bin` back, compares them with known-good checksums, deletes the named images, and leaves a report. |
 | `verify_backups.py <checksums> <place ...>` | Checks every saved copy of the three originals. Changes nothing. |
 | `verify_firmware.py <approved list> <firmware folder>` | Compares the test firmware with the list. `petest.sh` runs it, and you can run it before staging. Changes nothing. |
+| `check_sd_protection.py <bl33.bin>` | Reads from a finished `bl33.bin` whether Windows or UEFI could write to the SD card. `petest.sh` and the build run it. |
 | `make_test_bcd.py <BCD> <new file>` | Makes the test `BCD`: starts `\sources\gpio.wim`, `testsigning` on. |
 | `check_kit.sh [folder] [nx-connect]` | Checks, without running them, that the scripts, `nx-connect` and saved boot files fit together. |
 | `common.sh` | Shared by the first three. Keep it, `verify_backups.py`, `verify_firmware.py` and them in one folder. |
@@ -42,7 +43,7 @@ None of these files are in the repository. Keep them, and everything made from t
    sld_type=1
    nx_return=1
    ```
-4. **Test firmware**: a folder with a matching `bl31.bin` and `bl33.bin`. Build it from an isolated copy of this repository with the three patches that come with `port-test.py`: `port-return-test.patch` (`nx_return`, restart after 180 s), `sd-read-only.patch` and `port-capture.patch`. **Never leave out `sd-read-only.patch`**: an emuMMC with games and saves can be a raw partition on the same card. The normal firmware of this repository has none of this and must not be used here. `petest.sh` runs only a pair that is on an approved list, see below. **These patches are not enough for the current code:** also hide `SDM1` from Windows (`_STA` 0 in `Dsdt.asl`), then run `check_sd_protection.py` on the result (see below).
+4. **Test firmware**: a folder with a matching `bl31.bin` and `bl33.bin`. Build it from an isolated copy of this repository with two of the patches that come with `port-test.py`: `port-return-test.patch` (`nx_return`, restart after 180 s) and `port-capture.patch`. The normal firmware of this repository has neither and must not be used here. **`sd-read-only.patch` is no longer used:** in spite of its name it only stopped UEFI from writing, and Windows still got the card. The code itself now protects the card from both (below), and the patch no longer applies. The other two were made for older code and need merging by hand. `petest.sh` runs only a pair that is on an approved list, see below.
 5. **The originals**, saved once before the first test, while the card is known to be good:
    ```bash
    mkdir orig
@@ -82,17 +83,29 @@ What this relies on:
 
 - **A person approves the firmware.** No script writes this list, looks for one or has a default. A list inside the firmware folder is refused, because files cannot approve themselves. Moving such a list elsewhere does not make it an approval.
 - **The checksums must come from the build that was reviewed**, not from the folder that is about to be tested. Otherwise the check only compares the files with themselves.
-- **A match means "these are the approved files", nothing more.** It does not show that the firmware leaves the SD card read-only. Whoever approves it has to know that `sd-read-only.patch` is in that build.
+- **A match means "these are the approved files", nothing more.** It does not show what they do. For the SD card there is a separate check, see below.
 - **Whoever can change the list can approve anything.** It is not signed. Keep it apart from the build output and look at it when it changes.
 - **`port-test.py` started by hand does not check anything.**
 
-Before anybody approves a build, look into the finished file:
+### The SD card must be protected
+
+**Fixed rule: no firmware goes on the Switch unless that exact file has passed `check_sd_protection.py`.** The user's games and saves are on the card, partly outside of any file system, where one wrong write destroys them. The rule also holds for `port-test.py` and copies made by hand, which check nothing.
 
 ```bash
 ./check_sd_protection.py /path/to/firmware/bl33.bin
 ```
 
-It must say `SD PROTECTED`: Windows cannot see the SD card or the console's own storage, and UEFI refuses to write. **The normal firmware of this repository fails this, as it should.** `sd-read-only.patch` alone is not enough either: it only stops UEFI, and Windows would still get the card. The change that hides it from Windows (`SDM1` with `_STA` 0) is in none of the three patches of `port-test.py`.
+- **It must say `SD PROTECTED`:** Windows cannot see the card or the console's own storage, and UEFI refuses to write. If the file is unreadable or has anything unknown in it, that counts as not protected.
+- **`petest.sh` runs it by itself** on the bytes that it is about to send, after the list of approved files. An approved file that fails is refused too. There is no option to skip this.
+- **`make-bl33.py` runs it too**, so a normal build cannot make an unprotected `bl33.bin`. Only `-D SWITCH_UNPROTECTED_SD=TRUE` for the build together with `--unprotected-sd` for `make-bl33.py` can. That is for Windows on a card of its own, never for these tests.
+
+**Not covered:**
+
+- **Our own log:** the `bl31.bin` of the test firmware writes to `/switchroot/nx-capture.bin` on the card. It checks its marker in every sector first, but the check here does not look at `bl31.bin` at all. Only the approved list covers that file.
+- **Programs that use the SD controller directly:** a Windows driver made for that, a UEFI program from the card or USB, the `mm` command of the UEFI Shell, or a loader that adds its own ACPI table (`SDLOADAA64.EFI`). Hiding the card only keeps Windows' own SD drivers away from it. None of our drivers does this.
+- **Hekate, Atmosphere and nx-connect:** they write to the card as usual, also when these scripts copy files.
+- **Intent:** the check finds mistakes. It does not stop somebody who hides an address on purpose.
+- **Proof on the console:** it reads the file. The build that ran on 28 and 29 December passes, but no test has tried to write to a card.
 
 What the next runs switch on, and what has to be decided: [NEXT_SESSION.md](NEXT_SESSION.md).
 

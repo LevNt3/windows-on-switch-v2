@@ -13,8 +13,12 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(HERE))
+from test_sd_protection import pretend_firmware
 WIM = "regress.wim"
 LOCK = ".local/state/iowa-console.lock"
+TEST_BL33 = pretend_firmware()
 TEST_BCD = b"regf" + "\\sources\\gpio.wim\0".encode("utf-16le")
 
 # The parts of port-test.py that petest.sh relies on: its arguments, what it changes and its exit code.
@@ -235,12 +239,12 @@ def setup_sandbox(root: Path, cli):
     home = root / "home"
     for name, data in {"orig/BCD": b"ORIG_BCD_BYTES", "orig/bl31.bin": b"ORIG_BL31_BYTES", "orig/bl33.bin": b"ORIG_BL33_BYTES",
                        "orig/SHA256SUMS": "".join(f"{sha(data)}  {Path(name).name}\n" for name, data in FILES.items()).encode(),
-                       "BCD.gpio": TEST_BCD, "fw/bl31.bin": b"TEST_BL31", "fw/bl33.bin": b"TEST_BL33",
+                       "BCD.gpio": TEST_BCD, "fw/bl31.bin": b"TEST_BL31", "fw/bl33.bin": TEST_BL33,
                        "regress.wim": b"REGRESS_WIM_PAYLOAD_123456", "heat.wim": b"HEAT_WIM_PAYLOAD_654321",
                        "port-test.py": FAKE_PORT_TEST.encode()}.items():
         (home / name).parent.mkdir(parents=True, exist_ok=True)
         (home / name).write_bytes(data)
-    (home / "approved.txt").write_text(f"{sha(b'TEST_BL31')}  bl31.bin\n{sha(b'TEST_BL33')}  bl33.bin\n")
+    (home / "approved.txt").write_text(f"{sha(b'TEST_BL31')}  bl31.bin\n{sha(TEST_BL33)}  bl33.bin\n")
 
     sd = root / "sd"
     (sd / "sources").mkdir(parents=True)
@@ -497,7 +501,7 @@ def basics(cli):
         assert r.returncode == 0 and "RESULT CAPTURED" in r.stdout and "PORT-TEST pretend result" in read_report(r.stdout), r.stdout
         assert (sd / "EFI/Microsoft/Boot/BCD").read_bytes() == TEST_BCD
         assert (sd / "switchroot/iowa-pe/bl31.bin").read_bytes() == b"TEST_BL31"
-        assert (sd / "switchroot/iowa-pe/bl33.bin").read_bytes() == b"TEST_BL33"
+        assert (sd / "switchroot/iowa-pe/bl33.bin").read_bytes() == TEST_BL33
 
         r = run([str(HERE / "perestore.sh"), "gpio.wim"], env_badtmp, state)
         assert r.returncode == 0 and "REMOVED /sources/gpio.wim" in r.stdout, r.stdout
@@ -969,7 +973,7 @@ def firmware(cli):
         (sd / "sources/gpio.wim").write_bytes(b"STAGED")  # so that only the firmware can stop petest.sh
         fw, good_list = home / "fw", home / "approved.txt"
         good, one, two = good_list.read_text(), *good_list.read_text().splitlines(keepends=True)
-        a, b = b"TEST_BL31", b"TEST_BL33"
+        a, b = b"TEST_BL31", TEST_BL33
 
         def card():
             return {f: f.read_bytes() for f in sd.rglob("*") if f.is_file()}
@@ -1011,6 +1015,11 @@ def firmware(cli):
             refused("UNUSABLE .*lies in the folder", manifest=manifest)
         r = run([str(HERE / "petest.sh"), "BCD.gpio", "fw"], {k: v for k, v in env.items() if k != "IOWA_FIRMWARE_MANIFEST"}, state)
         assert r.returncode and "IOWA_FIRMWARE_MANIFEST" in r.stdout and state.read_text() == "{}", r.stdout  # the one in fw is not found
+
+        # An approved bl33.bin that shows the card, or where that cannot be read
+        for bad, say in (pretend_firmware("SDM1"), "^NOT PROTECTED .*\n  Windows can see SDM1$"), (pretend_firmware("write"), "UEFI can write"), \
+                (b[:-9], "^UNREADABLE "), (b"TEST_BL33", "^UNREADABLE "):
+            refused(say, files=(a, bad), text=one + f"{sha(bad)}  bl33.bin\n")
 
         # The approved pair runs, and it is the checked copy even if the files change afterwards
         r = petest(text="# approved by a test\r\n\n" + good.replace("  ", " *").upper().replace("BL3", "bl3").replace(".BIN", ".bin"))
@@ -1081,6 +1090,7 @@ def check_kit():
                 (kit / "common.sh").write_text(shared.replace(a, b) if script == "common.sh" else shared)
                 shutil.copy(HERE / "verify_backups.py", kit)
             shutil.copy(HERE / "verify_firmware.py", kit)
+            shutil.copy(HERE / "check_sd_protection.py", kit)
             if missing:
                 (kit / missing).unlink()
             r = subprocess.run([str(HERE / "check_kit.sh"), str(kit), str(root / host)], capture_output=True, text=True,
@@ -1094,7 +1104,7 @@ def check_kit():
                 check(code, host, script, "lim=90 nx unlock", "nx unlock", alone=True)
             check(code, host, "petest.sh", "${lim:-60}", "60", alone=True)
             check(code, host, "common.sh", "lim=90 nx unlock", "nx unlock")
-            for file in "stage.sh", "verify_backups.py", "verify_firmware.py":
+            for file in "stage.sh", "verify_backups.py", "verify_firmware.py", "check_sd_protection.py":
                 check(1, host, missing=file)
             check(code, host, "stage.sh", "for v in NX_ALLOW_DIR", "# for v in NX_ALLOW_DIR")
             check(code, host, "petest.sh", "for v in NX_ALLOW_DIR", "# for v in NX_ALLOW_DIR")

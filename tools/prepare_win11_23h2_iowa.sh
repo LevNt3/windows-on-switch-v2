@@ -111,6 +111,14 @@ if [[ -n "$FIRMWARE_OUT" ]]; then
     [[ -f "$FIRMWARE_OUT/$f" && -r "$FIRMWARE_OUT/$f" && -s "$FIRMWARE_OUT/$f" ]] ||
       die "Missing, empty or unreadable firmware: $FIRMWARE_OUT/$f"
   done
+  rc=0
+  python3 "$(dirname "$(readlink -f "$0")")/winpe/console/check_sd_protection.py" "$FIRMWARE_OUT/bl33.bin" || rc=$?
+  if [[ "$TARGET_MEDIA" == "sd" ]]; then
+    # Windows on the card needs the card. Everything else on it is erased here anyway.
+    [[ "$rc" -eq 1 ]] || die "Windows cannot start from microSD with this firmware: it hides the card, or could not be read. Build it with -D SWITCH_UNPROTECTED_SD=TRUE."
+  else
+    [[ "$rc" -eq 0 ]] || die "This firmware is not proven to protect the SD card with your games and saves. Build it without SWITCH_UNPROTECTED_SD."
+  fi
 fi
 
 if [[ "$DRY_RUN" -eq 1 ]]; then

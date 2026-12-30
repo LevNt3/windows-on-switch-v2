@@ -3,17 +3,29 @@
 
 Usage: check_sd_protection.py BL33.BIN...
 
-The user's games and saves are on that card, partly outside of any file system. The test firmware must therefore
-  - hide the SD card (SDM1) and the console's own storage (SDM4) from Windows: _STA is 0 in the ACPI tables. SDM3 too,
-    where Windows would hang because its clock is off
-  - refuse every write of UEFI: WriteBlocks of its only SD driver just returns EFI_WRITE_PROTECTED
-This does not cover BL31, which writes the log to /switchroot/nx-capture.bin, or drivers that Windows loads by hand.
+The user's games and saves are on that card, partly outside of any file system. A protected firmware
+  - hides the SD card (SDM1) and the console's own storage (SDM4) from Windows: _STA is 0 in the ACPI tables. SDM3 too,
+    where Windows would hang because its clock is off. Nothing else in the tables or in UEFI describes an SD controller
+  - refuses every write of UEFI: WriteBlocks of SdMmcDxe just returns EFI_WRITE_PROTECTED, and no other file in the
+    firmware has the address of an SD controller
+Anything unknown or unreadable counts as not protected. make-bl33.py and petest.sh refuse such a file.
+
+What this does NOT cover:
+  - bl31.bin. The one of the test firmware writes its log into /switchroot/nx-capture.bin on the card
+  - whatever runs later and uses the controller's registers itself: a Windows driver made for that, a UEFI program from the
+    card or from USB, the mm command of the UEFI Shell, or a loader that adds its own ACPI table (SDLOADAA64.EFI)
+  - Hekate, Atmosphere and nx-connect, which write to the card as usual
+  - a file that hides an address on purpose. This finds mistakes, not attacks
 Exit codes: 0 all files are protected, 1 one is not, 2 wrong use or unreadable file
 """
 import lzma, struct, sys, uuid
 
 LZMA = uuid.UUID("ee4e5898-3914-4259-9d6e-dc7bd79403cf").bytes_le
+CRC32 = uuid.UUID("fc1bcdb0-7d31-49aa-936a-a4600d9dd083").bytes_le
 READ_ONLY = {0xD2800100, 0xF2F00000}, 0xD65F03C0  # mov x0, #8; movk x0, #0x8000, lsl #48 (either order); ret
+
+CONTROLLERS = [struct.pack("<I", 0x700B0000 + n) for n in (0, 0x200, 0x400, 0x600)]
+SIGNS = [b"PNP0D40", b"NVD0D40", b"NVDA0101", b"\x0c\x41\xd0\x0d\x40", *CONTROLLERS]  # how a table can describe an SD controller
 
 
 def sections(data):
@@ -27,13 +39,28 @@ def sections(data):
             raise ValueError("damaged section")
         body = data[at + head:at + size]
         if kind == 2:  # with a GUID
+            if body[:16] not in (LZMA, CRC32):
+                raise ValueError("a section in an unknown format")
             inner = data[at + struct.unpack_from("<H", body, 16)[0]:at + size]
             found += sections(lzma.decompress(inner, lzma.FORMAT_ALONE) if body[:16] == LZMA else inner)
         elif kind == 0x17:
             found += volume(body)
+        elif kind == 1:
+            raise ValueError("a section in an unknown compression")
         else:
             found.append((kind, body))
         at += size + 3 & ~3
+    return found
+
+
+def volumes(firmware):
+    """The same for a whole image."""
+    at, found = firmware.find(b"_FVH"), []
+    if at < 40:
+        raise ValueError("no firmware volume")
+    while at >= 40:
+        found += volume(firmware[at - 40:])
+        at = firmware.find(b"_FVH", at - 40 + struct.unpack_from("<Q", firmware, at - 8)[0])
     return found
 
 
@@ -53,7 +80,7 @@ def volume(data):
             size, head = struct.unpack_from("<Q", data, at + 24)[0], 32
         if size < head or at + size > length:
             raise ValueError("damaged firmware file")
-        if data[at + 18] not in (1, 0xF0):  # raw data and padding have no sections
+        if data[at + 18] not in (1, 0xF0):  # raw data and padding have no sections and do not run
             files += sections(data[at + head:at + size])
         at = at + size + 7 & ~7
     return files
@@ -87,12 +114,12 @@ def windows_sees(tables):
                 safe.append((start, end))
             else:
                 problems.append(f"Windows can see {name.decode()}")
-        for standard in b"PNP0D40", b"NVD0D40", b"\x0c\x41\xd0\x0d\x40":  # what Windows' SD drivers look for
-            at = table.find(standard)
+        for sign in SIGNS:
+            at = table.find(sign)
             while at >= 0:
                 if not any(start <= at < end for start, end in safe):
                     problems.append("Windows can see an SD controller")
-                at = table.find(standard, at + 1)
+                at = table.find(sign, at + 1)
     return sorted(set(problems)) + [f"{name} was not found" for name in ("SDM1", "SDM3", "SDM4") if name not in hidden
                                     and f"Windows can see {name}" not in problems]
 
@@ -116,15 +143,24 @@ def uefi_writes(driver):
     return [] if len(found) == 1 else [f"{len(found)} SD drivers found in UEFI's SdMmcDxe, not 1"]
 
 
+def uses_controller(program):
+    """Does it have the address of an SD controller, or could it describe one to Windows?"""
+    return any(sign in program for sign in SIGNS) or any(
+        word & 0x1F800000 == 0x12800000 and word >> 5 & 0x3FFFF == 0x1700B  # movz or movk with #0x700b, lsl #16
+        for word, in struct.iter_unpack("<I", program[:len(program) & ~3]))
+
+
 def problems(firmware):
-    start = firmware.find(b"_FVH") - 40
-    if start < 0:
-        raise ValueError("no firmware volume")
-    found = volume(firmware[start:])
-    names = [(body.decode("utf-16le").rstrip("\0"), found[i - 1][1]) for i, (kind, body) in enumerate(found) if kind == 0x15]
-    drivers = [body for name, body in names if name == "SdMmcDxe"]
+    found, programs = volumes(firmware), []
+    for kind, body in found:
+        if kind in (0x10, 0x11, 0x12):  # PE32, PIC, TE
+            programs.append(["a UEFI file without a name", body])
+        elif kind == 0x15 and programs:
+            programs[-1][0] = body.decode("utf-16le").rstrip("\0")
     result = windows_sees([body for kind, body in found if kind == 0x19 and body[:4] in (b"DSDT", b"SSDT")])
-    return result + (uefi_writes(drivers[0]) if len(drivers) == 1 else [f"{len(drivers)} files called SdMmcDxe, not 1"])
+    drivers = [body for name, body in programs if name == "SdMmcDxe"]
+    result += uefi_writes(drivers[0]) if len(drivers) == 1 else [f"{len(drivers)} files called SdMmcDxe, not 1"]
+    return result + [f"{name} could use the SD card too" for name, body in programs if name != "SdMmcDxe" and uses_controller(body)]
 
 
 def main(args):
@@ -136,8 +172,8 @@ def main(args):
         try:
             with open(name, "rb") as file:
                 bad = problems(file.read())
-        except (OSError, ValueError, IndexError, struct.error, lzma.LZMAError) as error:
-            print(f"UNREADABLE {name}: {error}")
+        except Exception as error:  # whatever it is, nothing is proven
+            print(f"UNREADABLE {name}: {error!r}")
             worst = 2
             continue
         print(f"{'NOT PROTECTED' if bad else 'SD PROTECTED'} {name}" + "".join(f"\n  {line}" for line in bad))

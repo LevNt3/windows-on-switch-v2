@@ -300,7 +300,13 @@ DefinitionBlock("DsdtTable.aml", "DSDT", 1, "NVIDIA", "TEGRA210", EFI_ACPI_ARM_O
 
             Method (_STA, 0, NotSerialized)
             {
+#if defined(SWITCH_BOARD_IOWA) && !defined(SWITCH_UNPROTECTED_SD)
+                // Hidden: this card holds the user's games and saves, also outside of any file system.
+                // Only -D SWITCH_UNPROTECTED_SD=TRUE shows it to Windows.
+                Return (Zero)
+#else
                 Return (0x0F)
+#endif
             }
 #ifdef SWITCH_LITE_BOOT_SD
             // SDPORT evaluates the slot child, not just the controller _RMV.

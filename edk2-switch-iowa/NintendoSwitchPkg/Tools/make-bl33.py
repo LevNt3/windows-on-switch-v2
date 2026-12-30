@@ -6,6 +6,9 @@
 
 hekate loads it at 0xAA000000 (BL33_LOAD_BASE) and BL31 jumps there in EL2t.
 
+An image that lets Windows or UEFI write to the SD card, or whose protection cannot be read, is refused: see
+tools/winpe/console/check_sd_protection.py. --unprotected-sd skips that, for a build with -D SWITCH_UNPROTECTED_SD=TRUE.
+
 All checks below are STATIC. They catch layout mistakes (wrong FD base, wrong stub, FD that does
 not fit); they do not prove the image boots on a console.
 
@@ -118,6 +121,19 @@ def check_fd(fd, map_path):
     return entry, info
 
 
+def check_sd(img):
+    """Only the user's own decision may put their games and saves at risk."""
+    sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[3] / "tools/winpe/console"))
+    sys.dont_write_bytecode = True
+    try:
+        from check_sd_protection import problems
+        found = problems(img)
+    except Exception as error:  # cannot tell: refuse
+        found = [f"cannot check it: {error!r}"]
+    if found:
+        fail("the SD card with the user's games and saves is NOT PROTECTED:\n  " + "\n  ".join(found))
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--fd", help="TEGRA210_EFI.fd built with -D SWITCH_HEKATE=1")
@@ -125,6 +141,8 @@ def main():
     ap.add_argument("--stub", help="prebuilt 4 KiB stub (default: assemble Tools/Bl33/bl33_stub.S)")
     ap.add_argument("-o", "--output", help="bl33.bin to write")
     ap.add_argument("--verify", metavar="BL33_BIN", help="only verify an existing bl33.bin")
+    ap.add_argument("--unprotected-sd", action="store_true",
+                    help="accept an image that can write to the SD card and destroy the games and saves on it")
     a = ap.parse_args()
 
     if a.verify:
@@ -142,6 +160,11 @@ def main():
     entry, info = check_fd(fd, a.map)
     if len(img) > REGION_MAX:
         fail(f"image {len(img):#x} bytes does not fit the {REGION_MAX:#x}-byte region in MemoryMap.h")
+    if a.unprotected_sd:
+        print("WARNING: SD protection not checked. This image may write to the SD card: never use it with games or saves on the card")
+    else:
+        check_sd(img)
+        print("sd   : hidden from Windows, read-only in UEFI")
 
     print(f"stub : {len(stub):#x} B, hekate probe at +0x10 -> +{off:#x} (= {probe:#010x}, not FDT magic), "
           f"entry b -> {t0:#x}, final b -> {tail:#x}")

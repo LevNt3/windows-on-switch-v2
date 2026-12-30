@@ -129,6 +129,14 @@ if ($FirmwareOutDir) {
             throw "Missing or empty firmware: $src"
         }
     }
+    # Needs Python. Without it, or if the file cannot be read, nothing is proven and the script stops.
+    & python (Join-Path $PSScriptRoot "winpe\console\check_sd_protection.py") (Join-Path $FirmwareOutDir "bl33.bin")
+    if ($TargetMedia -eq "USB" -and $LASTEXITCODE -ne 0) {
+        throw "This firmware is not proven to protect the SD card with your games and saves. Build it without SWITCH_UNPROTECTED_SD."
+    }
+    if ($TargetMedia -ne "USB" -and $LASTEXITCODE -ne 1) {
+        throw "Windows cannot start from microSD with this firmware: it hides the card, or could not be read. Build it with -D SWITCH_UNPROTECTED_SD=TRUE."
+    }
 }
 if ($DriverDir) {
     foreach ($name in $Drivers) {
