@@ -56,6 +56,7 @@ Run the checks relevant to the files you touched:
   ```
 
 ### Provisioning Scripts (`tools/`)
+- Run `tools/test_all.sh` for everything below at once, except the firmware build. It takes one to two minutes and names what it had to skip.
 - Run `tools/test_media_preflight.sh` with wimlib installed to check supported and rejected images using synthetic WIMs without a target disk.
 - Run `tools/test_usb_clocks.sh` with GCC to check the Iowa USB clock, reset and port power code without hardware access.
 - Run the command at the top of `tools/test_touch.c` to check touch event decoding and HID reports, and those at the top of `tools/test_touch_driver.c`, `tools/test_battery_driver.c` and `tools/test_joycon_driver.c` to run these whole drivers on a pretend Windows (`tools/host-wdk/`): lost events, failed reads, a Joy-Con pulled off, sleep.
