@@ -481,6 +481,8 @@ static NTSTATUS BtStart(PSWBT_DEVICE Dev)
         SWBT_CHILD_PDO_ID childId;
         WDF_CHILD_IDENTIFICATION_DESCRIPTION_HEADER_INIT(&childId.Header, sizeof(childId));
         childId.SerialNumber = 1u;
+        /* After a sleep the chip is new, so Windows gets a new radio to set up. The first time there is none to remove. */
+        (VOID)WdfChildListUpdateChildDescriptionAsMissing(Dev->ChildList, &childId.Header);
         (VOID)WdfChildListAddOrUpdateChildDescriptionAsPresent(Dev->ChildList, &childId.Header, NULL);
     }
     return STATUS_SUCCESS;

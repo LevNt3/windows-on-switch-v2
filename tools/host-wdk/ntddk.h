@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: MIT */
 /*
  * A pretend Windows kernel, just enough to run SwitchTouchFtm4.c, SwitchBattery.c and, with
- * HOST_RAIL or HOST_UART defined, SwitchJoyConRail.c or TegraUartSerCx.c unchanged on this computer.
+ * HOST_RAIL, HOST_UART or HOST_BT defined, SwitchJoyConRail.c, TegraUartSerCx.c or SwitchBtHci.c unchanged on this computer.
  * One device, one thread: work items run at once, and a timer fires when the test calls host_poll(). The numbers and
  * names follow the public documentation; nothing here comes from the WDK. It proves the logic of the drivers, not how
  * Windows behaves. The test provides host_i2c() and one host_*() for everything that a driver sends to Windows.
@@ -14,6 +14,9 @@
 #include <stdlib.h>
 #include <string.h>
 #include <wchar.h>
+#ifdef HOST_BT
+#define HOST_RAIL /* the same UART and pins */
+#endif
 
 typedef void VOID, *PVOID, *WDFDEVICE, *WDFIOTARGET, *WDFTIMER, *WDFWORKITEM, *WDFOBJECT, *WDFCMRESLIST, *WDFDRIVER;
 typedef void *VHFHANDLE, *VHFOPERATIONHANDLE, *WDFWAITLOCK, *PWDFDEVICE_INIT, *PDRIVER_OBJECT, *PUNICODE_STRING, *PIRP;
@@ -22,7 +25,7 @@ typedef uint16_t USHORT;
 typedef uint32_t ULONG, *PULONG, ACCESS_MASK;
 typedef int32_t LONG, NTSTATUS;
 typedef wchar_t WCHAR;
-typedef struct { ULONG LowPart; LONG HighPart; } LARGE_INTEGER;
+typedef union { struct { ULONG LowPart; LONG HighPart; }; int64_t QuadPart; } LARGE_INTEGER;
 #define TRUE 1
 #define FALSE 0
 #define __forceinline inline
