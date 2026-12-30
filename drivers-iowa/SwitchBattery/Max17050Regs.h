@@ -93,19 +93,27 @@ static __inline int Max17050ReadRetry(void *Ctx, u8_t Reg, u16_t *Value)
     return status;
 }
 
-/* 0, MAX17050_OTHER_CHIP, or the last error if the chip does not answer. Unknown capacities get the usual ones. */
+static __inline void Max17050ReadCapacity(void *Ctx, u8_t Reg, u32_t *Mwh)
+{
+    u16_t raw = 0u;
+    if (Max17050ReadRetry(Ctx, Reg, &raw) >= 0 && raw != 0u) *Mwh = Max17050MahToMwh(Max17050RawToMah(raw));
+}
+
+static __inline u32_t Max17050KnownOrUsual(u32_t Mwh)
+{
+    return Mwh != 0u ? Mwh : Max17050MahToMwh(IOWA_BAT_DESIGN_CAP_MAH);
+}
+
+/* 0, MAX17050_OTHER_CHIP, or the last error if the chip does not answer. A capacity that cannot be read keeps its value:
+   the one from before a sleep, or 0 = unknown. */
 static __inline int Max17050Start(void *Ctx, u32_t *DesignMwh, u32_t *FullMwh)
 {
     u16_t raw = 0u;
     int status = Max17050ReadRetry(Ctx, MAX17050_REG_DEVNAME, &raw);
     if (status < 0) return status;
     if (raw != MAX17050_DEVNAME_EXPECTED) return MAX17050_OTHER_CHIP;
-
-    *DesignMwh = *FullMwh = Max17050MahToMwh(IOWA_BAT_DESIGN_CAP_MAH);
-    if (Max17050ReadRetry(Ctx, MAX17050_REG_DESIGNCAP, &raw) >= 0 && raw != 0u)
-        *DesignMwh = Max17050MahToMwh(Max17050RawToMah(raw));
-    if (Max17050ReadRetry(Ctx, MAX17050_REG_FULLCAP, &raw) >= 0 && raw != 0u)
-        *FullMwh = Max17050MahToMwh(Max17050RawToMah(raw));
+    Max17050ReadCapacity(Ctx, MAX17050_REG_DESIGNCAP, DesignMwh);
+    Max17050ReadCapacity(Ctx, MAX17050_REG_FULLCAP, FullMwh);
     return 0;
 }
 

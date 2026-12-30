@@ -23,7 +23,7 @@ typedef struct _SWBAT_DEVICE {
     LARGE_INTEGER   ConnIds[SWBAT_MAX_CONNECTIONS];
     ULONG           ConnCount;
     ULONG           BatteryTag;
-    u32_t           FullChargeMwh;
+    u32_t           FullChargeMwh; /* 0 = not known yet, like DesignCapMwh */
     u32_t           DesignCapMwh;
     BOOLEAN         GaugeReady;
 } SWBAT_DEVICE, *PSWBAT_DEVICE;
@@ -143,14 +143,16 @@ NTSTATUS SwBatQueryInformation(
     case BatteryInformation: {
         BATTERY_INFORMATION info;
         if (BufferLength < sizeof(info)) return STATUS_BUFFER_TOO_SMALL;
+        if (dev->DesignCapMwh == 0) Max17050ReadCapacity(dev, MAX17050_REG_DESIGNCAP, &dev->DesignCapMwh);
+        if (dev->FullChargeMwh == 0) Max17050ReadCapacity(dev, MAX17050_REG_FULLCAP, &dev->FullChargeMwh);
         RtlZeroMemory(&info, sizeof(info));
         info.Capabilities = BATTERY_SYSTEM_BATTERY;
         info.Technology   = 1;
         RtlCopyMemory(info.Chemistry, "LION", 4);
-        info.DesignedCapacity     = dev->DesignCapMwh;
-        info.FullChargedCapacity  = dev->FullChargeMwh;
-        info.DefaultAlert1        = dev->DesignCapMwh / 10u; /* 10% */
-        info.DefaultAlert2        = dev->DesignCapMwh / 20u; /* 5% */
+        info.DesignedCapacity     = Max17050KnownOrUsual(dev->DesignCapMwh);
+        info.FullChargedCapacity  = Max17050KnownOrUsual(dev->FullChargeMwh);
+        info.DefaultAlert1        = info.DesignedCapacity / 10u; /* 10% */
+        info.DefaultAlert2        = info.DesignedCapacity / 20u; /* 5% */
         info.CriticalBias         = 0;
         if (NT_SUCCESS(SwBatRead(dev, MAX17050_REG_CYCLES, &raw))) {
             info.CycleCount = raw;
@@ -234,6 +236,8 @@ NTSTATUS SwBatQueryStatus(_In_ PVOID Context, _In_ ULONG BatteryTag, _Out_ PBATT
 
     vcellMv = Max17050RawToMv(rawVcell);
     capMwh  = Max17050MahToMwh(Max17050RawToMah(rawCap));
+    /* The gauge can count slightly more than its own full charge, and Windows would show more than 100 %. */
+    capMwh  = min(capMwh, Max17050KnownOrUsual(dev->FullChargeMwh));
     currMa  = Max17050RawToUa((s16_t)rawCurr) / 1000;
     rateMw  = (currMa * (LONG)vcellMv) / 1000;
 
@@ -379,7 +383,8 @@ NTSTATUS SwBatEvtD0Entry(_In_ WDFDEVICE Device, _In_ WDF_POWER_DEVICE_STATE Prev
     UNREFERENCED_PARAMETER(PreviousState);
 
     status = Max17050Start(dev, &dev->DesignCapMwh, &dev->FullChargeMwh);
-    if (status != 0) {
+    /* After a sleep the battery was already there. An error here would remove it for good, so let the next reads tell. */
+    if (status != 0 && !(status < 0 && dev->GaugeReady)) {
         dev->GaugeReady = FALSE;
         return status < 0 ? status : STATUS_DEVICE_DOES_NOT_EXIST;
     }

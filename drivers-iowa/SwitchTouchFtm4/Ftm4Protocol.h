@@ -30,6 +30,7 @@ typedef uint32_t u32_t;
 #define FTM4_CMD_READ_ONE_EVENT         0x85u
 #define FTM4_CMD_SLEEP_IN               0x90u
 #define FTM4_CMD_SLEEP_OUT              0x91u
+#define FTM4_CMD_MS_MT_SENSE_OFF        0x92u
 #define FTM4_CMD_MS_MT_SENSE_ON         0x93u
 #define FTM4_CMD_CLEAR_EVENT_STACK      0xA1u
 #define FTM4_CMD_HW_REG_READ            0xB6u
@@ -39,7 +40,7 @@ typedef uint32_t u32_t;
 #define FTM4_HW_REG_EVENT_COUNT_LO      0x23u
 #define FTM4_SENSE_MODE_FINGER          0x01u
 
-/* Event IDs (low nibble of ev[0]) */
+/* Event IDs (low nibble of ev[0], but CONTROLLER_READY is the whole byte) */
 #define FTM4_EV_NO_EVENT                0x00u
 #define FTM4_EV_MULTI_TOUCH_ENTER       0x03u
 #define FTM4_EV_MULTI_TOUCH_LEAVE       0x04u
@@ -144,8 +145,8 @@ static __inline int Ftm4ApplyEvent(FTM4_SLOT Slots[FTM4_MAX_CONTACTS], const FTM
     FTM4_SLOT *slot;
     if (Ev->Slot >= FTM4_MAX_CONTACTS) return 0;
     slot = &Slots[Ev->Slot];
-    slot->Doubt = 0;
     if (Ev->TipSwitch) {
+        slot->Doubt = 0;
         slot->Active = 1;
         slot->Lifted = 0;
         slot->X = Ev->PortraitX;
@@ -153,15 +154,23 @@ static __inline int Ftm4ApplyEvent(FTM4_SLOT Slots[FTM4_MAX_CONTACTS], const FTM
         return 1;
     }
     if (Ev->EventId != FTM4_EV_MULTI_TOUCH_LEAVE || !slot->Active) return 0;
+    slot->Doubt = 0;
     slot->Active = 0;
     slot->Lifted = 1;
     return 1;
 }
 
+/* The chip restarted by itself. It scans nothing until Ftm4Start. */
+static __inline int Ftm4ChipRestarted(const u8_t Raw[FTM4_EVENT_SIZE])
+{
+    return Raw[0] == FTM4_EV_CONTROLLER_READY && Raw[1] == 0u;
+}
+
 #define FTM4_DOUBT_POLLS                30 /* 0.3 s */
 
-/* A failed read can lose the event that a finger was lifted, and Windows would hold it down until the next touch. */
-static __inline void Ftm4ReadFailed(FTM4_SLOT Slots[FTM4_MAX_CONTACTS])
+/* After a failed read, a sleep or a restart of the chip, the event that a finger was lifted can be missing, and Windows
+   would hold it down until the next touch. */
+static __inline void Ftm4EventsLost(FTM4_SLOT Slots[FTM4_MAX_CONTACTS])
 {
     u8_t id;
     for (id = 0; id < FTM4_MAX_CONTACTS; ++id)
@@ -179,6 +188,23 @@ static __inline int Ftm4LiftDoubtful(FTM4_SLOT Slots[FTM4_MAX_CONTACTS])
         Slots[id].Lifted = lifted = 1;
     }
     return lifted;
+}
+
+/* Before Ftm4ApplyEvent. Returns nonzero if this is a new finger with the number of one whose lift was lost. That one needs
+   its own report first, or Windows sees one finger that jumps, which draws a line or drags something. */
+static __inline int Ftm4LiftReplaced(FTM4_SLOT Slots[FTM4_MAX_CONTACTS], const FTM4_DECODED_EVENT *Ev)
+{
+    if (Ev->EventId != FTM4_EV_MULTI_TOUCH_ENTER || Ev->Slot >= FTM4_MAX_CONTACTS || !Slots[Ev->Slot].Doubt) return 0;
+    Slots[Ev->Slot].Doubt = Slots[Ev->Slot].Active = 0;
+    return Slots[Ev->Slot].Lifted = 1;
+}
+
+static __inline int Ftm4AnyActive(const FTM4_SLOT Slots[FTM4_MAX_CONTACTS])
+{
+    u8_t id;
+    for (id = 0; id < FTM4_MAX_CONTACTS; ++id)
+        if (Slots[id].Active) return 1;
+    return 0;
 }
 
 static __inline void Ftm4BuildReport(FTM4_SLOT Slots[FTM4_MAX_CONTACTS], FTM4_HID_TOUCH_REPORT *Report)

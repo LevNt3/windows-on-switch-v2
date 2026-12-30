@@ -37,9 +37,9 @@
 
 - **Technology (`BATTERY_INFORMATION.Technology`):** `1` (Rechargeable Secondary).
 - **Chemistry:** `"LION"`.
-- **Capabilities:** `BATTERY_SYSTEM_BATTERY | BATTERY_CAPACITY_RELATIVE`.
+- **Capabilities:** `BATTERY_SYSTEM_BATTERY`. Capacities are in mWh, not relative.
 - **`BATTERY_STATUS`:**
-  - `Capacity`: `RepCap_mWh` (converted from `RepCap_mAh * NominalMv / 1000` when `BATTERY_CAPACITY_RELATIVE` is clear, matching `DesignCap` / `FullCAP` units).
+  - `Capacity`: `RepCap_mWh` (`RepCap_mAh * NominalMv / 1000`, the same units as `DesignCap` / `FullCAP`).
   - `Voltage`: `VCELL` in millivolts.
   - `Rate`: `(Current_mA * Vcell_mV) / 1000` in signed mW (charging/discharging).
   - `PowerState`: `BATTERY_CHARGING` when `Current_mA > 0`, `BATTERY_DISCHARGING` when `Current_mA < 0`, `BATTERY_POWER_ON_LINE` when `Current_mA >= 0` (`>= -5 mA`), and `BATTERY_CRITICAL` when `RepSOC% <= 5 && Current_mA < 0`.
@@ -47,10 +47,16 @@
 
 ## 4. Start and failed transfers
 
-Each read during the start (`DevName`, `DesignCap`, `FullCap`) is tried up to three times. If the gauge never answers, the start fails with the last error of the bus; if another chip answers, it fails with `STATUS_DEVICE_DOES_NOT_EXIST` without a second try. If only a capacity cannot be read, the battery still starts and uses 4310 mAh for it.
+Each read during the start (`DevName`, `DesignCap`, `FullCap`) is tried up to three times. If the gauge never answers, the start fails with the last error of the bus; if another chip answers, it fails with `STATUS_DEVICE_DOES_NOT_EXIST` without a second try. If only a capacity cannot be read, the battery still starts and reports 4310 mAh for it, until a later query of Windows can read it.
 
 `tools/test_drivers.c` (`battery_start`) runs this on the simulated I2C controller with no answer, a lost bus and a hanging bus, each for one, two, three and all further transfers. This has not been tested with a real fault on the console.
 
 Later reads are also tried up to three times. If the gauge still does not answer, Windows gets `STATUS_IO_DEVICE_ERROR`: I2C's own `STATUS_NO_SUCH_DEVICE` would tell `battc.sys` that the battery was taken out. This was added after `f1ee144`. With it, `b5fc6a2` gave six good readings on the console on 2026-12-29; no read failed, so the error itself has not been seen.
+
+After a sleep the start runs again. Capacities that cannot be read then keep their old values. If the gauge does not answer at all, the battery stays and its reads fail until the gauge is back: a failed start at this point would remove the battery until Windows restarts. Another chip at the address still ends it.
+
+`RepCap` can be slightly above `FullCAP` (16712 of 16705 mWh on the console), so the reported charge is limited to the full one.
+
+`tools/test_battery_driver.c` runs the unchanged driver file on a pretend Windows (`tools/host-wdk/`) and tests short and lasting faults at every read, unknown capacities and sleep. None of the sleep and fault handling has run on the console. Not handled: a gauge that answers with wrong numbers, for example after it lost its own power.
 
 On 2026-12-28 this start code (`f1ee144`) ran on `HAD-001` in WinPE: both capacities came from the gauge (design 17267 mWh, full 16705 mWh), and six readings over two calls gave 16705 to 16712 mWh at 4200 to 4204 mV while charging, without an error.

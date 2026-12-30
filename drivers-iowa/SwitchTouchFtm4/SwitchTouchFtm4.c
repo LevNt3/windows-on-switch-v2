@@ -15,6 +15,8 @@
 #include "Ftm4Protocol.h"
 
 #define FTM4_POLL_MS    10
+#define FTM4_RESTART_POLLS 10   /* 0.1 s from the chip's own restart to the new start */
+#define FTM4_RETRY_POLLS 100    /* 1 s between starts that fail */
 #define FTM4_KEY        L"IowaTouch" /* HKLM\HARDWARE\DEVICEMAP\IowaTouch, kept in memory only */
 
 typedef struct _FTM4_DEVICE {
@@ -25,6 +27,8 @@ typedef struct _FTM4_DEVICE {
     VHFHANDLE               VhfHandle;
     LARGE_INTEGER           I2cConnId;
     BOOLEAN                 HasConnId;
+    BOOLEAN                 Started;    /* once since the hardware was given to the driver */
+    ULONG                   StartIn;    /* polls until the chip is started again, 0 = it runs */
     FTM4_SLOT               Slots[FTM4_MAX_CONTACTS];
     FTM4_HID_TOUCH_REPORT   Report;
 } FTM4_DEVICE, *PFTM4_DEVICE;
@@ -109,20 +113,40 @@ static VOID Ftm4SubmitHidReport(PFTM4_DEVICE Dev)
     (VOID)VhfReadReportSubmit(Dev->VhfHandle, &pkt);
 }
 
+static int Ftm4StartAndLog(PFTM4_DEVICE Dev)
+{
+    int modeStatus, status = Ftm4Start(Dev, &modeStatus);
+    (VOID)RtlWriteRegistryValue(RTL_REGISTRY_DEVICEMAP, FTM4_KEY, L"ModeStatus", REG_DWORD, &modeStatus,
+                                sizeof(modeStatus));
+    return status;
+}
+
 VOID Ftm4EvtWorkItem(_In_ WDFWORKITEM WorkItem)
 {
     PFTM4_DEVICE dev = Ftm4GetContext(WdfWorkItemGetParentObject(WorkItem));
     UCHAR evCmd = FTM4_CMD_READ_ONE_EVENT;
     UCHAR raw[FTM4_EVENT_SIZE];
     ULONG i;
+    int reported = Ftm4LiftDoubtful(dev->Slots);
 
-    if (Ftm4LiftDoubtful(dev->Slots)) {
+    if (reported) {
         Ftm4SubmitHidReport(dev);
+    }
+    if (dev->StartIn != 0) {
+        if (--dev->StartIn == 0 && Ftm4StartAndLog(dev) != 0) {
+            dev->StartIn = FTM4_RETRY_POLLS;
+        }
+        return;
     }
     for (i = 0; i < FTM4_MAX_BATCH_EVENTS; ++i) {
         FTM4_DECODED_EVENT ev;
         if (!NT_SUCCESS(Ftm4SpbWriteRead(dev->I2cTarget, &evCmd, 1, raw, sizeof(raw)))) {
-            Ftm4ReadFailed(dev->Slots);
+            Ftm4EventsLost(dev->Slots);
+            break;
+        }
+        if (Ftm4ChipRestarted(raw)) {
+            Ftm4EventsLost(dev->Slots);
+            dev->StartIn = FTM4_RESTART_POLLS;
             break;
         }
         Ftm4DecodeEvent(raw, &ev);
@@ -130,9 +154,17 @@ VOID Ftm4EvtWorkItem(_In_ WDFWORKITEM WorkItem)
             break;
         }
         /* One report per event, or a tap inside one poll would be lost. */
-        if (Ftm4ApplyEvent(dev->Slots, &ev)) {
+        if (Ftm4LiftReplaced(dev->Slots, &ev)) {
             Ftm4SubmitHidReport(dev);
         }
+        if (Ftm4ApplyEvent(dev->Slots, &ev)) {
+            Ftm4SubmitHidReport(dev);
+            reported = 1;
+        }
+    }
+    /* A finger that rests may send no events, but Windows wants steady reports as long as one is down. */
+    if (!reported && Ftm4AnyActive(dev->Slots)) {
+        Ftm4SubmitHidReport(dev);
     }
 }
 
@@ -202,6 +234,7 @@ NTSTATUS Ftm4EvtPrepareHardware(
     vhfConfig.ProductID                = 0x3670; /* FTM4CD60DA1BE */
     vhfConfig.VersionNumber            = 0x0100;
 
+    RtlZeroMemory(dev->Slots, sizeof(dev->Slots)); /* a new device for Windows */
     status = VhfCreate(&vhfConfig, &dev->VhfHandle);
     if (!NT_SUCCESS(status)) return status;
     return VhfStart(dev->VhfHandle);
@@ -213,6 +246,7 @@ NTSTATUS Ftm4EvtReleaseHardware(_In_ WDFDEVICE Device, _In_ WDFCMRESLIST Resourc
     UNREFERENCED_PARAMETER(ResourcesTranslated);
 
     WdfWorkItemFlush(dev->EventWorkItem);
+    dev->Started = FALSE;
     if (dev->VhfHandle != NULL) {
         VhfDelete(dev->VhfHandle, TRUE);
         dev->VhfHandle = NULL;
@@ -227,13 +261,14 @@ NTSTATUS Ftm4EvtReleaseHardware(_In_ WDFDEVICE Device, _In_ WDFCMRESLIST Resourc
 NTSTATUS Ftm4EvtD0Entry(_In_ WDFDEVICE Device, _In_ WDF_POWER_DEVICE_STATE PreviousState)
 {
     PFTM4_DEVICE dev = Ftm4GetContext(Device);
-    int modeStatus, status = Ftm4Start(dev, &modeStatus);
+    int status = Ftm4StartAndLog(dev);
     UNREFERENCED_PARAMETER(PreviousState);
 
-    (VOID)RtlWriteRegistryValue(RTL_REGISTRY_DEVICEMAP, FTM4_KEY, L"ModeStatus", REG_DWORD, &modeStatus,
-                                sizeof(modeStatus));
-    if (status != 0) return status < 0 ? status : STATUS_DEVICE_DOES_NOT_EXIST;
-    RtlZeroMemory(dev->Slots, sizeof(dev->Slots));
+    /* After a sleep the chip was already there, so keep trying: an error here would remove the touch screen for good. */
+    if (status != 0 && !dev->Started) return status < 0 ? status : STATUS_DEVICE_DOES_NOT_EXIST;
+    dev->StartIn = status != 0 ? FTM4_RETRY_POLLS : 0;
+    dev->Started = TRUE;
+    Ftm4EventsLost(dev->Slots);
     WdfTimerStart(dev->PollTimer, WDF_REL_TIMEOUT_IN_MS(FTM4_POLL_MS));
     return STATUS_SUCCESS;
 }
@@ -241,12 +276,12 @@ NTSTATUS Ftm4EvtD0Entry(_In_ WDFDEVICE Device, _In_ WDF_POWER_DEVICE_STATE Previ
 NTSTATUS Ftm4EvtD0Exit(_In_ WDFDEVICE Device, _In_ WDF_POWER_DEVICE_STATE TargetState)
 {
     PFTM4_DEVICE dev = Ftm4GetContext(Device);
-    const UCHAR sleepCmd = FTM4_CMD_SLEEP_IN;
+    const UCHAR stopCmd = FTM4_CMD_MS_MT_SENSE_OFF; /* the start undoes it; SLEEP_IN would also need SLEEP_OUT */
     UNREFERENCED_PARAMETER(TargetState);
     WdfTimerStop(dev->PollTimer, TRUE);
     WdfWorkItemFlush(dev->EventWorkItem);
     if (dev->I2cTarget != NULL) {
-        (VOID)Ftm4SpbWrite(dev->I2cTarget, &sleepCmd, 1);
+        (VOID)Ftm4SpbWrite(dev->I2cTarget, &stopCmd, 1);
     }
     return STATUS_SUCCESS;
 }

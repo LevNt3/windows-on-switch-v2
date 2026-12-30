@@ -58,7 +58,7 @@ Run the checks relevant to the files you touched:
 ### Provisioning Scripts (`tools/`)
 - Run `tools/test_media_preflight.sh` with wimlib installed to check supported and rejected images using synthetic WIMs without a target disk.
 - Run `tools/test_usb_clocks.sh` with GCC to check the Iowa USB clock, reset and port power code without hardware access.
-- Run the command at the top of `tools/test_touch.c` to check touch event decoding and HID reports.
+- Run the command at the top of `tools/test_touch.c` to check touch event decoding and HID reports, and those at the top of `tools/test_touch_driver.c` and `tools/test_battery_driver.c` to run the whole touch and battery drivers on a pretend Windows (`tools/host-wdk/`): lost events, failed reads, sleep.
 - Run `tools/test_rotated_blt.sh` with GCC to check overlapping UEFI framebuffer moves in both rotations.
 - Run `python3 tools/winpe/console/test_mock.py` to check the scripts that stage and restore console tests ([README](tools/winpe/console/README.md)) against a pretend console. It takes one to two minutes.
 

@@ -737,18 +737,20 @@ static void start_faults(int at, int count, int kind) {
 }
 static int start_error(int kind) { return kind == NO_ANSWER ? -STATUS_NO_SUCH_DEVICE : -STATUS_IO_DEVICE_ERROR; }
 
-static void gauge(u16_t name, u16_t design, u16_t full) {
-    const u16_t value[] = { name, design, full };
+static u32_t design, full;
+
+static void gauge(u16_t name, u16_t raw_design, u16_t raw_full) {
+    const u16_t value[] = { name, raw_design, raw_full };
     static const u8_t reg[] = { MAX17050_REG_DEVNAME, MAX17050_REG_DESIGNCAP, MAX17050_REG_FULLCAP };
     bus_reset(MAX17050_I2C_ADDR);
+    design = full = 0;
     // These registers lie apart, so the second byte of each has room behind the first.
     for (int i = 0; i < 3; i++) { bus.chip[reg[i]] = (UCHAR)value[i]; bus.chip[reg[i] + 1] = (UCHAR)(value[i] >> 8); }
 }
 
 static void battery_start(void) {
     // Raw capacities as read on HAD-001 (4667 mAh design) and a smaller full one.
-    enum { DESIGN = 0x2476, FULL = 8800, DESIGN_MWH = 17267, FULL_MWH = 16280, USUAL_MWH = 15947 };
-    u32_t design, full;
+    enum { DESIGN = 0x2476, FULL = 8800, DESIGN_MWH = 17267, FULL_MWH = 16280 };
     gauge(0xAC, DESIGN, FULL); start_faults(0, 0, 0);
     assert(!Max17050Start(&bus, &design, &full) && design == DESIGN_MWH && full == FULL_MWH);
     assert(!strcmp(start_log, "21 18 10 "));
@@ -767,20 +769,20 @@ static void battery_start(void) {
         // The same start works once the bus does.
         start_faults(0, 0, 0);
         assert(!Max17050Start(&bus, &design, &full) && full == FULL_MWH);
-        // Only the capacities fail: the battery still starts, with the usual ones.
+        // Only the capacities fail: the battery still starts, and they stay unknown.
         gauge(0xAC, DESIGN, FULL); start_faults(2, 3, kind);
-        assert(!Max17050Start(&bus, &design, &full) && design == USUAL_MWH && full == FULL_MWH);
+        assert(!Max17050Start(&bus, &design, &full) && design == 0 && full == FULL_MWH);
         gauge(0xAC, DESIGN, FULL); start_faults(3, 3, kind);
-        assert(!Max17050Start(&bus, &design, &full) && design == DESIGN_MWH && full == USUAL_MWH);
+        assert(!Max17050Start(&bus, &design, &full) && design == DESIGN_MWH && full == 0);
         gauge(0xAC, DESIGN, FULL); start_faults(2, 1 << 20, kind);
-        assert(!Max17050Start(&bus, &design, &full) && design == USUAL_MWH && full == USUAL_MWH);
+        assert(!Max17050Start(&bus, &design, &full) && design == 0 && full == 0);
         assert(!strcmp(start_log, "21 18 18 18 10 10 10 ") && bus_us < 400000);
     }
     // Another chip answers: an answer is not repeated, and nothing else is read. Capacity 0 is not believed.
     gauge(0xAD, DESIGN, FULL); start_faults(0, 0, 0);
     assert(Max17050Start(&bus, &design, &full) == MAX17050_OTHER_CHIP && !strcmp(start_log, "21 "));
     gauge(0xAC, 0, 0); start_faults(0, 0, 0);
-    assert(!Max17050Start(&bus, &design, &full) && design == USUAL_MWH && full == USUAL_MWH);
+    assert(!Max17050Start(&bus, &design, &full) && design == 0 && full == 0);
 }
 
 static void touch(u16_t id) {
