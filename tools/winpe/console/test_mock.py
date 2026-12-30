@@ -240,6 +240,7 @@ def setup_sandbox(root: Path, cli):
                        "port-test.py": FAKE_PORT_TEST.encode()}.items():
         (home / name).parent.mkdir(parents=True, exist_ok=True)
         (home / name).write_bytes(data)
+    (home / "approved.txt").write_text(f"{sha(b'TEST_BL31')}  bl31.bin\n{sha(b'TEST_BL33')}  bl33.bin\n")
 
     sd = root / "sd"
     (sd / "sources").mkdir(parents=True)
@@ -270,6 +271,7 @@ def setup_sandbox(root: Path, cli):
         "MOCK_STATE": str(state),
         "IOWA_ORIG": str(home / "orig"),
         "PORT_TEST": str(home / "port-test.py"),
+        "IOWA_FIRMWARE_MANIFEST": str(home / "approved.txt"),
         "PYTHONDONTWRITEBYTECODE": "1",
     }
     assert shutil.which("nx-connect", path=env["PATH"]) == str(mockbin / "nx-connect")  # never the real one
@@ -617,7 +619,7 @@ def basics(cli):
         (home / "BCD.empty").write_bytes(b"regf")
         (home / "BCD.two").write_bytes(TEST_BCD + "\\sources\\boot.wim\0".encode("utf-16le"))  # leftover in unused space
         for script, args, unset in (("stage.sh", [WIM, "gpio.wim"], "IOWA_ORIG"), ("perestore.sh", [], "IOWA_ORIG"), ("petest.sh", ["BCD.gpio", "fw"], "IOWA_ORIG"),
-                                    ("petest.sh", ["BCD.gpio", "fw"], "PORT_TEST"), ("petest.sh", ["BCD.empty", "fw"], None),
+                                    ("petest.sh", ["BCD.gpio", "fw"], "PORT_TEST"), ("petest.sh", ["BCD.gpio", "fw"], "IOWA_FIRMWARE_MANIFEST"), ("petest.sh", ["BCD.empty", "fw"], None),
                                     ("petest.sh", ["BCD.two", "fw"], None)):
             r = run([str(HERE / script), *args], {k: v for k, v in env.items() if k != unset}, state)
             assert r.returncode and (unset or "cannot tell which WIM") in r.stdout, (script, r.stdout)
@@ -928,8 +930,9 @@ sys.exit(0 if r.returncode == 5 else 9)
         r = run([str(HERE / "petest.sh"), *scripts["petest.sh"]], env, state)
         lines = read_report(r.stdout)
         assert r.returncode == 0 and lines[-1].startswith("RESULT CAPTURED: ") and "WIM /sources/gpio.wim" in lines, r.stdout
-        for file in "BCD.gpio", "fw/bl31.bin", "fw/bl33.bin", "port-test.py":
-            assert f"USED {home / file} sha256 {sha((home / file).read_bytes())}" in lines, lines
+        for what, file in ("USED", "BCD.gpio"), ("USED", "port-test.py"), ("FIRMWARE OK", "fw/bl31.bin"), ("FIRMWARE OK", "fw/bl33.bin"), \
+                ("FIRMWARE LIST", "approved.txt"):
+            assert f"{what} {home / file} sha256 {sha((home / file).read_bytes())}" in lines, lines
         # No report does not stop a test
         (home / "file").write_text("")
         for name, args in ("petest.sh", scripts["petest.sh"]), ("perestore.sh", ["gpio.wim"]), ("stage.sh", scripts["stage.sh"]):
@@ -956,6 +959,83 @@ sys.exit(0 if r.returncode == 5 else 9)
         lock.touch(0o400)
         restore()
         print("PASS 20: without a lock nothing starts")
+
+
+def firmware(cli):
+    """petest.sh runs only the firmware pair of the list that it was given, and calls nothing before that is proven."""
+    with tempfile.TemporaryDirectory() as td:
+        root = Path(td)
+        home, sd, state, env = setup_sandbox(root, cli)
+        (sd / "sources/gpio.wim").write_bytes(b"STAGED")  # so that only the firmware can stop petest.sh
+        fw, good_list = home / "fw", home / "approved.txt"
+        good, one, two = good_list.read_text(), *good_list.read_text().splitlines(keepends=True)
+        a, b = b"TEST_BL31", b"TEST_BL33"
+
+        def card():
+            return {f: f.read_bytes() for f in sd.rglob("*") if f.is_file()}
+
+        def petest(files=(a, b), text=good, manifest=good_list):
+            for name, data in zip(("bl31.bin", "bl33.bin"), files):
+                (fw / name).write_bytes(data)
+            good_list.write_bytes(text if isinstance(text, bytes) else text.encode())
+            return run([str(HERE / "petest.sh"), "BCD.gpio", "fw"], {**env, "IOWA_FIRMWARE_MANIFEST": str(manifest)}, state)
+
+        def refused(say, **how):
+            before = card()
+            r = petest(**how)
+            lines = read_report(r.stdout)
+            assert r.returncode == 1 and re.search(say, "\n".join(lines), re.M), (how, say, r.stdout + r.stderr)
+            assert lines[-1].startswith("RESULT FAILED: ") and "Nothing was changed" in lines[-1], (how, lines)
+            assert state.read_text() == "{}" and card() == before, f"{how}: the Switch was used"
+
+        # The wrong files: swapped, one of another build, damaged, twice the same
+        refused("WRONG .*/?bl31.bin .* This is bl33.bin\n.*WRONG .*This is bl31.bin$", files=(b, a))
+        for files in (b"OTHER", b), (a, b"OTHER"), (a[:-1], b), (a, b + b"x"), (b"", b), (a, a), (b, b):
+            refused("^FIRMWARE WRONG ", files=files)
+        # A list with one record missing, twice, contradicting, or damaged, or for something else
+        for text in one, two, "", "# nothing yet\n":
+            refused("UNUSABLE .*no record for", text=text)
+        for text in good + one, good + two.replace(sha(b), sha(b"OTHER")):
+            refused("UNUSABLE .*second record", text=text)
+        for text in (good[1:], good[:-6], good.replace("  ", " "), good.replace("bl33.bin", "fw/bl33.bin"), good.replace("bl33", "BL33"), good + "approved\n",
+                     good + sha(b"x") + "  BCD\n", good.replace(sha(a), sha(a)[:-1] + "g"), " " + good):
+            refused("UNUSABLE .*line . is not", text=text)
+        refused("UNUSABLE .*same checksum", files=(a, a), text=one + one.replace("bl31", "bl33"))
+        refused("UNUSABLE", text=b"\xff\xfe\0")
+        # A list that is not there, or that came with the firmware, whatever it says and however it is reached
+        refused("UNUSABLE", manifest=home / "nowhere")
+        refused("UNUSABLE", manifest=home)
+        (fw / "SHA256SUMS").write_text(good)
+        (home / "link").symlink_to(fw / "SHA256SUMS")
+        for manifest in fw / "SHA256SUMS", home / "link", Path("fw/../fw/SHA256SUMS"):
+            refused("UNUSABLE .*lies in the folder", manifest=manifest)
+        r = run([str(HERE / "petest.sh"), "BCD.gpio", "fw"], {k: v for k, v in env.items() if k != "IOWA_FIRMWARE_MANIFEST"}, state)
+        assert r.returncode and "IOWA_FIRMWARE_MANIFEST" in r.stdout and state.read_text() == "{}", r.stdout  # the one in fw is not found
+
+        # The approved pair runs, and it is the checked copy even if the files change afterwards
+        r = petest(text="# approved by a test\r\n\n" + good.replace("  ", " *").upper().replace("BL3", "bl3").replace(".BIN", ".bin"))
+        assert r.returncode == 0 and (sd / "switchroot/iowa-pe/bl31.bin").read_bytes() == a, r.stdout
+        (root / "bin/python3").write_text(f"""#!/bin/sh
+case "$*" in *port-test.py*) echo CHANGED >"{fw}/bl31.bin"; echo CHANGED >"{fw}/bl33.bin" ;; esac
+exec {shutil.which("python3")} "$@"
+""")
+        (root / "bin/python3").chmod(0o755)
+        r = petest()
+        assert r.returncode == 0 and (fw / "bl31.bin").read_text() == "CHANGED\n", r.stdout
+        assert [(sd / f"switchroot/iowa-pe/{n}.bin").read_bytes() for n in ("bl31", "bl33")] == [a, b]
+        (root / "bin/python3").unlink()
+
+        # By hand, before staging: the same answer without petest.sh
+        for files, text, code in ((a, b), good, 0), ((b, a), good, 1), ((a, b), one, 2):
+            petest(files, text)
+            r = subprocess.run([str(HERE / "verify_firmware.py"), good_list, fw], capture_output=True, text=True)
+            assert r.returncode == code and not r.stderr, r
+        (fw / "bl33.bin").unlink()
+        good_list.write_text(good)
+        r = subprocess.run([str(HERE / "verify_firmware.py"), good_list, fw], capture_output=True, text=True)
+        assert r.returncode == 1 and "UNREADABLE" in r.stdout and not r.stderr, r
+        assert {f.name for f in home.iterdir()} == {"orig", "BCD.gpio", "fw", "regress.wim", "heat.wim", "port-test.py", "approved.txt", "link", ".local"}
+        print("PASS 21: only the approved firmware pair runs; anything else is refused before any call")
 
 
 def every_call(cli, suite, step):
@@ -1000,6 +1080,7 @@ def check_kit():
             if not alone:
                 (kit / "common.sh").write_text(shared.replace(a, b) if script == "common.sh" else shared)
                 shutil.copy(HERE / "verify_backups.py", kit)
+            shutil.copy(HERE / "verify_firmware.py", kit)
             if missing:
                 (kit / missing).unlink()
             r = subprocess.run([str(HERE / "check_kit.sh"), str(kit), str(root / host)], capture_output=True, text=True,
@@ -1013,7 +1094,7 @@ def check_kit():
                 check(code, host, script, "lim=90 nx unlock", "nx unlock", alone=True)
             check(code, host, "petest.sh", "${lim:-60}", "60", alone=True)
             check(code, host, "common.sh", "lim=90 nx unlock", "nx unlock")
-            for file in "stage.sh", "verify_backups.py":
+            for file in "stage.sh", "verify_backups.py", "verify_firmware.py":
                 check(1, host, missing=file)
             check(code, host, "stage.sh", "for v in NX_ALLOW_DIR", "# for v in NX_ALLOW_DIR")
             check(code, host, "petest.sh", "for v in NX_ALLOW_DIR", "# for v in NX_ALLOW_DIR")
@@ -1093,7 +1174,7 @@ def check_backups():
     print("PASS verify_backups.py")
 
 
-PARTS = {"basics": basics, "reports": reports, "locks": locks,
+PARTS = {"basics": basics, "reports": reports, "locks": locks, "firmware": firmware,
          **{f"loss{n}": lambda cli, n=n: every_call(cli, lose_connection, n) for n in range(3)},
          **{f"stop{n}": lambda cli, n=n: every_call(cli, interrupt, n) for n in range(3)}}
 

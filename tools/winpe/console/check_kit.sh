@@ -14,6 +14,8 @@ has() { code "$1" | command grep -qF -- "$2"; }
 if command grep -qs '^\. "$here/common.sh"' "$kit"/*.sh; then
     for f in common.sh verify_backups.py; do [ -r "$kit/$f" ] || { echo "BAD  $kit/$f is missing"; bad=1; }; done
 fi
+if ! has petest.sh verify_firmware.py; then echo "NOTE petest.sh: does not compare the test firmware with an approved list"
+elif [ ! -r "$kit/verify_firmware.py" ]; then echo "BAD  $kit/verify_firmware.py is missing"; bad=1; fi
 for s in stage petest perestore; do
     [ -r "$kit/$s.sh" ] || { echo "BAD  $kit/$s.sh is missing"; bad=1; continue; }
     limit=$(code $s.sh | sed -n 's/.*lim=\([0-9]\{1,\}\) nx unlock --yes --wait.*/\1/p' | head -n 1)

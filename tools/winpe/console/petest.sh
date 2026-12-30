@@ -8,6 +8,8 @@ for v in NX_ALLOW_DIR NX_LIMIT_RATE; do  # before anything is changed: the resto
 done
 : "${PORT_TEST:?set it to the path of port-test.py}"
 : "${IOWA_ORIG:?set it to the folder with the original BCD, bl31.bin and bl33.bin}"
+# Never a default and never made here: somebody has to approve the firmware and name the list.
+: "${IOWA_FIRMWARE_MANIFEST:?set it to the list with the checksums of the approved test firmware (README.md)}"
 bcd=${1:-}; fw=${2:-}; wim=${3:-}; PT=$PORT_TEST
 
 [ -f "$bcd" ] || { echo "missing BCD: $bcd"; exit 1; }
@@ -32,8 +34,13 @@ stop() {  # <exit code>
 }
 trap 'stop 129' HUP; trap 'stop 130' INT; trap 'stop 143' TERM
 
-# What runs now, so that the result can be matched with it later. port-test.py does not record it.
-for f in "$bcd" "$fw/bl31.bin" "$fw/bl33.bin" "$PT"; do note "USED $f sha256 $(sha "$f")"; done
+# Only the approved pair, before anything is sent to the Switch. port-test.py gets the bytes that were checked.
+mkdir "$W/fw" || finish FAILED 1 "cannot create temp dir"
+python3 -ISB "$here/verify_firmware.py" "$IOWA_FIRMWARE_MANIFEST" "$fw" "$W/fw" >"$W/check" 2>&1; rc=$?
+while IFS= read -r line; do note "$line"; done <"$W/check"
+[ "$rc" = 0 ] || finish FAILED 1 "$fw is not the firmware approved in $IOWA_FIRMWARE_MANIFEST. Nothing was changed."
+# What else runs now, so that the result can be matched with it later. port-test.py does not record it.
+for f in "$bcd" "$PT"; do note "USED $f sha256 $(sha "$f")"; done
 note "WIM /sources/$wim"
 wake || finish FAILED 1 "never connected"
 has_entry /sources "$wim" || finish FAILED 1 "expected WIM /sources/$wim not found on SD; refusing to swap BCD"
@@ -49,7 +56,7 @@ done
 [ "$ok" = 1 ] || finish FAILED 1 "BCD swap failed"
 
 # timeout 0 sets no limit. It passes a signal on to everything that port-test.py started.
-setpriv --pdeathsig TERM timeout 0 python3 "$PT" --bl31 "$fw/bl31.bin" --bl33 "$fw/bl33.bin" --folder iowa-pe --entry "Iowa WinPE RAM test" >"$W/port" 2>&1 & child=$!
+setpriv --pdeathsig TERM timeout 0 python3 "$PT" --bl31 "$W/fw/bl31.bin" --bl33 "$W/fw/bl33.bin" --folder iowa-pe --entry "Iowa WinPE RAM test" >"$W/port" 2>&1 & child=$!
 wait "$child"; rc=$?; child=
 while IFS= read -r line || [ -n "$line" ]; do note "PORT-TEST $line"; done <"$W/port"
 case $rc in

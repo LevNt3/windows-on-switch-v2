@@ -5,12 +5,13 @@ These scripts put a test image on the SD card over USB, run it, and put the orig
 | File | Job |
 |---|---|
 | `stage.sh <wim> <name>` | Copies the image to `/sources/<name>` and reads it back. Stops if the card does not have its original `BCD`. |
-| `petest.sh <test BCD> <firmware folder>` | Swaps the `BCD`, then runs `port-test.py` and passes on its exit code. |
+| `petest.sh <test BCD> <firmware folder>` | Checks the firmware against the approved list, swaps the `BCD`, then runs `port-test.py` and passes on its exit code. |
 | `perestore.sh [name ...]` | Puts the original `BCD`, `bl31.bin` and `bl33.bin` back, compares them with known-good checksums, deletes the named images, and leaves a report. |
 | `verify_backups.py <checksums> <place ...>` | Checks every saved copy of the three originals. Changes nothing. |
+| `verify_firmware.py <approved list> <firmware folder>` | Compares the test firmware with the list. `petest.sh` runs it, and you can run it before staging. Changes nothing. |
 | `make_test_bcd.py <BCD> <new file>` | Makes the test `BCD`: starts `\sources\gpio.wim`, `testsigning` on. |
 | `check_kit.sh [folder] [nx-connect]` | Checks, without running them, that the scripts, `nx-connect` and saved boot files fit together. |
-| `common.sh` | Shared by the first three. Keep it, `verify_backups.py` and them in one folder. |
+| `common.sh` | Shared by the first three. Keep it, `verify_backups.py`, `verify_firmware.py` and them in one folder. |
 
 ## Test the scripts
 
@@ -39,7 +40,7 @@ None of these files are in the repository. Keep them, and everything made from t
    sld_type=1
    nx_return=1
    ```
-4. **Test firmware**: a folder with a matching `bl31.bin` and `bl33.bin`. Build it from an isolated copy of this repository with the three patches that come with `port-test.py`: `port-return-test.patch` (`nx_return`, restart after 180 s), `sd-read-only.patch` and `port-capture.patch`. **Never leave out `sd-read-only.patch`**: an emuMMC with games and saves can be a raw partition on the same card. The normal firmware of this repository has none of this and must not be used here.
+4. **Test firmware**: a folder with a matching `bl31.bin` and `bl33.bin`. Build it from an isolated copy of this repository with the three patches that come with `port-test.py`: `port-return-test.patch` (`nx_return`, restart after 180 s), `sd-read-only.patch` and `port-capture.patch`. **Never leave out `sd-read-only.patch`**: an emuMMC with games and saves can be a raw partition on the same card. The normal firmware of this repository has none of this and must not be used here. `petest.sh` runs only a pair that is on an approved list, see below.
 5. **The originals**, saved once before the first test, while the card is known to be good:
    ```bash
    mkdir orig
@@ -55,12 +56,33 @@ None of these files are in the repository. Keep them, and everything made from t
 ## Run a test
 
 ```bash
-export IOWA_ORIG=/path/to/orig PORT_TEST=/path/to/port-test.py
+export IOWA_ORIG=/path/to/orig PORT_TEST=/path/to/port-test.py IOWA_FIRMWARE_MANIFEST=/path/to/approved-firmware.txt
+./verify_firmware.py "$IOWA_FIRMWARE_MANIFEST" /path/to/firmware &&
 ./stage.sh /path/to/regress.wim gpio.wim && ./petest.sh /path/to/BCD.gpio /path/to/firmware
 ./perestore.sh gpio.wim
 ```
 
 Always run `perestore.sh`, also after a failed test, and look at its exit code or the last line of its report. Then judge the log with [`check_log.py`](../check_log.py).
+
+### The approved firmware list
+
+`petest.sh` needs `IOWA_FIRMWARE_MANIFEST`, a text file with exactly these two records (lines that start with `#` are ignored):
+
+```
+# which build this is, who approved it and when
+<64 hex digits>  bl31.bin
+<64 hex digits>  bl33.bin
+```
+
+If a file does not match, the two are swapped, or a record is missing, double or damaged, it stops before it calls `nx-connect`. The files that were checked are the ones that `port-test.py` gets, even if the folder changes meanwhile. The report has the checksums of the list and of both files.
+
+What this relies on:
+
+- **A person approves the firmware.** No script writes this list, looks for one or has a default. A list inside the firmware folder is refused, because files cannot approve themselves. Moving such a list elsewhere does not make it an approval.
+- **The checksums must come from the build that was reviewed**, not from the folder that is about to be tested. Otherwise the check only compares the files with themselves.
+- **A match means "these are the approved files", nothing more.** It does not show that the firmware leaves the SD card read-only. Whoever approves it has to know that `sd-read-only.patch` is in that build.
+- **Whoever can change the list can approve anything.** It is not signed. Keep it apart from the build output and look at it when it changes.
+- **`port-test.py` started by hand does not check anything.**
 
 ### One at a time
 
@@ -86,7 +108,7 @@ Every script that gets the lock writes a new `stage-`, `test-` or `restore-<UTC 
 
 - the checksums of the script and of `nx-connect`, and every failed `nx-connect` call, also if a retry repaired it
 - `stage-`: the checksum of the image
-- `test-`: the checksums of the test `BCD`, the firmware and `port-test.py`, and the output of `port-test.py` with its results folder, which has no checksums itself
+- `test-`: the checksums of the test `BCD`, the approved list, the firmware and `port-test.py`, and the output of `port-test.py` with its results folder, which has no checksums itself
 - `restore-`: the backups and what was read back from the card (see below)
 
 The last line is `RESULT` and the state. `RESULT CAPTURED` of `petest.sh` only means that there is a log to judge, not that the test passed. If the report cannot be saved, a test goes on with a warning.
@@ -128,7 +150,7 @@ Do steps 1 to 4 before the new host is installed. They need no Switch.
    cp -a old-kit kit-backup/scripts
    diff -r old-kit kit-backup/scripts && cmp "$(command -v nx-connect)" kit-backup/nx-connect-old && echo saved
    ```
-3. **Collect the originals** in one new folder, as copies. An older copy may take the `BCD` and the firmware from two places: look at `ORIG_BCD=` and `r=` in its `perestore.sh`. If there is a list of checksums from when they were saved, check the originals and the new folder with it: `./verify_backups.py old-list new-folder folder-with-BCD folder-with-firmware`. Then write `SHA256SUMS` as in step 5 of the setup. The test `BCD`, test firmware and images can stay where they are: `petest.sh` and `stage.sh` now take their full paths.
+3. **Collect the originals** in one new folder, as copies. An older copy may take the `BCD` and the firmware from two places: look at `ORIG_BCD=` and `r=` in its `perestore.sh`. If there is a list of checksums from when they were saved, check the originals and the new folder with it: `./verify_backups.py old-list new-folder folder-with-BCD folder-with-firmware`. Then write `SHA256SUMS` as in step 5 of the setup. The test `BCD`, test firmware and images can stay where they are: `petest.sh` and `stage.sh` now take their full paths. `petest.sh` also needs the approved firmware list, which no older copy had.
 4. **Dry run:**
    ```bash
    export IOWA_ORIG=/path/to/orig
