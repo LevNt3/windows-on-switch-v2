@@ -219,7 +219,7 @@ def main():
     assert missing_commands('rem x\necho a| log\nfindstr b | log\nstart "" /b c.exe', {"log.exe"}) == {"findstr.exe", "c.exe"}
     want = re.search(rf"(\w+)\s+{BASE.name}", (BASE.parent / "SHA256SUMS").read_text())[1]
     assert hashlib.file_digest(BASE.open("rb"), "sha256").hexdigest() == want, "the unchanged image is damaged"
-    commit = run("git", "-C", HERE, "rev-parse", "--short", "HEAD").strip()
+    commit = run("git", "-C", HERE, "rev-parse", "--short=7", "HEAD").strip()
     if run("git", "-C", HERE, "status", "--porcelain"):
         commit += "-dirty"
     done = KIT / "regress" / commit

@@ -23,6 +23,8 @@ python3 tools/winpe/console/test_mock.py
 
 Run it after every change to the scripts. If a part fails, `test_mock.py new stop0` runs only that one (host and part, as printed).
 
+[`test_dry_run.py`](../test_dry_run.py) goes through all steps once, from building the images of the last commit to the restore, with a made-up `boot.wim`, `BCD`, firmware, approved list and signing key. It needs the build tools of [`make_regression.py`](../make_regression.py) (Python 3.11, `IOWA_WDK`). It does not show that a real WinPE starts with the drivers, and its approved list approves nothing.
+
 ## Set up for a real console
 
 None of these files are in the repository. Keep them, and everything made from them, outside it.

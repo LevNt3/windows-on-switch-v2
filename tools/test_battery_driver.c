@@ -119,6 +119,11 @@ static void sleep_and_resume(void) {
         host_sleep(); faults(1, 6, kinds[k]);
         CHECK(host_resume() == STATUS_SUCCESS);
         CHECK(query(BatteryInformation, &i, sizeof i) == STATUS_SUCCESS && i.DesignedCapacity == DESIGN && i.FullChargedCapacity == 16650);
+        // Nor is a full charge of 0 believed then.
+        host_sleep(); faults(0, 0, 0); gauge[0x10] = 0;
+        CHECK(host_resume() == STATUS_SUCCESS);
+        CHECK(query(BatteryInformation, &i, sizeof i) == STATUS_SUCCESS && i.FullChargedCapacity == 16650);
+        gauge[0x10] = 9000;
         // The bus needs longer than three tries: errors, then readings. An error here would remove the battery for good.
         host_sleep(); faults(0, 6, kinds[k]);
         CHECK(host_resume() == STATUS_SUCCESS);

@@ -18,7 +18,8 @@ for need in "$zig" "$sign" "$inc/km/ntddk.h" "$lib/ntoskrnl.lib" "$shared/ntdef.
 done
 
 # The headers include each other with the wrong case, so give clang a case-insensitive view.
-overlay=$wdk/overlay.json
+overlay=obj/linux/overlay.json   # not in $wdk: two checkouts may use that folder at once
+mkdir -p obj/linux
 python3 -I - "$overlay" "$wdk/wdk/c/Include" "$wdk/sdk/c/Include" <<'PY'
 import json, os, sys
 def tree(path):
@@ -28,6 +29,8 @@ json.dump({"version": 0, "case-sensitive": "false",
            "roots": [{"name": p, "type": "directory", "contents": tree(p)} for p in sys.argv[2:]]}, open(sys.argv[1], "w"))
 PY
 
+# The version is counted from the history, so a shallow clone would make drivers that Windows takes for older ones.
+[ "$(git rev-parse --is-shallow-repository 2>/dev/null)" != true ] || { echo "shallow clone: run git fetch --unshallow" >&2; exit 1; }
 version=
 export SOURCE_DATE_EPOCH=$(git log -1 --format=%ct -- . 2>/dev/null || true)   # make_cat.py uses it too
 if [ -z "$SOURCE_DATE_EPOCH" ]; then
