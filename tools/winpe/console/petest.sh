@@ -21,19 +21,23 @@ here=$(dirname "$(readlink -f "$0")")
 . "$here/common.sh" || exit 1
 # Nothing starts without originals that are known to be good: perestore.sh would refuse damaged ones.
 sums=${IOWA_MANIFEST:-$IOWA_ORIG/SHA256SUMS}
-python3 -ISB "$here/verify_backups.py" "$sums" "$IOWA_ORIG" || { echo "the saved originals in $IOWA_ORIG do not match $sums. Nothing was changed."; exit 1; }
+python3 -ISB "$here/verify_backups.py" "$sums" "$IOWA_ORIG" || finish FAILED 1 "the saved originals in $IOWA_ORIG do not match $sums. Nothing was changed."
 
-[ -n "$W" ] || { echo "cannot create temp dir"; exit 1; }
+[ -n "$W" ] || finish FAILED 1 "cannot create temp dir"
 export TMPDIR="$W"
 stop() {  # <exit code>
+    trap '' INT TERM HUP
     kill_child
-    echo "interrupted; the card may have test boot files. Run perestore.sh $wim"; exit "$1"
+    finish INTERRUPTED "$1" "the card may have test boot files. Run perestore.sh $wim"
 }
 trap 'stop 129' HUP; trap 'stop 130' INT; trap 'stop 143' TERM
 
-wake || { echo "never connected"; exit 1; }
-has_entry /sources "$wim" || { echo "expected WIM /sources/$wim not found on SD; refusing to swap BCD"; exit 1; }
-nx ls /switchroot/iowa-pe || { echo "cannot list /switchroot/iowa-pe"; exit 1; }
+# What runs now, so that the result can be matched with it later. port-test.py does not record it.
+for f in "$bcd" "$fw/bl31.bin" "$fw/bl33.bin" "$PT"; do note "USED $f sha256 $(sha "$f")"; done
+note "WIM /sources/$wim"
+wake || finish FAILED 1 "never connected"
+has_entry /sources "$wim" || finish FAILED 1 "expected WIM /sources/$wim not found on SD; refusing to swap BCD"
+nx ls /switchroot/iowa-pe || finish FAILED 1 "cannot list /switchroot/iowa-pe"
 
 ok=0
 for try in 1 2 3 4; do
@@ -42,10 +46,15 @@ for try in 1 2 3 4; do
     rm -f "$W/b.chk"
     nx pull /EFI/Microsoft/Boot/BCD "$W/b.chk" && cmp -s "$W/b.chk" "$bcd" && { ok=1; break; }
 done
-[ "$ok" = 1 ] || { echo "BCD swap failed"; exit 1; }
+[ "$ok" = 1 ] || finish FAILED 1 "BCD swap failed"
 
 # timeout 0 sets no limit. It passes a signal on to everything that port-test.py started.
-setpriv --pdeathsig TERM timeout 0 python3 "$PT" --bl31 "$fw/bl31.bin" --bl33 "$fw/bl33.bin" --folder iowa-pe --entry "Iowa WinPE RAM test" & child=$!
+setpriv --pdeathsig TERM timeout 0 python3 "$PT" --bl31 "$fw/bl31.bin" --bl33 "$fw/bl33.bin" --folder iowa-pe --entry "Iowa WinPE RAM test" >"$W/port" 2>&1 & child=$!
 wait "$child"; rc=$?; child=
-echo "exit $rc"
-exit "$rc"
+while IFS= read -r line || [ -n "$line" ]; do note "PORT-TEST $line"; done <"$W/port"
+case $rc in
+    0) finish CAPTURED 0 "judge the log with check_log.py, then run perestore.sh $wim" ;;
+    2) finish FAILED 2 "the Switch came back without a capture. Run perestore.sh $wim" ;;
+    3) finish FAILED 3 "the Switch did not come back. See README.md, then run perestore.sh $wim" ;;
+    *) finish FAILED "$rc" "port-test.py ended with exit code $rc. Run perestore.sh $wim" ;;
+esac

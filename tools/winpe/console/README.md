@@ -64,9 +64,9 @@ Always run `perestore.sh`, also after a failed test, and look at its exit code o
 
 ### One at a time
 
-`stage.sh`, `petest.sh` and `perestore.sh` share one lock, `~/.local/state/iowa-console.lock`, from every folder and every copy of these scripts. If one is running, another ends at once with exit code 5 and `BUSY`, names the processes that have the lock, and calls nothing on the Switch. It does not wait and leaves no report. Run it again when the other one has ended.
+`stage.sh`, `petest.sh` and `perestore.sh` share a lock, `~/.local/state/iowa-console.lock`, from every folder and every copy of these scripts. If one is running, another ends with exit code 5 and `BUSY`, names the processes that have the lock, and calls nothing on the Switch. It leaves no report. Run it again when the other one has ended.
 
-The lock is free as soon as the script and everything it started have ended, also after Ctrl-C, `kill -9` or a crash. There is nothing to clean up: the empty file stays, and it must not be deleted while a script runs. If an `nx-connect` hangs after its script was killed, the lock stays taken until that process ends, because it may still write to the card.
+The lock is free as soon as the script and everything it started have ended, also after Ctrl-C, `kill -9` or a crash. There is nothing to clean up: the empty files stay, and they must not be deleted while a script runs. If an `nx-connect` hangs after its script was killed, the lock stays taken until that process ends, because it may still write to the card.
 
 To let nobody in between the steps, hold the lock around all of them:
 
@@ -76,9 +76,20 @@ flock -n -E 5 ~/.local/state/iowa-console.lock bash -c '
     ./perestore.sh gpio.wim'
 ```
 
-Scripts started like this run under the lock of their caller, so start them one after another, never with `&`. A Python caller must pass the open file on (`pass_fds`).
+Scripts started like this run under the lock of their caller, one after another. If the caller starts two at once, or a script is started from inside another one, a second lock (`iowa-console.lock.run`) lets only one work. The other waits up to 2 s and then ends with `BUSY`. A Python caller must pass the open file on (`pass_fds`), or its scripts are refused.
 
-The lock does not know about `nx-connect` or `port-test.py` started by hand, copies of the scripts from before it, or another user account.
+The locks do not know about `nx-connect` or `port-test.py` started by hand, copies of the scripts from before them (`check_kit.sh` finds those), or another user account.
+
+### Reports
+
+Every script that gets the lock writes a new `stage-`, `test-` or `restore-<UTC time>-<process>.txt` in `~/.local/state/iowa-console/` (`IOWA_REPORTS` changes the folder). Each line has its time and is saved to disk at once. Reports are never overwritten or deleted. They have:
+
+- the checksums of the script and of `nx-connect`, and every failed `nx-connect` call, also if a retry repaired it
+- `stage-`: the checksum of the image
+- `test-`: the checksums of the test `BCD`, the firmware and `port-test.py`, and the output of `port-test.py` with its results folder, which has no checksums itself
+- `restore-`: the backups and what was read back from the card (see below)
+
+The last line is `RESULT` and the state. `RESULT CAPTURED` of `petest.sh` only means that there is a log to judge, not that the test passed. If the report cannot be saved, a test goes on with a warning.
 
 ## Check the backups and read the restore report
 
@@ -90,7 +101,7 @@ The lock does not know about `nx-connect` or `port-test.py` started by hand, cop
 
 It exits with 0 only if every copy it found is good, every place has at least one, and each file has at least one. Links to the same file count as one copy. It cannot know whether two copies are on the same disk.
 
-Every `perestore.sh` run that gets the lock writes a new `restore-<UTC time>-<process>.txt` in `~/.local/state/iowa-console/` (`IOWA_REPORTS` changes the folder). It has the checksums of the script, `nx-connect`, the backups and what was read back from the card, each line with its time and saved to disk at once. Reports are never overwritten or deleted. The last line is the state:
+The last line of a `restore-` report is the state:
 
 | Last line | Exit code | Meaning |
 |---|---|---|

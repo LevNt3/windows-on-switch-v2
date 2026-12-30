@@ -1,17 +1,15 @@
 #!/usr/bin/env bash
 # Put the original WinPE boot files back, compare them with known-good checksums, and optionally delete staged test WIM(s).
-# Every run that starts leaves a report. Its last line is RESULT and the state. Without that line the run was killed and
-# proves nothing.
+# Every run that gets the lock leaves a report (common.sh). Its last line is RESULT and the state. Without that line the run
+# was killed and proves nothing.
 # Usage: perestore.sh [remote-wim-to-delete ...]
 # Exit codes: 0 PASS, 1 FAILED, 2 wrong use, 4 UNPROVEN (everything is back, but without checksums or without a complete
 # report), 5 BUSY (another script is running: nothing was done, no report), 129, 130 or 143 INTERRUPTED
 set -u
 exec 2>&1
-trap '' PIPE  # a restore goes on when nobody reads its output any more
 here=$(dirname "$(readlink -f "$0")")
 : "${IOWA_ORIG:?set it to the folder with the original BCD, bl31.bin and bl33.bin}"
 sums=${IOWA_MANIFEST:-$IOWA_ORIG/SHA256SUMS}
-reports=${IOWA_REPORTS:-${XDG_STATE_HOME:-$HOME/.local/state}/iowa-console}
 
 for w in "$@"; do
     case "$w" in
@@ -20,32 +18,12 @@ for w in "$@"; do
 done
 
 . "$here/common.sh" || exit 1
-report=$reports/restore-$(date -u +%Y%m%dT%H%M%SZ)-$$.txt; unproven=
-{ (umask 077; mkdir -p "$reports" && set -C && : >"$report") && sync "$report" "$reports"; } 2>/dev/null ||
-    { echo "WARNING: cannot save a report in $reports. The restore goes on."; unproven="no complete report"; }
-note() {  # to the screen and, safe from a crash at once, to the report
-    printf '%s\n' "$*"
-    { printf '%s %s\n' "$(date -u +%FT%TZ)" "$*" >>"$report" && sync "$report"; } 2>/dev/null || unproven="no complete report"
-}
-finish() {  # <state> <exit code> [reason]
-    trap '' INT TERM HUP
-    local state=$1 code=$2 why=${3:-}
-    if [ "$code" = 0 ] && [ -n "$unproven" ]; then state=UNPROVEN code=4 why=$unproven; fi
-    note "RESULT $state${why:+: $why}"
-    if [ "$code" = 0 ] && [ -n "$unproven" ]; then echo "UNPROVEN: the end of the report could not be saved"; code=4; fi
-    echo "Report: $report"
-    exit "$code"
-}
-
 stop() {  # <signal> <exit code>
     trap '' INT TERM HUP
     kill_child
     finish INTERRUPTED "$2" "SIG$1. The card may be half restored. Run this again."
 }
 trap 'stop HUP 129' HUP; trap 'stop INT 130' INT; trap 'stop TERM 143' TERM
-
-note "START $here/perestore.sh $* (sha256 $(sha256sum <"$here/perestore.sh" | cut -d' ' -f1))"
-nxc=$(command -v nx-connect) && note "HOST $nxc (sha256 $(sha256sum <"$nxc" | cut -d' ' -f1))"
 
 [ -n "$W" ] || finish FAILED 1 "cannot create temp dir. Nothing was changed"
 r=$W/orig; mkdir "$r"  # checked copies: a change of the originals during the restore does not reach the card

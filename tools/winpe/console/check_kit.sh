@@ -22,6 +22,7 @@ for s in stage petest perestore; do
     if [ $s = perestore ]; then guard='lim=${NX_LIMIT_RATE:+400}'; else guard='for v in NX_ALLOW_DIR NX_LIMIT_RATE; do'; fi
     if has $s.sh "$guard"; then echo "ok   $s.sh: handles NX_ALLOW_DIR and NX_LIMIT_RATE"
     else echo "OLD  $s.sh: does not handle NX_ALLOW_DIR and NX_LIMIT_RATE"; old=1; fi
+    has $s.sh 'take "$lock.run"' || echo "NOTE $s.sh: has no lock. Nothing stops it from running together with another script"
 done
 
 # --version says 0.3.3 for both, so look for a setting that only the later host knows.

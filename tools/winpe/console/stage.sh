@@ -18,34 +18,35 @@ here=$(dirname "$(readlink -f "$0")")
 . "$here/common.sh" || exit 1
 # Nothing starts without originals that are known to be good: perestore.sh would refuse damaged ones.
 sums=${IOWA_MANIFEST:-$IOWA_ORIG/SHA256SUMS}
-python3 -ISB "$here/verify_backups.py" "$sums" "$IOWA_ORIG" || { echo "the saved originals in $IOWA_ORIG do not match $sums. Nothing was changed."; exit 1; }
+python3 -ISB "$here/verify_backups.py" "$sums" "$IOWA_ORIG" || finish FAILED 1 "the saved originals in $IOWA_ORIG do not match $sums. Nothing was changed."
 
-[ -n "$W" ] || { echo "cannot create temp dir"; exit 1; }
+[ -n "$W" ] || finish FAILED 1 "cannot create temp dir"
 stop() {  # <exit code>
+    trap '' INT TERM HUP
     kill_child
-    echo "interrupted; partial /sources/$N may remain on SD — re-run stage.sh or perestore.sh $N"; exit "$1"
+    finish INTERRUPTED "$1" "partial /sources/$N may remain on SD — re-run stage.sh or perestore.sh $N"
 }
 trap 'stop 129' HUP; trap 'stop 130' INT; trap 'stop 143' TERM
 
-wake || { echo "never connected"; exit 1; }; echo "connected $(date +%T)"
+note "IMAGE $SRC sha256 $(sha "$SRC") for /sources/$N"
+wake || finish FAILED 1 "never connected"; echo "connected $(date +%T)"
 nx screenshot "$W/s1.jpg" || true
-nx ls /sources || { echo "cannot list /sources"; exit 1; }
-nx ls /EFI/Microsoft/Boot || { echo "cannot list /EFI/Microsoft/Boot"; exit 1; }
+nx ls /sources || finish FAILED 1 "cannot list /sources"
+nx ls /EFI/Microsoft/Boot || finish FAILED 1 "cannot list /EFI/Microsoft/Boot"
 
 bcd_ok=0
 for try in 1 2 3 4; do
-    awake || { echo "lost connection reading BCD"; exit 1; }
+    awake || finish FAILED 1 "lost connection reading BCD"
     rm -f "$W/bcd.sd"
     nx pull /EFI/Microsoft/Boot/BCD "$W/bcd.sd" && { bcd_ok=1; break; }
 done
-[ "$bcd_ok" = 1 ] || { echo "failed to pull /EFI/Microsoft/Boot/BCD"; exit 1; }
+[ "$bcd_ok" = 1 ] || finish FAILED 1 "failed to pull /EFI/Microsoft/Boot/BCD"
 if cmp -s "$W/bcd.sd" "$ORIG_BCD"; then
     echo "SD BCD is the known original"
 elif [ "${ALLOW_SWAPPED_BCD:-0}" = 1 ]; then
-    echo "WARNING: SD BCD differs from original (allowed by ALLOW_SWAPPED_BCD=1)"
+    note "WARNING: SD BCD differs from original (allowed by ALLOW_SWAPPED_BCD=1)"
 else
-    echo "SD BCD does not match known original; run perestore.sh first"
-    exit 1
+    finish FAILED 1 "SD BCD does not match known original; run perestore.sh first"
 fi
 
 ok=0
@@ -60,17 +61,16 @@ for try in 1 2 3 4; do
     awake || { echo "lost connection after push"; break; }
     rm -f "$W/back.wim"
     if lim=400 nx pull "/sources/$N" "$W/back.wim" && cmp -s "$SRC" "$W/back.wim"; then
-        echo "WIM verified"; rm -f "$W/back.wim"; ok=1; break
+        note "WIM verified /sources/$N try $try"; rm -f "$W/back.wim"; ok=1; break
     fi
-    echo "WIM verify failed"; rm -f "$W/back.wim"
+    note "WIM verify failed"; rm -f "$W/back.wim"
 done
 
 if [ "$ok" != 1 ]; then
     if awake; then
-        has_entry /sources "$N" && nx rm --yes "/sources/$N" && echo "removed unverified /sources/$N"
+        has_entry /sources "$N" && nx rm --yes "/sources/$N" && note "removed unverified /sources/$N"
     fi
-    echo "done ok=0 $(date +%T)"
-    exit 1
+    finish FAILED 1 "/sources/$N could not be copied and verified"
 fi
 awake && nx screenshot "$W/s2.jpg" || true
-echo "done ok=1 $(date +%T)"
+finish PASS 0
