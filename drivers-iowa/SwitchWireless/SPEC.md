@@ -31,8 +31,33 @@
 
 ---
 
-## 2. Wi-Fi (`SDMMC3` `NetAdapterCx` Scaffold + `T210b01` AFI PCIe0 Silicon Note)
+## 2. Wi-Fi (PCIe)
 
-- **Critical `T210b01` Retail Hardware Distinction:**
-  - `SDM3` (`SDMMC3` @ `0x700B0400`, GSIV `51`) exposes standard SDHCI/SDIO register semantics and `CMD5`/`CMD52`/`CMD53` windows; however, Switchboot/WinX probes (`WifiBt.c:1089`) show **retail Switch units wire `BCM4356A3` WLAN to Tegra PCIe Root Port 0 (`AFI` `0x01003000`, `pcie-0`, SPI `98` / GSIV `130`)** rather than `SDMMC3`, and `T210b01` powers PCIe via `MAX77620` `LDO1 = 1.0 V` (`0xC8`, preserving `SD3 = 1.8 V`) with `PH0` acting as `RF_DISABLE`.
-- `SwitchWifiNet` implements a **clean-room `NetAdapterCx` 2.x KMDF Ethernet/802.11 adapter scaffold** (`NetDeviceInitConfig`, `NetAdapterCreate`, TX/RX packet queue advance) that extracts `SDMMC3` MMIO + `PH0`/`PH1`/`PH2` GPIOs (or switches via transport abstraction onto `AFI` PCIe0 `msgbuf` rings when `WFI0` firmware handoff is enabled).
+**State:** the firmware part and the driver build, and the start-up passes in simulation. Nothing here has run on an Iowa console, and switching it on needs the user's approval.
+
+### Hardware
+
+- The radio is on PCIe, not `SDMMC3`: Tegra root port 1 (lane `pcie-0`), registers `0x01000000` (`AFI` `0x01003800`), legacy interrupt SPI `98` / GSIV `130`, DMA not coherent, no IOMMU. It speaks Broadcom's `msgbuf` version 5 protocol over rings in memory.
+- It needs `MAX77620` `LDO1`, the 32 kHz clock (`AME_GPIO` bit 4), `PH0` low (not disabled), `PH1` high (out of reset) and `PH2` as wake input.
+- **`LDO1` is 1.05 V on Iowa (`0xCA`)**, as Hekate and Horizon use it. The Lite code uses 1.0 V (`0xC8`). USB shares this rail and its clock, and `UsbPrepare.efi` accepts only 1.05 V, so with the Lite's value USB would stay off.
+
+### What exists and what its licence allows
+
+The firmware tree already has a Windows driver for the same radio on the Switch Lite, which has the same SoC: `edk2-switch-iowa/NintendoSwitchPkg/WindowsDrivers/t214/Hoag/drivers/SwitchWifi`. According to its README it reached the Internet over WPA2 on a real Lite with Windows 11 23H2.
+
+| Part | Licence | Use |
+|---|---|---|
+| `SwitchWifi/core`, parts of `SwitchWifi/windows` | ISC | may be reused with its notice, also in `drivers-iowa/` |
+| the rest of `SwitchWifi/windows`, `platform/`, the PCIe start-up in `WifiBtApp` | GPL-2.0-only | stays in the firmware tree and is built from there; never copy it into `drivers-iowa/` (MIT) |
+| `brcmfmac4356A3-pcie.bin` and `.txt` (radio firmware and board file) | Broadcom, not free | the user supplies them in `\Windows\System32\drivers\SwitchWOA\`; never commit them |
+
+So Iowa uses that driver as it is, instead of a new one. `SwitchWifiNet` in this folder is an `SDMMC3` scaffold without radio code, on a bus where the radio is not. It is kept only as a compile check.
+
+### Steps
+
+1. **Firmware, done in simulation:** `-D SWITCH_WIFI_IOWA=TRUE` (off by default) adds the hidden ACPI device `WFI0` and `WifiPrepare.efi`. If that file is on the card in `\SwitchWOA\Wifi\`, it starts the radio before Windows and shows `WFI0` only when that worked. It runs before `UsbPrepare.efi`, because USB reuses the clock that Wi-Fi started. After a failure the radio is switched off, but `LDO1` stays on for USB. `tools/test_usb_clocks.sh` runs both parts one after the other on one simulated board, with 11 faults.
+2. **Driver, done:** `./build_drivers_linux.sh switchwifi` builds and test-signs it (not part of the default build). Its own tests of the radio protocol run in `tools/test_all.sh`.
+3. **Console, firmware part:** needs approval, not an installed Windows. It shows whether the PCIe link and the radio's ID come up, and whether USB still works after it.
+4. **Console, driver:** needs an installed Windows 11 23H2, because WinPE has no `wificx.sys`, and the two Broadcom files. Only this step shows whether Wi-Fi works.
+
+Not covered by the simulation: the analog tuning of the PCIe lane, real link timing, and the radio's own firmware. Not known: whether the Lite's board file suits an Iowa. The board file sets the transmit power, so use one for this model.

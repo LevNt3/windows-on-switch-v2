@@ -164,6 +164,14 @@
     !error "Select only one of SWITCH_WIFI_RUNTIME and SWITCH_WIFI_ERISTA"
   !endif
 !endif
+!ifdef SWITCH_WIFI_IOWA
+  # Off by default and never run on a console: it switches on LDO1, the 32 kHz clock, PCIe and the Wi-Fi chip.
+  !ifndef SWITCH_BOARD_MARIKO
+    !error "SWITCH_WIFI_IOWA requires SWITCH_BOARD_MARIKO"
+  !endif
+  DEFINE SWITCH_WIFI_RUNTIME  = 1
+  DEFINE WIFI_RUNTIME_FLAGS   = -DSWITCH_WIFI_RUNTIME=1
+!endif
   DEFINE WIFI_ERISTA_FLAGS    =
 !ifdef SWITCH_WIFI_ERISTA
   DEFINE WIFI_ERISTA_FLAGS    = -DSWITCH_WIFI_ERISTA=1

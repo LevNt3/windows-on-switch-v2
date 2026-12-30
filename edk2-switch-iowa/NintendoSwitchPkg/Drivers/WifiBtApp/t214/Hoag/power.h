@@ -9,6 +9,13 @@
 
 #include "../../PowerState.h"
 
+#ifdef WINX_BOARD_PROFILE_IOWA
+// 1.05 V as Hekate sets it up. The USB host shares this rail, and iowa-clocks.h refuses any other voltage.
+#define T214_PCIE_LDO1  0x0A
+#else
+#define T214_PCIE_LDO1  0x08
+#endif
+
 STATIC BOOLEAN
 T214PciePmicRead (UINT32 Register, UINT8 *Value)
 {
@@ -35,9 +42,9 @@ T214PcieSupplyEnable (WIFI_PCIE_POWER_STATE *State)
     return Selector >= 8 && Selector <= 10;
   }
   State->Changed = TRUE;
-  if (!i2c_send_byte (I2C_5, 0x3C, 0x25, 0x08) ||
+  if (!i2c_send_byte (I2C_5, 0x3C, 0x25, T214_PCIE_LDO1) ||
       !i2c_send_byte (I2C_5, 0x3C, 0x47, (UINT8)(State->Fps | 0xC0)) ||
-      !i2c_send_byte (I2C_5, 0x3C, 0x25, 0xC8)) return FALSE;
+      !i2c_send_byte (I2C_5, 0x3C, 0x25, 0xC0 | T214_PCIE_LDO1)) return FALSE;
   // 50 us minimum board ramp; allow the analog supply to settle before UPHY.
   MicroSecondDelay (1000);
   for (Attempt = 0; Attempt < 20; Attempt++) {
@@ -48,7 +55,7 @@ T214PcieSupplyEnable (WIFI_PCIE_POWER_STATE *State)
   if (!T214PciePmicRead (0x25, &State->EnabledConfig)) return FALSE;
   Print (L"PCIe supply enabled: LDO1=%02x POK=%02x\r\n",
          State->EnabledConfig, State->PowerStatus);
-  return State->EnabledConfig == 0xC8 && (State->PowerStatus & 8) != 0;
+  return State->EnabledConfig == (0xC0 | T214_PCIE_LDO1) && (State->PowerStatus & 8) != 0;
 }
 
 STATIC BOOLEAN

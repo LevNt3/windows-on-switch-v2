@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Build and test-sign the ARM64 drivers on Linux with Zig (its built-in clang and lld).
-#   build_drivers_linux.sh [driver...]      default: all of them, except the test tools IowaCrashLog and IowaSensorLog
+#   build_drivers_linux.sh [driver...]      default: all of them, except the test tools IowaCrashLog and IowaSensorLog,
+#                                           and switchwifi, the GPL driver of the Switch Lite (SwitchWireless/SPEC.md)
 # IOWA_WDK holds the unpacked NuGet packages (Microsoft licence, never commit them):
 #   wdk/ = Microsoft.Windows.WDK.ARM64 10.0.26100.*   sdk/ = Microsoft.Windows.SDK.CPP 10.0.26100.*
 # The same commit always gives the same files. DriverVer is the date and number of the last commit in this folder,
@@ -54,7 +55,7 @@ fi
 
 [ $# -gt 0 ] || set -- TegraI2cSpb TegraGpio SwitchTouchFtm4 SwitchBattery SwitchFan TegraUartSerCx SwitchJoyConRail SwitchBtHci SwitchWifiNet SwitchAudio
 for name; do
-    src=$name/$name.c minor=15 entry=FxDriverEntry flags=() libs=()
+    src=$name/$name.c minor=15 entry=FxDriverEntry flags=() libs=() inf= more=()
     case $name in
         SwitchFan) ;;
         TegraI2cSpb) libs=("$lib/spb/1.0/spbcxstubs.lib") ;;
@@ -68,6 +69,14 @@ for name; do
             flags=("/imsvc$inc/km/netcx/kmdf/adapter/2.0" "/imsvc$shared/netcx/shared/1.0"
                    /DNETADAPTER_VERSION_MAJOR=2 /DNETADAPTER_VERSION_MINOR=0)
             libs=("$lib/netcx/kmdf/adapter/2.0/netadaptercxstub.lib") ;;
+        switchwifi)
+            hoag=../edk2-switch-iowa/NintendoSwitchPkg/WindowsDrivers/t214/Hoag
+            src=$hoag/drivers/SwitchWifi/windows/tlv_memory.cpp inf=$hoag/drivers/SwitchWifi/package/switchwifi.inf minor=33
+            more=("$hoag"/tools/kmdf_support.c "$hoag"/drivers/SwitchWifi/{core,windows}/*.c)
+            flags=("/imsvc$inc/km/wificx/1.0" "/imsvc$inc/km/wlan/2.0" "/imsvc$inc/km/netcx/kmdf/adapter/2.2" "/imsvc$shared/netcx/shared/1.0"
+                   "/imsvc$(dirname "$zig")/lib/include" /GR- -Wno-invalid-token-paste -Wno-ignored-attributes -Wno-unused-command-line-argument)
+            libs=("$lib/wificx/1.0/wificxstub.lib" "$lib/netcx/kmdf/adapter/2.2/netadaptercxstub.lib"
+                  "$lib/wlan/2.0/WificxTLVGenParse.lib" "$lib/ndis.lib" "$lib/libcntpr.lib") ;;
         SwitchAudio)
             src=$name/$name.cpp entry=GsDriverEntry
             [ -z "${SWITCH_AUDIO_SPEAKER:-}" ] || flags=(/DSWITCH_AUDIO_SPEAKER)   # see SwitchAudio/SPEC.md first
@@ -82,24 +91,29 @@ for name; do
     fi
     obj=obj/linux/$name out=out/ARM64/$name
     mkdir -p "$obj" "$out"
-    "$zig" clang --driver-mode=cl --target=aarch64-pc-windows-msvc /nologo /c /kernel /GS- /Zl /Gy /O2 /W4 /WX \
-        -Wno-unused-parameter -Wno-microsoft -Wno-ignored-pragma-intrinsic -Wno-unknown-pragmas -Wno-pragma-pack \
-        /D_ARM64_ /DARM64 /D_WIN64 /D_WIN32_WINNT=0x0A00 /DWINVER=0x0A00 /DNTDDI_VERSION=0x0A00000C \
-        /DKMDF_VERSION_MAJOR=1 /DKMDF_VERSION_MINOR=$minor /DPOOL_NX_OPTIN=1 \
-        -Xclang -ivfsoverlay -Xclang "$overlay" \
-        "/imsvc$inc/km/crt" "/imsvc$inc/km" "/imsvc$inc/shared" "/imsvc$shared" "/imsvc$inc/km/spb/1.0" \
-        "/imsvc$wdk/wdk/c/Include/wdf/kmdf/1.$minor" "${flags[@]}" "/Fo$obj/$name.obj" -- "$src"
+    objs=()
+    for file in "$src" "${more[@]}"; do
+        objs+=("$obj/$(basename "${file%.*}").obj")
+        "$zig" clang --driver-mode=cl --target=aarch64-pc-windows-msvc /nologo /c /kernel /GS- /Zl /Gy /O2 /W4 /WX \
+            -Wno-unused-parameter -Wno-microsoft -Wno-ignored-pragma-intrinsic -Wno-unknown-pragmas -Wno-pragma-pack \
+            /D_ARM64_ /DARM64 /D_WIN64 /D_WIN32_WINNT=0x0A00 /DWINVER=0x0A00 /DNTDDI_VERSION=0x0A00000C \
+            /DKMDF_VERSION_MAJOR=1 /DKMDF_VERSION_MINOR=$minor /DPOOL_NX_OPTIN=1 \
+            -Xclang -ivfsoverlay -Xclang "$overlay" \
+            "/imsvc$inc/km/crt" "/imsvc$inc/km" "/imsvc$inc/shared" "/imsvc$shared" "/imsvc$inc/km/spb/1.0" \
+            "/imsvc$wdk/wdk/c/Include/wdf/kmdf/1.$minor" "${flags[@]}" "/Fo${objs[-1]}" -- "$file"
+    done
     # Windows refuses the file (code 39, C0000018) without the P (not paged) flags that link.exe sets itself.
     "$zig" lld-link /nologo /driver /subsystem:native,10.0 /machine:arm64 /entry:$entry /nodefaultlib \
         /release "/timestamp:$SOURCE_DATE_EPOCH" /opt:ref /opt:icf /tsaware:no /merge:.impcall=.rdata \
-        /section:.text,ERP /section:.rdata,RP /section:.data,RWP /section:.pdata,RP /section:INIT,ERD "/out:$obj/$name.sys" "$obj/$name.obj" \
+        /section:.text,ERP /section:.rdata,RP /section:.data,RWP /section:.pdata,RP /section:INIT,ERD "/out:$obj/$name.sys" "${objs[@]}" \
         "$lib/ntoskrnl.lib" "$lib/hal.lib" \
         "$lib/bufferoverflowfastfailk.lib" "${libs[@]}"
     rm -f "$out/$name".{sys,cat}
     "$sign" sign -certs "$cert/test.crt" -key "$cert/test.key" -h sha256 -time "$SOURCE_DATE_EPOCH" -ph \
         -in "$obj/$name.sys" -out "$out/$name.sys" >/dev/null
-    [ -e "${src%.*}.inf" ] || { echo "$out/$name.sys"; continue; }
-    sed "s/\r*\$/\r/${version:+; s|^\(DriverVer *= *\)[^\r]*|\1$version|}" "${src%.*}.inf" > "$out/$name.inf"
+    inf=${inf:-${src%.*}.inf}
+    [ -e "$inf" ] || { echo "$out/$name.sys"; continue; }
+    sed "s/\r*\$/\r/${version:+; s|^\(DriverVer *= *\)[^\r]*|\1$version|}" "$inf" > "$out/$name.inf"
     grep "^DriverVer.*$version" "$out/$name.inf" >/dev/null || { echo "$name.inf has no DriverVer" >&2; exit 1; }
     python3 make_cat.py "$obj/$name.cat" "$out/$name.sys" "$out/$name.inf"
     "$sign" sign -certs "$cert/test.crt" -key "$cert/test.key" -h sha256 -time "$SOURCE_DATE_EPOCH" \

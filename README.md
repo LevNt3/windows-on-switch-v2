@@ -28,7 +28,7 @@ Bare-metal **Windows 11 ARM64** firmware, ACPI tables, clean-room Windows driver
 | XUSB | Host controller running in WinPE | `UsbPrepare.efi` switches on MAX77620 LDO1, starts the PLLs and the Falcon, then BL33 unhides `XHC0`. WinPE loaded the inbox USB 3 root hub driver with no error. `UsbPrepare.efi` can also power a device that is plugged in before boot, but this has only run against simulated chips. Real devices and USB3 speed remain unverified. |
 | Clean-Room Drivers ([`drivers-iowa/`](drivers-iowa/)) | All 10 compile and are test-signed; 5 run | `I2C`, `Touch`, `Battery`, `GPIO` and `UART` start in WinPE on the console (`GPIO` has not switched a pin and `UART` has not sent data). `Joy-Con Rails` and `BT HCI` have not run yet. `Wi-Fi` and `Audio` are unfinished. `Joy-Con Rails`, `BT HCI` and `Audio` still have to open their GPIO pins. |
 | Media Provisioning ([`tools/`](tools/)) | Ready | Offline Windows 11 23H2 ARM64 partition/BCD/SYSTEM scripts for Linux & Windows |
-| Retail Wi-Fi (`AFI` PCIe0) | Next milestone | Needs `HAD-001` `UART-A` boot logs and replacing `SDM3` Wi-Fi scaffold with `T210b01` `AFI` PCIe0 (`0x01003000`) |
+| Retail Wi-Fi (PCIe) | Simulated only | The Switch Lite's Wi-Fi driver builds, and the firmware part (`-D SWITCH_WIFI_IOWA=TRUE`, off by default) passes in simulation. Not tried on the console: [plan](drivers-iowa/SwitchWireless/SPEC.md#2-wi-fi-pcie) |
 
 ---
 

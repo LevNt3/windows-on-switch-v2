@@ -11,7 +11,7 @@
 #error "SWITCH_WIFI_ERISTA must be built with the Erista board profile"
 #endif
 #include "t210/Icosa/Prepare.h"
-#elif defined(WINX_BOARD_PROFILE_HOAG)
+#elif defined(WINX_BOARD_PROFILE_HOAG) || defined(WINX_BOARD_PROFILE_IOWA)
 #include "t214/Hoag/Prepare.h"
 #else
 #error "WifiPrepare has no validated power profile for this Switch board"
