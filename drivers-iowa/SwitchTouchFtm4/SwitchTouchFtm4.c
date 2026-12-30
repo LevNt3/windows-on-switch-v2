@@ -17,6 +17,7 @@
 #define FTM4_POLL_MS    10
 #define FTM4_RESTART_POLLS 10   /* 0.1 s from the chip's own restart to the new start */
 #define FTM4_RETRY_POLLS 100    /* 1 s between starts that fail */
+#define FTM4_QUIET_POLLS 50     /* 0.5 s, longer than FTM4_DOUBT_POLLS, so no finger is down any more */
 #define FTM4_KEY        L"IowaTouch" /* HKLM\HARDWARE\DEVICEMAP\IowaTouch, kept in memory only */
 
 typedef struct _FTM4_DEVICE {
@@ -29,6 +30,7 @@ typedef struct _FTM4_DEVICE {
     BOOLEAN                 HasConnId;
     BOOLEAN                 Started;    /* once since the hardware was given to the driver */
     ULONG                   StartIn;    /* polls until the chip is started again, 0 = it runs */
+    ULONG                   QuietIn;    /* quiet polls until the chip is started again, 0 = no doubt that it scans */
     FTM4_SLOT               Slots[FTM4_MAX_CONTACTS];
     FTM4_HID_TOUCH_REPORT   Report;
 } FTM4_DEVICE, *PFTM4_DEVICE;
@@ -116,6 +118,7 @@ static VOID Ftm4SubmitHidReport(PFTM4_DEVICE Dev)
 static int Ftm4StartAndLog(PFTM4_DEVICE Dev)
 {
     int modeStatus, status = Ftm4Start(Dev, &modeStatus);
+    Dev->QuietIn = 0;
     (VOID)RtlWriteRegistryValue(RTL_REGISTRY_DEVICEMAP, FTM4_KEY, L"ModeStatus", REG_DWORD, &modeStatus,
                                 sizeof(modeStatus));
     return status;
@@ -142,6 +145,8 @@ VOID Ftm4EvtWorkItem(_In_ WDFWORKITEM WorkItem)
         FTM4_DECODED_EVENT ev;
         if (!NT_SUCCESS(Ftm4SpbWriteRead(dev->I2cTarget, &evCmd, 1, raw, sizeof(raw)))) {
             Ftm4EventsLost(dev->Slots);
+            /* The lost event may be the one that says that the chip has restarted. Only a touch proves that it scans. */
+            if (dev->QuietIn == 0) dev->QuietIn = FTM4_QUIET_POLLS;
             break;
         }
         if (Ftm4ChipRestarted(raw)) {
@@ -151,6 +156,7 @@ VOID Ftm4EvtWorkItem(_In_ WDFWORKITEM WorkItem)
         }
         Ftm4DecodeEvent(raw, &ev);
         if (ev.EventId == FTM4_EV_NO_EVENT) {
+            if (dev->QuietIn != 0 && --dev->QuietIn == 0) dev->StartIn = 1;
             break;
         }
         /* One report per event, or a tap inside one poll would be lost. */
@@ -159,6 +165,7 @@ VOID Ftm4EvtWorkItem(_In_ WDFWORKITEM WorkItem)
         }
         if (Ftm4ApplyEvent(dev->Slots, &ev)) {
             Ftm4SubmitHidReport(dev);
+            dev->QuietIn = 0;
             reported = 1;
         }
     }

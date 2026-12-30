@@ -28,11 +28,9 @@ static void chip_reset(void) { // after a glitch: nothing is scanned until it is
 
 static NTSTATUS host_i2c(const UCHAR *tx, ULONG tx_bytes, UCHAR *rx, ULONG rx_bytes) {
     int failed = bus.fail > 0;
-    // Known gap (SPEC.md): if the message about a restart is lost too, the driver never learns of it. Not tested here.
-    int eaten = bus.eaten && !(chip.count && chip.fifo[0][0] == 0x10);
     bus.transfers++;
     if (failed) bus.fail--;
-    if (failed && !eaten) return bus.how;
+    if (failed && !bus.eaten) return bus.how;
     if (chip.asleep && tx[0] != 0x91) return STATUS_NO_SUCH_DEVICE;
     switch (tx[0]) {
     case 0x85:
@@ -198,6 +196,30 @@ static void restarted_chip(void) {
     chip_reset(); polls(200);
     CHECK(chip.sensing && chip.starts == 1 && win.fingers == 0 && !win.vanished);
     down(6, 100, 200); polls(1); up(6); polls(1); CHECK(win.downs == 2 && win.ups == 2);
+    // The one message about it is lost in a failed read: touch works again within a second.
+    for (int lost = 1; lost < 40; lost += 6) {
+        fresh();
+        down(6, 100, 200); polls(1);
+        chip_reset(); bus.fail = lost; bus.eaten = 1; polls(lost + 100);
+        CHECK(chip.sensing && chip.starts == 1 && win.fingers == 0 && !win.vanished);
+        down(6, 100, 200); polls(1); CHECK(win.on[6]);
+    }
+    // A failed read that lost nothing: a chip that goes on reporting is left alone, a quiet one is started once.
+    fresh();
+    down(6, 100, 200); polls(1);
+    bus.fail = 1; bus.eaten = 0; polls(1);
+    for (int i = 0; i < 300; i++) { move(6, 100 + i, 200); polls(1); }
+    CHECK(chip.starts == 1 && win.downs == 1 && win.fingers == 1);
+    up(6); bus.fail = 1; polls(1000); CHECK(chip.starts == 1 && win.fingers == 0); // the lift proves it too
+    bus.fail = 1; polls(1000); CHECK(chip.starts == 2);
+    bus.fail = 1; polls(45); down(6, 100, 200); polls(200); CHECK(chip.starts == 2); // in time
+    up(6); polls(1);
+    for (int i = 0; i < 20; i++) { bus.fail = 1; polls(40); } // more failed reads do not put it off
+    CHECK(chip.starts > 5);
+    fresh(); // started for another reason, so there is no doubt left
+    bus.fail = 1; polls(2); chip_reset(); polls(1000); CHECK(chip.starts == 1);
+    host_sleep(); CHECK(host_resume() == STATUS_SUCCESS);
+    bus.fail = 1; polls(2); host_sleep(); CHECK(host_resume() == STATUS_SUCCESS); polls(1000); CHECK(chip.starts == 3);
     // It restarts again and again: at most ten starts per second.
     int starts = 0;
     for (int i = 0; i < 1000; i++) { if (chip.sensing) { starts++; chip_reset(); } polls(1); }
