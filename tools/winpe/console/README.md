@@ -42,7 +42,7 @@ None of these files are in the repository. Keep them, and everything made from t
    sld_type=1
    nx_return=1
    ```
-4. **Test firmware**: a folder with a matching `bl31.bin` and `bl33.bin`. Build it from an isolated copy of this repository with the three patches that come with `port-test.py`: `port-return-test.patch` (`nx_return`, restart after 180 s), `sd-read-only.patch` and `port-capture.patch`. **Never leave out `sd-read-only.patch`**: an emuMMC with games and saves can be a raw partition on the same card. The normal firmware of this repository has none of this and must not be used here. `petest.sh` runs only a pair that is on an approved list, see below.
+4. **Test firmware**: a folder with a matching `bl31.bin` and `bl33.bin`. Build it from an isolated copy of this repository with the three patches that come with `port-test.py`: `port-return-test.patch` (`nx_return`, restart after 180 s), `sd-read-only.patch` and `port-capture.patch`. **Never leave out `sd-read-only.patch`**: an emuMMC with games and saves can be a raw partition on the same card. The normal firmware of this repository has none of this and must not be used here. `petest.sh` runs only a pair that is on an approved list, see below. **These patches are not enough for the current code:** also hide `SDM1` from Windows (`_STA` 0 in `Dsdt.asl`), then run `check_sd_protection.py` on the result (see below).
 5. **The originals**, saved once before the first test, while the card is known to be good:
    ```bash
    mkdir orig
@@ -85,6 +85,16 @@ What this relies on:
 - **A match means "these are the approved files", nothing more.** It does not show that the firmware leaves the SD card read-only. Whoever approves it has to know that `sd-read-only.patch` is in that build.
 - **Whoever can change the list can approve anything.** It is not signed. Keep it apart from the build output and look at it when it changes.
 - **`port-test.py` started by hand does not check anything.**
+
+Before anybody approves a build, look into the finished file:
+
+```bash
+./check_sd_protection.py /path/to/firmware/bl33.bin
+```
+
+It must say `SD PROTECTED`: Windows cannot see the SD card or the console's own storage, and UEFI refuses to write. **The normal firmware of this repository fails this, as it should.** `sd-read-only.patch` alone is not enough either: it only stops UEFI, and Windows would still get the card. The change that hides it from Windows (`SDM1` with `_STA` 0) is in none of the three patches of `port-test.py`.
+
+What the next runs switch on, and what has to be decided: [NEXT_SESSION.md](NEXT_SESSION.md).
 
 ### One at a time
 

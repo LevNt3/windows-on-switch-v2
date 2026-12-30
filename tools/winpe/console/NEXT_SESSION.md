@@ -1,0 +1,29 @@
+# Next session on the console: three runs
+
+Nothing here is approved yet. Each line needs a yes or no from the owner of the console. Everything has only been simulated or built.
+
+All runs start Windows from memory (WinPE), and all three restart by themselves after 180 seconds, even when Windows hangs. Nothing is installed. Allow about 10 minutes for each, including copying, saving the log and putting the original boot files back.
+
+| Run | Switched on | Switched off again by | What could go wrong | Owner there? |
+|---|---|---|---|---|
+| **1. Fan**, with battery and touch again | 5 V supply for the fan (`PA5`, also feeds the Joy-Con rails) and the fan at 43 %. The fan driver then sets the speed by temperature. Windows shuts down at 85 C. | The restart. After it the Switch's own system runs the fan. | The fan stays still or is loud. A wrong reading shuts Windows down: then the POWER button is needed. | Yes, to say whether the fan is heard |
+| **2. Joy-Cons, then Bluetooth** | 5 V on both rails, as when the Switch is used normally (`PCC3`, `PK3`), and their serial ports with inverted `TXD`. After their log: the Bluetooth chip (`PH4`, `PH3`). | The driver when it stops, and the restart | A Joy-Con or the chip does not answer, or Windows hangs until the restart. If the Joy-Cons hang it, Bluetooth is not tested. | Yes, to press buttons with both Joy-Cons attached |
+| **3. Wi-Fi start-up, then sound without a speaker** | Wi-Fi chip: 1.05 V supply (`LDO1`), 32 kHz clock, PCIe, `PH0` and `PH1`. Sound unit and sound chip with their clocks. The speaker amplifier stays off. | Wi-Fi: its own code after a failure, except `LDO1`, which USB uses. The rest: the restart. | The start-up hangs before Windows, or USB does not start after Wi-Fi. | No |
+
+- **Order:** the fan first, because it protects the later runs. Wi-Fi last, because it changes the most and has the least history on this model.
+- **A run that hangs is not repeated** in the same session, and the runs after it only go ahead if the console came back by itself and the original boot files are back.
+- **Not in this session:** a sound from the speaker, because this WinPE has no Windows audio service, and a Wi-Fi connection, because it has no `wificx.sys`. Both need an installed Windows. The serial ports are not tested alone any more: their driver now inverts `TXD` when it starts, which belongs to run 2.
+- **After run 3**, `WifiPrepare.efi` has to be deleted from the card by hand. `perestore.sh` does not know it.
+
+## The firmware that has to be approved
+
+Two builds are needed: one for runs 1 and 2, one with sound for run 3. Each is a pair of files, `bl31.bin` and `bl33.bin`. `petest.sh` refuses to start without a text file that has the SHA-256 checksums of the pair, one line for each file. A checksum is a fingerprint: it proves that the files on the card are the ones that were approved. It does not say that they are safe.
+
+By writing down the four checksums the owner agrees to this:
+
+1. The console may start with these files instead of the normal ones, for these runs only.
+2. They switch on what the table says, and nothing else that is new.
+3. They restart the console after 180 seconds.
+4. They do not let Windows or UEFI write to the SD card, where the games and saves are. `check_sd_protection.py` reads this from the finished files. One small part does write: `bl31.bin` saves the log into `/switchroot/nx-capture.bin`, after it has checked that the place belongs to that file.
+
+The checksums are not in this file on purpose. They exist only after the final build, and a person has to copy them into the list ([README](README.md#the-approved-firmware-list)).
