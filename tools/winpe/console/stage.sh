@@ -14,31 +14,20 @@ case "$N" in
     boot.wim|*/*|*..*) echo "refusing unsafe remote name: $N"; exit 2 ;;
 esac
 [ -f "$SRC" ] || { echo "missing WIM: $SRC"; exit 1; }
-[ -f "$ORIG_BCD" ] || { echo "missing reference BCD: $ORIG_BCD"; exit 1; }
+# Nothing starts without originals that are known to be good: perestore.sh would refuse damaged ones.
+here=$(dirname "$(readlink -f "$0")"); sums=${IOWA_MANIFEST:-$IOWA_ORIG/SHA256SUMS}
+python3 -ISB "$here/verify_backups.py" "$sums" "$IOWA_ORIG" || { echo "the saved originals in $IOWA_ORIG do not match $sums. Nothing was changed."; exit 1; }
 
-[ -n "${TMPDIR:-}" ] && [ ! -d "$TMPDIR" ] && unset TMPDIR
-W=$(mktemp -d "${TMPDIR:-/tmp}/iowa-stage.XXXXXX") || { echo "cannot create temp dir"; exit 1; }
-child=
-trap 'rm -rf "$W"' EXIT
-trap '[ -n "${child:-}" ] && kill -TERM "$child" 2>/dev/null && wait "$child" 2>/dev/null || true; echo "interrupted; partial /sources/$N may remain on SD — re-run stage.sh or perestore.sh $N"; exit 130' INT
-trap '[ -n "${child:-}" ] && kill -TERM "$child" 2>/dev/null && wait "$child" 2>/dev/null || true; echo "terminated; partial /sources/$N may remain on SD — re-run stage.sh or perestore.sh $N"; exit 143' TERM
-
-nx() { timeout "${lim:-60}" nx-connect "$@" & child=$!; wait "$child"; local rc=$?; child=; [ "$rc" = 0 ] || echo "nx-connect $1 failed ($rc) $(date +%T)" >&2; return "$rc"; }
-# unlock gives up by itself after 25 s (nx-connect 0.3.3) or about 65 s (later). Do not cut it short.
-wake() { for _ in $(seq 400); do nx status 2>/dev/null | grep -q '"connected":true' && { nx input HOME; sleep 2; lim=90 nx unlock --yes --wait; return 0; }; sleep 2; done; return 1; }
-gone=0  # once waiting was in vain, do not wait again for every further file
-awake() { [ "$gone" = 0 ] || return 1; nx status 2>/dev/null | grep -q '"connected":true' || wake || { gone=1; return 1; }; }
-has_entry() {  # 0 = there, 1 = not there, 2 = unknown
-    local out; out=$(nx ls "$1") || return 2
-    python3 -IS -c 'import json,sys
-try: names=[e["name"] for e in json.loads(sys.stdin.read())["entries"]]
-except (ValueError,KeyError,TypeError): sys.exit(2)
-sys.exit(0 if sys.argv[1] in names else 3)' "$2" <<<"$out"
-    case $? in 0) return 0 ;; 3) return 1 ;; *) echo "unreadable listing of $1"; return 2 ;; esac
+. "$here/common.sh" || exit 1
+[ -n "$W" ] || { echo "cannot create temp dir"; exit 1; }
+stop() {  # <exit code>
+    kill_child
+    echo "interrupted; partial /sources/$N may remain on SD — re-run stage.sh or perestore.sh $N"; exit "$1"
 }
+trap 'stop 129' HUP; trap 'stop 130' INT; trap 'stop 143' TERM
 
 wake || { echo "never connected"; exit 1; }; echo "connected $(date +%T)"
-nx screenshot "$W/s1.jpg" >/dev/null || true
+nx screenshot "$W/s1.jpg" || true
 nx ls /sources || { echo "cannot list /sources"; exit 1; }
 nx ls /EFI/Microsoft/Boot || { echo "cannot list /EFI/Microsoft/Boot"; exit 1; }
 
@@ -82,5 +71,5 @@ if [ "$ok" != 1 ]; then
     echo "done ok=0 $(date +%T)"
     exit 1
 fi
-awake && nx screenshot "$W/s2.jpg" >/dev/null || true
+awake && nx screenshot "$W/s2.jpg" || true
 echo "done ok=1 $(date +%T)"

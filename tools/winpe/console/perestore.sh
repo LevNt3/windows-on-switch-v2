@@ -1,53 +1,79 @@
 #!/usr/bin/env bash
-# Put the original WinPE boot files back, compare byte for byte, and optionally delete staged test WIM(s).
+# Put the original WinPE boot files back, compare them with known-good checksums, and optionally delete staged test WIM(s).
+# Every run leaves a report. Its last line is RESULT and the state. Without that line the run was killed and proves nothing.
 # Usage: perestore.sh [remote-wim-to-delete ...]
+# Exit codes: 0 PASS, 1 FAILED, 2 wrong use, 4 UNPROVEN (everything is back, but without checksums or without a complete
+# report), 129, 130 or 143 INTERRUPTED
 set -u
 exec 2>&1
+trap '' PIPE  # a restore goes on when nobody reads its output any more
+here=$(dirname "$(readlink -f "$0")")
 : "${IOWA_ORIG:?set it to the folder with the original BCD, bl31.bin and bl33.bin}"
-r=$IOWA_ORIG; ORIG_BCD=$r/BCD
+sums=${IOWA_MANIFEST:-$IOWA_ORIG/SHA256SUMS}
+reports=${IOWA_REPORTS:-${XDG_STATE_HOME:-$HOME/.local/state}/iowa-console}
 
-for f in "$ORIG_BCD" "$r/bl31.bin" "$r/bl33.bin"; do
-    [ -f "$f" ] || { echo "missing local backup: $f"; exit 1; }
-done
 for w in "$@"; do
     case "$w" in
         ""|boot.wim|*/*|*..*) echo "refusing unsafe WIM name to delete: $w"; exit 2 ;;
     esac
 done
 
-[ -n "${TMPDIR:-}" ] && [ ! -d "$TMPDIR" ] && unset TMPDIR
-W=$(mktemp -d "${TMPDIR:-/tmp}/iowa-restore.XXXXXX") || { echo "cannot create temp dir"; exit 1; }
-child=
-trap 'rm -rf "$W"' EXIT
-trap '[ -n "${child:-}" ] && kill -TERM "$child" 2>/dev/null && wait "$child" 2>/dev/null || true; exit 130' INT
-trap '[ -n "${child:-}" ] && kill -TERM "$child" 2>/dev/null && wait "$child" 2>/dev/null || true; exit 143' TERM
-
-nx() { timeout "${lim:-60}" nx-connect "$@" & child=$!; wait "$child"; local rc=$?; child=; [ "$rc" = 0 ] || echo "nx-connect $1 failed ($rc) $(date +%T)" >&2; return "$rc"; }
-# unlock gives up by itself after 25 s (nx-connect 0.3.3) or about 65 s (later). Do not cut it short.
-wake() { for _ in $(seq 400); do nx status 2>/dev/null | grep -q '"connected":true' && { nx input HOME; sleep 2; lim=90 nx unlock --yes --wait; return 0; }; sleep 2; done; return 1; }
-gone=0  # once waiting was in vain, do not wait again for every further file
-awake() { [ "$gone" = 0 ] || return 1; nx status 2>/dev/null | grep -q '"connected":true' || wake || { gone=1; return 1; }; }
-has_entry() {  # 0 = there, 1 = not there, 2 = unknown
-    local out; out=$(nx ls "$1") || return 2
-    python3 -IS -c 'import json,sys
-try: names=[e["name"] for e in json.loads(sys.stdin.read())["entries"]]
-except (ValueError,KeyError,TypeError): sys.exit(2)
-sys.exit(0 if sys.argv[1] in names else 3)' "$2" <<<"$out"
-    case $? in 0) return 0 ;; 3) return 1 ;; *) echo "unreadable listing of $1"; return 2 ;; esac
+report=$reports/restore-$(date -u +%Y%m%dT%H%M%SZ)-$$.txt; unproven=
+{ (umask 077; mkdir -p "$reports" && set -C && : >"$report") && sync "$report" "$reports"; } 2>/dev/null ||
+    { echo "WARNING: cannot save a report in $reports. The restore goes on."; unproven="no complete report"; }
+note() {  # to the screen and, safe from a crash at once, to the report
+    printf '%s\n' "$*"
+    { printf '%s %s\n' "$(date -u +%FT%TZ)" "$*" >>"$report" && sync "$report"; } 2>/dev/null || unproven="no complete report"
+}
+finish() {  # <state> <exit code> [reason]
+    trap '' INT TERM HUP
+    local state=$1 code=$2 why=${3:-}
+    if [ "$code" = 0 ] && [ -n "$unproven" ]; then state=UNPROVEN code=4 why=$unproven; fi
+    note "RESULT $state${why:+: $why}"
+    if [ "$code" = 0 ] && [ -n "$unproven" ]; then echo "UNPROVEN: the end of the report could not be saved"; code=4; fi
+    echo "Report: $report"
+    exit "$code"
 }
 
+. "$here/common.sh" || exit 1
+stop() {  # <signal> <exit code>
+    trap '' INT TERM HUP
+    kill_child
+    finish INTERRUPTED "$2" "SIG$1. The card may be half restored. Run this again."
+}
+trap 'stop HUP 129' HUP; trap 'stop INT 130' INT; trap 'stop TERM 143' TERM
+
+note "START $here/perestore.sh $* (sha256 $(sha256sum <"$here/perestore.sh" | cut -d' ' -f1))"
+nxc=$(command -v nx-connect) && note "HOST $nxc (sha256 $(sha256sum <"$nxc" | cut -d' ' -f1))"
+
+[ -n "$W" ] || finish FAILED 1 "cannot create temp dir. Nothing was changed"
+r=$W/orig; mkdir "$r"  # checked copies: a change of the originals during the restore does not reach the card
+for f in BCD bl31.bin bl33.bin; do
+    [ -f "$IOWA_ORIG/$f" ] || finish FAILED 1 "missing local backup: $IOWA_ORIG/$f. Nothing was changed"
+    cp -- "$IOWA_ORIG/$f" "$r/$f" || finish FAILED 1 "cannot read local backup: $IOWA_ORIG/$f. Nothing was changed"
+done
+if [ "$sums" = none ]; then
+    unproven="restored without known-good checksums (IOWA_MANIFEST=none)"
+    note "WARNING $unproven"
+else
+    python3 -ISB "$here/verify_backups.py" "$sums" "$r" >"$W/check"; rc=$?
+    while IFS= read -r line; do note "BACKUP ${line//"$r"/$IOWA_ORIG}"; done <"$W/check"
+    [ "$rc" = 0 ] || finish FAILED 1 "the local backups do not match $sums. Nothing was changed. Find good copies with verify_backups.py. Only if there are no checksums: IOWA_MANIFEST=none restores without proof"
+fi
+
 # Limits from outside are respected, but they never stop a restore from trying.
-[ -z "${NX_ALLOW_DIR:-}" ] || echo "WARNING: NX_ALLOW_DIR=$NX_ALLOW_DIR is set. If nx-connect refuses the files below and you may lift that limit, run: unset NX_ALLOW_DIR"
+[ -z "${NX_ALLOW_DIR:-}" ] || note "WARNING: NX_ALLOW_DIR=$NX_ALLOW_DIR is set. If nx-connect refuses the files below and you may lift that limit, run: unset NX_ALLOW_DIR"
 lim=${NX_LIMIT_RATE:+400}  # slow transfers get more than 60 s
 
-wake || { echo "never connected"; exit 1; }
+wake || finish FAILED 1 "never connected. Nothing was changed"
 
 fail=0
 put() {
-    local src=$1 dst=$2 dir base try rc
+    local src=$1 dst=$2 dir base try rc want got why=
     dir=$(dirname "$dst"); base=$(basename "$dst")
+    want=$(sha256sum <"$src")
     for try in 1 2 3 4 5; do
-        awake || { echo "lost connection restoring $dst"; break; }
+        awake || { why="lost connection"; break; }
         has_entry "$dir" "$base"; rc=$?
         if [ "$rc" = 1 ]; then
             nx push "$src" "$dst" || continue
@@ -57,32 +83,36 @@ put() {
             continue
         fi
         rm -f "$W/b.chk"
-        if nx pull "$dst" "$W/b.chk" && cmp -s "$W/b.chk" "$src"; then
-            echo "RESTORED $dst"
+        nx pull "$dst" "$W/b.chk" || continue
+        got=$(sha256sum <"$W/b.chk")
+        if [ "$got" = "$want" ] && cmp -s "$W/b.chk" "$src"; then
+            note "RESTORED $dst sha256 ${got%% *} try $try"
             return 0
         fi
+        why="the card has sha256 ${got%% *}"
     done
-    echo "FAILED $dst"
+    note "FAILED $dst: $why"
     fail=1
     return 1
 }
 
-put "$ORIG_BCD" /EFI/Microsoft/Boot/BCD
+put "$r/BCD" /EFI/Microsoft/Boot/BCD
 put "$r/bl31.bin" /switchroot/iowa-pe/bl31.bin
 put "$r/bl33.bin" /switchroot/iowa-pe/bl33.bin
 
 for w in "$@"; do
-    removed=0
+    removed=0 why=
     for try in 1 2 3 4 5; do
-        awake || { echo "lost connection removing /sources/$w"; break; }
+        awake || { why="lost connection"; break; }
         has_entry /sources "$w"; rc=$?
-        if [ "$rc" = 1 ]; then echo "ABSENT /sources/$w"; removed=1; break; fi
+        if [ "$rc" = 1 ]; then note "ABSENT /sources/$w"; removed=1; break; fi
         if [ "$rc" = 0 ] && nx rm --yes "/sources/$w"; then
-            has_entry /sources "$w"; [ $? = 1 ] && { echo "REMOVED /sources/$w"; removed=1; break; }
+            has_entry /sources "$w"; [ $? = 1 ] && { note "REMOVED /sources/$w"; removed=1; break; }
         fi
     done
-    [ "$removed" = 1 ] || { echo "FAILED remove /sources/$w"; fail=1; }
+    [ "$removed" = 1 ] || { note "FAILED remove /sources/$w: $why"; fail=1; }
 done
 
 [ "$gone" = 0 ] || echo "The Switch is not connected. Connect it and run this again: nothing here is lost."
-exit "$fail"
+[ "$fail" = 0 ] || finish FAILED 1 "not everything is back. Run this again"
+finish PASS 0

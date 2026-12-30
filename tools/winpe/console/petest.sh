@@ -7,6 +7,7 @@ for v in NX_ALLOW_DIR NX_LIMIT_RATE; do  # before anything is changed: the resto
     [ -z "${!v:-}" ] || { echo "$v=${!v} is set, so nx-connect could refuse or cut short this test or its restore. Nothing was changed. If you may lift that limit, run: unset $v"; exit 1; }
 done
 : "${PORT_TEST:?set it to the path of port-test.py}"
+: "${IOWA_ORIG:?set it to the folder with the original BCD, bl31.bin and bl33.bin}"
 bcd=${1:-}; fw=${2:-}; wim=${3:-}; PT=$PORT_TEST
 
 [ -f "$bcd" ] || { echo "missing BCD: $bcd"; exit 1; }
@@ -16,27 +17,18 @@ if [ -z "$wim" ]; then
     wim=$(strings -el "$bcd" 2>/dev/null | sed -n 's/.*\\sources\\//Ip' | sort -u)
 fi
 [ "$(wc -l <<<"$wim")" = 1 ] && [ -n "$wim" ] || { echo "cannot tell which WIM $bcd starts; give its name as the third argument"; exit 1; }
+# Nothing starts without originals that are known to be good: perestore.sh would refuse damaged ones.
+here=$(dirname "$(readlink -f "$0")"); sums=${IOWA_MANIFEST:-$IOWA_ORIG/SHA256SUMS}
+python3 -ISB "$here/verify_backups.py" "$sums" "$IOWA_ORIG" || { echo "the saved originals in $IOWA_ORIG do not match $sums. Nothing was changed."; exit 1; }
 
-[ -n "${TMPDIR:-}" ] && [ ! -d "$TMPDIR" ] && unset TMPDIR
-W=$(mktemp -d "${TMPDIR:-/tmp}/iowa-petest.XXXXXX") || { echo "cannot create temp dir"; exit 1; }
+. "$here/common.sh" || exit 1
+[ -n "$W" ] || { echo "cannot create temp dir"; exit 1; }
 export TMPDIR="$W"
-child=
-trap 'rm -rf "$W"' EXIT
-trap '[ -n "${child:-}" ] && kill -TERM "$child" 2>/dev/null && wait "$child" 2>/dev/null || true; exit 130' INT
-trap '[ -n "${child:-}" ] && kill -TERM "$child" 2>/dev/null && wait "$child" 2>/dev/null || true; exit 143' TERM
-
-nx() { timeout "${lim:-60}" nx-connect "$@" & child=$!; wait "$child"; local rc=$?; child=; [ "$rc" = 0 ] || echo "nx-connect $1 failed ($rc) $(date +%T)" >&2; return "$rc"; }
-# unlock gives up by itself after 25 s (nx-connect 0.3.3) or about 65 s (later). Do not cut it short.
-wake() { for _ in $(seq 400); do nx status 2>/dev/null | grep -q '"connected":true' && { nx input HOME; sleep 2; lim=90 nx unlock --yes --wait; return 0; }; sleep 2; done; return 1; }
-awake() { nx status 2>/dev/null | grep -q '"connected":true' || wake; }
-has_entry() {  # 0 = there, 1 = not there, 2 = unknown
-    local out; out=$(nx ls "$1") || return 2
-    python3 -IS -c 'import json,sys
-try: names=[e["name"] for e in json.loads(sys.stdin.read())["entries"]]
-except (ValueError,KeyError,TypeError): sys.exit(2)
-sys.exit(0 if sys.argv[1] in names else 3)' "$2" <<<"$out"
-    case $? in 0) return 0 ;; 3) return 1 ;; *) echo "unreadable listing of $1"; return 2 ;; esac
+stop() {  # <exit code>
+    kill_child
+    echo "interrupted; the card may have test boot files. Run perestore.sh $wim"; exit "$1"
 }
+trap 'stop 129' HUP; trap 'stop 130' INT; trap 'stop 143' TERM
 
 wake || { echo "never connected"; exit 1; }
 has_entry /sources "$wim" || { echo "expected WIM /sources/$wim not found on SD; refusing to swap BCD"; exit 1; }
@@ -51,7 +43,8 @@ for try in 1 2 3 4; do
 done
 [ "$ok" = 1 ] || { echo "BCD swap failed"; exit 1; }
 
-python3 "$PT" --bl31 "$fw/bl31.bin" --bl33 "$fw/bl33.bin" --folder iowa-pe --entry "Iowa WinPE RAM test"
-rc=$?
+# timeout 0 sets no limit. It passes a signal on to everything that port-test.py started.
+timeout 0 python3 "$PT" --bl31 "$fw/bl31.bin" --bl33 "$fw/bl33.bin" --folder iowa-pe --entry "Iowa WinPE RAM test" & child=$!
+wait "$child"; rc=$?; child=
 echo "exit $rc"
 exit "$rc"

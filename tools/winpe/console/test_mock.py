@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
-"""Test stage.sh, petest.sh and perestore.sh against a pretend console. Takes about a minute.
+"""Test stage.sh, petest.sh and perestore.sh against a pretend console. Takes one to two minutes.
 
-Usage: test_mock.py [0.3.3 | new]   Without an argument it tests against both versions of nx-connect: 0.3.3, and the
+Usage: test_mock.py [0.3.3 | new [PART]]   Without an argument it tests against both versions of nx-connect: 0.3.3, and the
 later host with its own exit codes, longer status and the command in every error.
 
-Needs bash, Python 3.8+ and strings (binutils). It makes all files itself in a temporary folder: no console,
+Needs Linux, bash, Python 3.8+, strings (binutils) and pgrep (procps). It makes all files itself in a temporary folder: no console,
 no nx-connect, no Windows files and no firmware are needed, and none are touched if they are there.
 """
-import json, os, re, shutil, signal, subprocess, sys, tempfile, time
+import hashlib, json, os, re, shutil, signal, subprocess, sys, tempfile, time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -27,12 +27,21 @@ sys.exit(json.load(open(os.environ["MOCK_STATE"])).get("port_test_exit", 0))
 
 
 MOCK_NX = r"""#!/usr/bin/python3 -ISB
-import json, os, sys, time
+import os, sys, time
 from pathlib import Path
+
+def dumps(x):  # importing json takes as long as all the rest, and this runs thousands of times
+    if isinstance(x, dict):
+        return "{" + ",".join(f"{dumps(k)}:{dumps(v)}" for k, v in x.items()) + "}"
+    if isinstance(x, list):
+        return "[" + ",".join(map(dumps, x)) + "]"
+    if isinstance(x, str):
+        return '"' + x.replace("\\", "\\\\").replace('"', '\\"') + '"'
+    return {None: "null", True: "true", False: "false"}[x] if x is None or isinstance(x, bool) else str(x)
 
 sd = Path(os.environ["MOCK_SD"])
 state_file = Path(os.environ["MOCK_STATE"])
-cfg = json.loads(state_file.read_text()) if state_file.exists() else {}
+cfg = eval(state_file.read_text(), {"true": True, "false": False, "null": None}) if state_file.exists() else {}
 cfg.setdefault("calls", [])
 args = sys.argv[1:]
 cmd = args[0] if args else ""
@@ -41,7 +50,7 @@ cfg["calls"].append(args)
 new = os.environ["MOCK_CLI"] == "new"  # the host after 0.3.3: exit codes 1 to 5, the command in every error, more status
 
 def save():
-    state_file.write_text(json.dumps(cfg))
+    state_file.write_text(dumps(cfg))
 
 def rp(p):
     return sd / p.lstrip("/")
@@ -71,13 +80,27 @@ if new and cmd in ("push", "replace", "pull") and os.environ.get("NX_LIMIT_RATE"
         save(); sys.exit(124)
 
 # The connection is lost during call number lose_at: before it did anything, after it did everything, or halfway.
+def really_do_it():
+    save()
+    import subprocess
+    plain = Path(str(state_file) + ".plain")
+    plain.write_text("{}")
+    subprocess.run([sys.executable, "-ISB", __file__, *args], env={**os.environ, "MOCK_STATE": str(plain)})
+
+# Call number hang_at does nothing or everything, and then never ends.
+if cfg.get("hang_at") == len(cfg["calls"]):
+    if cfg["hang_done"]:
+        really_do_it()
+    cfg["hanging"] = True
+    save()
+    time.sleep(60)
+if cfg.get("damage_backups"):  # somebody changes the originals while the restore runs
+    for name in "BCD", "bl31.bin", "bl33.bin":
+        Path(os.environ["IOWA_ORIG"], name).write_bytes(b"CHANGED")
+
 if cfg.get("lose_at") == len(cfg["calls"]) and not cfg.get("offline_polls"):
     if cfg["lose_how"] == "done":
-        save()
-        import subprocess
-        plain = Path(str(state_file) + ".plain")
-        plain.write_text("{}")
-        subprocess.run([sys.executable, "-ISB", __file__, *args], env={**os.environ, "MOCK_STATE": str(plain)})
+        really_do_it()
     if cfg["lose_how"] == "half":
         rp(args[-1]).write_bytes(b"HALF") if cmd == "push" else rp(args[-1]).unlink()
     cfg["offline_polls"] = 999999 if cfg.get("lose_forever") else 2
@@ -97,8 +120,7 @@ if cmd == "status":
     save()
     more = {"file_hash": True, "sys_info": True, "replace_set": True, "home_ready": False, "sd_free_bytes": 5 << 30,
             "sd_total_bytes": 9 << 30, "running_title_id": "none"} if new else {}
-    print(json.dumps({"connected": True, "file_management": True, "transfer_version": 2, "transport": "usb", **more},
-                     separators=(",", ":")))
+    print(dumps({"connected": True, "file_management": True, "transfer_version": 2, "transport": "usb", **more}))
     sys.exit(0)
 
 if cmd == "unlock" and cfg.get("no_lock_screen"):
@@ -122,7 +144,7 @@ if cmd == "ls":
         print(cfg["ls_junk"])
         sys.exit(0)
     names = sorted(x.name for x in p.iterdir())
-    print(json.dumps({"entries": [{"bytes": (p / n).stat().st_size, "name": n, "type": "file"} for n in names],
+    print(dumps({"entries": [{"bytes": (p / n).stat().st_size, "name": n, "type": "file"} for n in names],
                       "path": args[1]}))
     sys.exit(0)
 
@@ -189,9 +211,18 @@ save(); sys.exit(1)
 """
 
 
+FILES = {"EFI/Microsoft/Boot/BCD": b"ORIG_BCD_BYTES", "switchroot/iowa-pe/bl31.bin": b"ORIG_BL31_BYTES",
+         "switchroot/iowa-pe/bl33.bin": b"ORIG_BL33_BYTES"}
+
+
+def sha(data):
+    return hashlib.sha256(data).hexdigest()
+
+
 def setup_sandbox(root: Path, cli):
     home = root / "home"
     for name, data in {"orig/BCD": b"ORIG_BCD_BYTES", "orig/bl31.bin": b"ORIG_BL31_BYTES", "orig/bl33.bin": b"ORIG_BL33_BYTES",
+                       "orig/SHA256SUMS": "".join(f"{sha(data)}  {Path(name).name}\n" for name, data in FILES.items()).encode(),
                        "BCD.gpio": TEST_BCD, "fw/bl31.bin": b"TEST_BL31", "fw/bl33.bin": b"TEST_BL33",
                        "regress.wim": b"REGRESS_WIM_PAYLOAD_123456", "heat.wim": b"HEAT_WIM_PAYLOAD_654321",
                        "port-test.py": FAKE_PORT_TEST.encode()}.items():
@@ -219,7 +250,7 @@ def setup_sandbox(root: Path, cli):
 
     state = root / "state.json"
     env = {
-        **{k: v for k, v in os.environ.items() if not k.startswith("NX_")},
+        **{k: v for k, v in os.environ.items() if not k.startswith(("NX_", "IOWA_", "XDG_"))},
         "HOME": str(home),
         "PATH": f"{mockbin}:{os.environ['PATH']}",
         "MOCK_CLI": cli,
@@ -238,8 +269,97 @@ def run(cmd, env, state, cfg=None):
     return subprocess.run(cmd, env=env, cwd=env["HOME"], capture_output=True, text=True)
 
 
-FILES = {"EFI/Microsoft/Boot/BCD": b"ORIG_BCD_BYTES", "switchroot/iowa-pe/bl31.bin": b"ORIG_BL31_BYTES",
-         "switchroot/iowa-pe/bl33.bin": b"ORIG_BL33_BYTES"}
+def read_report(out):
+    """The lines of the report without their times, or [] if there is none."""
+    named = re.search("^Report: (.*)$", out, re.M)
+    lines = Path(named[1]).read_text().splitlines() if named and Path(named[1]).exists() else []
+    assert all(re.match(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ ", line) for line in lines), lines
+    return [line.split(" ", 1)[1] for line in lines]
+
+
+def report_problems(out, code):
+    """The report must end like the script did and must have every result that was on the screen."""
+    lines, state = read_report(out), {0: "PASS", 1: "FAILED", 4: "UNPROVEN"}[code]
+    results = [line for line in out.splitlines() if re.match("RESTORED|FAILED|REMOVED|ABSENT|RESULT", line)]
+    problems = [f"not in the report: {line}" for line in results if line not in lines]
+    if not lines or lines[-1].split(":")[0] != f"RESULT {state}":
+        problems.append(f"exit {code}, but the report ends with {lines[-1:]}")
+    return problems
+
+
+def interrupt(root, cli, step, steps, wrong):
+    """Stop each script while each of its calls hangs, before or after the call did its work."""
+    home, sd, state, env = setup_sandbox(root, cli)
+    (root / "tmp").mkdir()
+    env["TMPDIR"] = str(root / "tmp")
+    wim = sd / "sources/gpio.wim"
+    restore = [str(HERE / "perestore.sh"), "gpio.wim"]
+    number = 0
+    for command in restore, [str(HERE / "stage.sh"), WIM, "gpio.wim"], [str(HERE / "petest.sh"), "BCD.gpio", "fw"]:
+        name = Path(command[0]).name
+
+        def start_state():
+            for file, data in FILES.items():
+                (sd / file).write_bytes(b"TEST" if command is restore else data)
+            wim.write_bytes(b"STAGED")
+        start_state()
+        assert run(command, env, state).returncode == 0
+        calls = json.loads(state.read_text())["calls"]
+        for at, call in enumerate(calls, 1):
+            for done in (False, True) if call[0] in ("replace", "push", "rm") else (False,):
+                number += 1
+                if number % steps != step:
+                    continue
+                sig, code = [(signal.SIGINT, 130), (signal.SIGTERM, 143), (signal.SIGHUP, 129), (signal.SIGKILL, -9)][number // steps % 4]
+                where = f"{name} call {at} ({call[0]}{' done' if done else ''}), {sig.name}: "
+                start_state()
+                state.write_text(json.dumps({"hang_at": at, "hang_done": done}))
+                with open(root / "out", "w+") as file:
+                    script = subprocess.Popen(command, env=env, cwd=home, stdout=file, stderr=file, start_new_session=True)
+                    for _ in range(400):
+                        try:
+                            if json.loads(state.read_text()).get("hanging"):
+                                break
+                        except ValueError:
+                            pass  # it is being written
+                        time.sleep(0.02)
+                    else:
+                        wrong.append(where + "it never got there")
+                    script.send_signal(sig)
+                    try:
+                        actual = script.wait(timeout=5)
+                    except subprocess.TimeoutExpired:
+                        actual = "none within 5 s"
+                    left = subprocess.run(["pgrep", "-f", str(root / "bin/nx-connect")], capture_output=True, text=True).stdout.split()
+                    for pid in left:
+                        os.kill(int(pid), signal.SIGKILL)
+                    if actual != code:
+                        script.kill()
+                        wrong.append(where + f"exit {actual}")
+                    out = Path(root / "out").read_text()
+                if sig != signal.SIGKILL:
+                    if left:
+                        wrong.append(where + "nx-connect still runs")
+                    if list((root / "tmp").iterdir()):
+                        wrong.append(where + "temporary files left")
+                    if "nterrupted" not in out and "INTERRUPTED" not in out:
+                        wrong.append(where + "it does not say so")
+                if command is restore:
+                    lines = [line.split(" ", 1)[1] for line in max((home / ".local/state/iowa-console").iterdir(),
+                             key=lambda f: f.stat().st_mtime_ns).read_text().splitlines()]
+                    ending = lines[-1].startswith("RESULT INTERRUPTED: ")
+                    if ending == (sig == signal.SIGKILL) or any(line.startswith("RESULT") for line in lines[:-1]):
+                        wrong.append(where + f"the report ends with {lines[-1]}")
+                    for line in lines:
+                        if line.startswith("RESTORED ") and (sd / line.split()[1][1:]).read_bytes() != FILES[line.split()[1][1:]]:
+                            wrong.append(where + f"wrong in the report: {line}")
+                r = run(restore, env, state)  # whatever happened, this puts everything back
+                if r.returncode or wim.exists() or any((sd / f).read_bytes() != data for f, data in FILES.items()) \
+                        or report_problems(r.stdout, r.returncode):
+                    wrong.append(where + f"the restore after it: exit {r.returncode}")
+                shutil.rmtree(root / "tmp")  # what SIGKILL left
+                (root / "tmp").mkdir()
+    return number
 
 
 def lose_connection(root, cli, step, steps, wrong):
@@ -265,6 +385,8 @@ def lose_connection(root, cli, step, steps, wrong):
             problems.append("said the image is gone")
         if script == "perestore.sh" and code == 0 and (wim.exists() or not all(good.values())):
             problems.append("exit 0")
+        if script == "perestore.sh":
+            problems += report_problems(out, code)
         if script == "stage.sh" and code == 0 and wim.read_bytes() != b"REGRESS_WIM_PAYLOAD_123456":
             problems.append("exit 0")
         if (sd / "sources/boot.wim").read_bytes() != b"ORIG_BOOT_WIM":
@@ -318,16 +440,15 @@ def lose_connection(root, cli, step, steps, wrong):
     return number
 
 
-def suites(cli):
+def basics(cli):
     # 0. Syntax
-    for s in ("stage.sh", "petest.sh", "perestore.sh"):
+    for s in ("common.sh", "stage.sh", "petest.sh", "perestore.sh"):
         r = subprocess.run(["bash", "-n", str(HERE / s)], capture_output=True, text=True)
         assert r.returncode == 0, f"syntax error in {s}: {r.stderr}"
 
     with tempfile.TemporaryDirectory() as td:
         root = Path(td)
         home, sd, state, env = setup_sandbox(root, cli)
-        before = set(HERE.iterdir())
         bad_tmp = str(root / "deleted-tmpdir-does-not-exist")
 
         # 1. TMPDIR points to a missing folder: normal end-to-end stage -> petest -> perestore
@@ -461,7 +582,7 @@ def suites(cli):
         # The same without the settings, or when nobody knows which image the test BCD starts
         (home / "BCD.empty").write_bytes(b"regf")
         (home / "BCD.two").write_bytes(TEST_BCD + "\\sources\\boot.wim\0".encode("utf-16le"))  # leftover in unused space
-        for script, args, unset in (("stage.sh", [WIM, "gpio.wim"], "IOWA_ORIG"), ("perestore.sh", [], "IOWA_ORIG"),
+        for script, args, unset in (("stage.sh", [WIM, "gpio.wim"], "IOWA_ORIG"), ("perestore.sh", [], "IOWA_ORIG"), ("petest.sh", ["BCD.gpio", "fw"], "IOWA_ORIG"),
                                     ("petest.sh", ["BCD.gpio", "fw"], "PORT_TEST"), ("petest.sh", ["BCD.empty", "fw"], None),
                                     ("petest.sh", ["BCD.two", "fw"], None)):
             r = run([str(HERE / script), *args], {k: v for k, v in env.items() if k != unset}, state)
@@ -498,18 +619,117 @@ def suites(cli):
             assert all((sd / file).read_bytes() == data for file, data in FILES.items()), name
         print("PASS 12: NX_ALLOW_DIR and NX_LIMIT_RATE stop a test before it changes anything, not a restore")
 
-        # 13. The connection is lost at any point, for a moment or for good, or a listing is damaged
-        wrong = []
-        for n in range(3):
-            (root / f"lose{n}").mkdir()
-        with ThreadPoolExecutor(3) as pool:
-            cases = list(pool.map(lambda n: lose_connection(root / f"lose{n}", cli, n, 3, wrong), range(3)))[0]
-        assert not wrong, f"{len(wrong)} problems:\n" + "\n".join(sorted(wrong))
-        print(f"PASS 13: connection lost in {cases} ways + damaged listings: no false success, local backups untouched")
 
-        after = set(HERE.iterdir())
-        assert after == before, f"files left behind: {after - before}"
-        print("ALL 13 MOCK SUITES PASSED")
+def reports(cli):
+    with tempfile.TemporaryDirectory() as td:
+        root = Path(td)
+        home, sd, state, env = setup_sandbox(root, cli)
+
+        def card():
+            return {f: f.read_bytes() for f in sd.rglob("*") if f.is_file()}
+
+        # 14. The report of a restore, and originals or checksums that cannot be trusted
+        restore, swapped = [str(HERE / "perestore.sh"), "gpio.wim"], b"SWAPPED"
+
+        def swap():
+            for file in FILES:
+                (sd / file).write_bytes(swapped)
+            (sd / "sources/gpio.wim").write_bytes(b"STAGED")
+
+        def back():
+            return all((sd / file).read_bytes() == data for file, data in FILES.items()) and not (sd / "sources/gpio.wim").exists()
+
+        swap()
+        r = run(restore, env, state)
+        lines = read_report(r.stdout)
+        assert r.returncode == 0 and back() and not report_problems(r.stdout, 0), r.stdout
+        for file, data in FILES.items():
+            assert f"RESTORED /{file} sha256 {sha(data)} try 1" in lines and f"BACKUP EXPECTED {sha(data)} {Path(file).name}" in lines, lines
+        assert lines[0].startswith("START ") and "REMOVED /sources/gpio.wim" in lines and lines[-1] == "RESULT PASS", lines
+        report = Path(re.search("^Report: (.*)$", r.stdout, re.M)[1])
+        assert report.stat().st_mode & 0o777 == 0o600 and report.parent.stat().st_mode & 0o777 == 0o700
+        again = run(restore, env, state)
+        assert again.returncode == 0 and str(report) not in again.stdout and report.exists()  # never overwritten
+
+        sums = home / "orig/SHA256SUMS"
+        good_sums = sums.read_text()
+        flat = {Path(file).name: data for file, data in FILES.items()}
+
+        def refused(what):
+            """Nobody touches the card: neither a test nor a restore."""
+            swap()
+            seen = card()
+            for command in restore, [str(HERE / "stage.sh"), WIM, "new.wim"], [str(HERE / "petest.sh"), "BCD.gpio", "fw"]:
+                r = run(command, env, state)
+                assert r.returncode == 1 and "Nothing was changed" in r.stdout, (what, r.returncode, r.stdout)
+                assert json.loads(state.read_text()).get("calls", []) == [] and card() == seen, (what, command)
+                if command is restore:
+                    assert not report_problems(r.stdout, 1), (what, r.stdout)
+
+        for name, data in flat.items():
+            for damaged in data[:-1] + b"?", data[:-1], b"":
+                (home / "orig" / name).write_bytes(damaged)
+                refused(f"{name} is {damaged}")
+            (home / "orig" / name).unlink()
+            refused(f"{name} is missing")
+            (home / "orig" / name).write_bytes(data)
+        for text in "", good_sums.replace("bl31", "bl30"), good_sums + good_sums.replace(sha(flat["BCD"]), "0" * 64), good_sums[:-20]:
+            sums.write_text(text)
+            refused(f"checksums {text}")
+        sums.unlink()
+        refused("no checksums")
+
+        # Without checksums only on request, and never as a success. A list with the paths of the card works as well.
+        for manifest, code in ("none", 4), (str(home / "manifest"), 0):
+            (home / "manifest").write_text("".join(f"{sha(data)}  ./{file}\n" for file, data in FILES.items()) + "0" * 64 + "  ./other\n")
+            swap()
+            r = run(restore, {**env, "IOWA_MANIFEST": manifest}, state)
+            assert r.returncode == code and back() and not report_problems(r.stdout, code), r.stdout
+        sums.write_text(good_sums)
+
+        # Originals that change during the restore do not reach the card
+        swap()
+        r = run(restore, env, state, {"damage_backups": True})
+        assert r.returncode == 0 and back() and not report_problems(r.stdout, 0), r.stdout
+        for name, data in flat.items():
+            (home / "orig" / name).write_bytes(data)
+
+        # No report: everything is put back, but it is no success
+        (home / "file").write_text("")
+        swap()
+        r = run(restore, {**env, "IOWA_REPORTS": str(home / "file/reports")}, state)
+        assert r.returncode == 4 and back() and "RESULT UNPROVEN: no complete report" in r.stdout, r.stdout
+        for good_syncs in 1, 4, 9:  # the disk fails later
+            (root / "bin/sync").write_text(f"#!/bin/sh\necho x >>{root}/syncs\n[ $(wc -l <{root}/syncs) -le {good_syncs} ]\n")
+            (root / "bin/sync").chmod(0o755)
+            swap()
+            r = run(restore, env, state)
+            assert r.returncode == 4 and back() and "RESULT UNPROVEN: no complete report" in r.stdout, r.stdout
+            (root / "syncs").unlink()
+        (root / "bin/sync").unlink()
+
+        # Nobody reads the output any more
+        swap()
+        state.write_text("{}")
+        reports = set(report.parent.iterdir())
+        proc = subprocess.Popen(restore, env=env, cwd=home, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        proc.stdout.readline()
+        proc.stdout.close()
+        assert proc.wait(timeout=30) == 0 and back()
+        assert (set(report.parent.iterdir()) - reports).pop().read_text().endswith(" RESULT PASS\n")
+        print("PASS 14: every restore leaves a true report; damaged originals or checksums stop it before it changes anything")
+
+
+def every_call(cli, suite, step):
+    """One third of a suite that breaks something at every call of the scripts."""
+    wrong = []
+    with tempfile.TemporaryDirectory() as td:
+        cases = suite(Path(td), cli, step, 3, wrong)
+    assert not wrong, f"{len(wrong)} problems:\n" + "\n".join(sorted(wrong))
+    if suite is lose_connection:
+        print(f"PASS 13.{step + 1}: connection lost in {cases} ways + damaged listings: no false success, local backups untouched")
+    else:
+        print(f"PASS 15.{step + 1}: stopped in {cases} places: ends at once, says so, and the next restore puts everything back")
 
 
 def check_kit():
@@ -525,23 +745,38 @@ def check_kit():
         sums = subprocess.run(["sha256sum", "BCD", "bl31.bin", "bl33.bin"], cwd=root / "orig", capture_output=True, text=True).stdout
         (root / "orig/SHA256SUMS").write_text(sums)
 
-        def check(want, host, script=None, a="", b=""):
+        shared, source = (HERE / "common.sh").read_text(), '. "$here/common.sh" || exit 1\n'
+
+        def check(want, host, script=None, a="", b="", alone=False, missing=None):
+            """The kit as it is, or alone: every script has everything in itself, like the copies before common.sh."""
             kit = root / "kit"
             shutil.rmtree(kit, ignore_errors=True)
             kit.mkdir()
             for name in "stage.sh", "petest.sh", "perestore.sh":
                 text = (HERE / name).read_text()
+                assert source in text
+                if alone:
+                    text = text.replace(source, shared)
                 assert name != script or a in text
                 (kit / name).write_text(text.replace(a, b) if name == script else text)
+            if not alone:
+                (kit / "common.sh").write_text(shared.replace(a, b) if script == "common.sh" else shared)
+                shutil.copy(HERE / "verify_backups.py", kit)
+            if missing:
+                (kit / missing).unlink()
             r = subprocess.run([str(HERE / "check_kit.sh"), str(kit), str(root / host)], capture_output=True, text=True,
                                env={"PATH": os.environ["PATH"], "IOWA_ORIG": str(root / "orig")})
             assert r.returncode == want and ("OLD " in r.stdout) == (script is not None), r.stdout + r.stderr
 
         for host, code in ("nx-old", 0), ("nx-new", 1):
             check(0, host)
+            check(0, host, alone=True)
             for script in "stage.sh", "petest.sh", "perestore.sh":
-                check(code, host, script, "lim=90 nx unlock", "nx unlock")
-            check(code, host, "petest.sh", "${lim:-60}", "60")
+                check(code, host, script, "lim=90 nx unlock", "nx unlock", alone=True)
+            check(code, host, "petest.sh", "${lim:-60}", "60", alone=True)
+            check(code, host, "common.sh", "lim=90 nx unlock", "nx unlock")
+            for file in "stage.sh", "verify_backups.py":
+                check(1, host, missing=file)
             check(code, host, "stage.sh", "for v in NX_ALLOW_DIR", "# for v in NX_ALLOW_DIR")
             check(code, host, "petest.sh", "for v in NX_ALLOW_DIR", "# for v in NX_ALLOW_DIR")
             check(code, host, "perestore.sh", "lim=${NX_LIMIT_RATE", "# lim=${NX_LIMIT_RATE")
@@ -554,17 +789,100 @@ def check_kit():
     print("PASS check_kit.sh")
 
 
-def main():
-    if len(sys.argv) > 1:
-        return suites(sys.argv[1])
+def check_backups():
+    """verify_backups.py: good and bad copies in several places, unusable lists and reports that cannot be saved."""
+    with tempfile.TemporaryDirectory() as td:
+        root = Path(td)
+        data = {Path(file).name: content for file, content in FILES.items()}
+        flat, card, auto, link = (root / name for name in ("flat", "card", "auto", "link"))
+        for folder in flat, card, auto, link:
+            folder.mkdir()
+        for file, content in FILES.items():
+            (card / file).parent.mkdir(parents=True, exist_ok=True)
+            (card / file).write_bytes(content)
+            (flat / Path(file).name).write_bytes(content)
+            (auto / f"{sha(content)}.bin").write_bytes(content)
+            os.link(flat / Path(file).name, link / Path(file).name)
+        (auto / f"{'0' * 64}.bin").write_bytes(b"something else")
+        sums, lines = root / "sums", [f"{sha(content)}  ./{file}\n" for file, content in FILES.items()]
+        sums.write_text("".join(lines) + "a comment\n" + "1" * 64 + "  ./EFI/Microsoft/Boot/BCDTemplate\n")
+
+        def check(want, *args, say=(), never=()):
+            r = subprocess.run([sys.executable, "-ISB", str(HERE / "verify_backups.py"), *map(str, args)], capture_output=True, text=True, timeout=10)
+            assert r.returncode == want and not r.stderr.startswith("Traceback"), (args, r.returncode, r.stdout + r.stderr)
+            for text in say:
+                assert re.search(text, r.stdout, re.M), (args, text, r.stdout)
+            for text in never:
+                assert not re.search(text, r.stdout, re.M), (args, text, r.stdout)
+            return r.stdout
+
+        check(0, sums, flat, card, auto, say=["^RESULT PASS: 0 problems, good copies: BCD 3, bl31.bin 3, bl33.bin 3$"])
+        check(0, sums, flat, link, say=["good copies: BCD 1, bl31.bin 1, bl33.bin 1$"])  # links are the same copy
+        check(0, sums, flat / "BCD", card / "switchroot/iowa-pe/bl31.bin", auto / f"{sha(data['bl33.bin'])}.bin", say=["^RESULT PASS"])
+        check(1, sums, flat / "BCD", say=["^NONE bl31.bin$", "^NONE bl33.bin$", "^RESULT FAILED: 2 "])
+        for place in root / "missing", root, sums:
+            check(1, sums, flat, place, say=[f"^NOTHING {place}$", "^RESULT FAILED: 1 "])
+        for folder, file in (flat, "bl33.bin"), (card, "EFI/Microsoft/Boot/BCD"), (auto, f"{sha(data['bl31.bin'])}.bin"):
+            content = (folder / file).read_bytes()
+            (folder / file).unlink()  # the hard link in the other folder stays good
+            (folder / file).write_bytes(content[:-1] + b"?")
+            check(1, sums, flat, card, auto, say=["^WRONG [0-9a-f]{64} ", "^RESULT FAILED: 1 problems, .*2"], never=["^NONE"])
+            check(1, sums, folder, say=["^WRONG ", "^NONE ", "^RESULT FAILED: 2 "])
+            (folder / file).unlink()
+            os.symlink(root / "nowhere", folder / file)
+            check(1, sums, flat, card, auto, say=["^UNREADABLE ", "^RESULT FAILED: 1 "])
+            (folder / file).unlink()
+            os.mkfifo(folder / file)  # must not wait for a writer
+            check(1, sums, flat, card, auto, say=["^UNREADABLE .*not a file", "^RESULT FAILED: 1 "])
+            (folder / file).unlink()
+            (folder / file).write_bytes(content)
+        for text in "", "".join(lines[:2]), "".join(lines) + "0" * 64 + "  BCD\n", "".join(lines).replace("  ", " "), "".join(lines)[1:]:
+            (root / "bad").write_text(text)
+            check(2, root / "bad", flat, say=["^RESULT FAILED: unusable checksums"], never=["^OK"])
+        (root / "bad").write_text("".join(lines) + "".join(lines).upper().replace("SWITCHROOT/IOWA-PE", "switchroot/iowa-pe")
+                                  .replace("BOOT", "Boot").replace("MICROSOFT", "Microsoft").replace(".BIN", ".bin").replace("BL3", "bl3"))
+        check(0, root / "bad", flat)  # the same checksum twice is no contradiction
+        check(2, root / "missing", flat, say=["^RESULT FAILED: unusable checksums"])
+        for args in (), (sums,), ("--report",), ("--report", root), ("--report", "", sums, flat), ("--what", sums, flat):
+            check(2, *args, never=["^RESULT"])
+
+        for folder, code, state in (flat, 0, "PASS"), (root, 1, "FAILED"):
+            out = check(code, "--report", root / "new/reports", sums, folder)
+            saved = Path(re.search("^Report: (.*)$", out, re.M)[1]).read_text().splitlines()
+            assert [line.split(" ", 1)[1] for line in saved] == out.splitlines()[:-1] and f" RESULT {state}: " in saved[-1], saved
+        check(4, "--report", sums, sums, flat, say=["^RESULT PASS", "could not be saved"], never=["^Report"])
+        check(1, "--report", sums, sums, root, say=["^RESULT FAILED", "could not be saved"])
+    print("PASS verify_backups.py")
+
+
+PARTS = {"basics": basics, "reports": reports,
+         **{f"loss{n}": lambda cli, n=n: every_call(cli, lose_connection, n) for n in range(3)},
+         **{f"stop{n}": lambda cli, n=n: every_call(cli, interrupt, n) for n in range(3)}}
+
+
+def main(args):
+    if len(args) == 2:
+        signal.signal(signal.SIGINT, signal.default_int_handler)  # a background job ignores it, and so would the scripts
+        return PARTS[args[1]](args[0])
+    before = set(HERE.iterdir())
     check_kit()
-    # Everything against both versions of nx-connect, at the same time.
-    both = {cli: subprocess.Popen([sys.executable, "-B", __file__, cli], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
-            for cli in ("0.3.3", "new")}
-    for cli, process in both.items():
-        print(f"--- nx-connect {cli}\n{process.communicate()[0]}", end="", flush=True)
-    return max(process.returncode != 0 for process in both.values())
+    check_backups()
+    jobs = [(cli, part) for cli in args or ("0.3.3", "new") for part in sorted(PARTS, reverse=True)]  # the long ones first
+
+    def job(both):
+        return subprocess.run([sys.executable, "-B", __file__, *both], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+
+    bad = 0
+    with ThreadPoolExecutor(min(8, max(2, (os.cpu_count() or 2) // 2))) as pool:
+        for (cli, part), done in zip(jobs, pool.map(job, jobs)):
+            print(f"--- nx-connect {cli}, {part}\n{done.stdout}", end="", flush=True)
+            bad += done.returncode != 0
+    left = set(HERE.iterdir()) - before
+    if left:
+        print(f"files left behind: {left}")
+    print("SOME PARTS FAILED" if bad or left else "ALL PARTS PASSED")
+    return 1 if bad or left else 0
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(main(sys.argv[1:]))

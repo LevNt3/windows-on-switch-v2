@@ -3,11 +3,17 @@
 # it never starts nx-connect or the scripts it checks.
 # Usage: check_kit.sh [folder with stage.sh, petest.sh and perestore.sh] [nx-connect program]
 set -u
-kit=${1:-$(dirname "$(readlink -f "$0")")}; nx=${2:-$(command -v nx-connect)}
+here=$(dirname "$(readlink -f "$0")"); kit=${1:-$here}; nx=${2:-$(command -v nx-connect)}
 old=0 bad=0
-code() { command grep -v '^[[:space:]]*#' "$kit/$1"; }
+code() {  # a script without comments, and what it shares with the others
+    command grep -v '^[[:space:]]*#' "$kit/$1"
+    ! command grep -q '^\. "$here/common.sh"' "$kit/$1" || command grep -v '^[[:space:]]*#' "$kit/common.sh"
+}
 has() { code "$1" | command grep -qF -- "$2"; }
 
+if command grep -qs '^\. "$here/common.sh"' "$kit"/*.sh; then
+    for f in common.sh verify_backups.py; do [ -r "$kit/$f" ] || { echo "BAD  $kit/$f is missing"; bad=1; }; done
+fi
 for s in stage petest perestore; do
     [ -r "$kit/$s.sh" ] || { echo "BAD  $kit/$s.sh is missing"; bad=1; continue; }
     limit=$(code $s.sh | sed -n 's/.*lim=\([0-9]\{1,\}\) nx unlock --yes --wait.*/\1/p' | head -n 1)
@@ -26,10 +32,9 @@ elif command grep -qaF NX_ALLOW_DIR "$nx"; then
 else echo "     $nx is 0.3.3 or older: old and new scripts both work"; fi
 
 if [ -z "${IOWA_ORIG:-}" ]; then echo "     IOWA_ORIG is not set: saved boot files not checked"
-elif (cd "$IOWA_ORIG" && [ -s BCD ] && [ -s bl31.bin ] && [ -s bl33.bin ] &&
-      [ "$(command grep -cE ' [ *](BCD|bl31\.bin|bl33\.bin)$' SHA256SUMS)" = 3 ] && sha256sum --quiet -c SHA256SUMS); then
-    echo "ok   $IOWA_ORIG: all three boot files match SHA256SUMS"
-else echo "BAD  $IOWA_ORIG: boot files or SHA256SUMS missing or damaged"; bad=1; fi
+elif python3 -ISB "$here/verify_backups.py" "${IOWA_MANIFEST:-$IOWA_ORIG/SHA256SUMS}" "$IOWA_ORIG"; then
+    echo "ok   $IOWA_ORIG: all three boot files match their checksums"
+else echo "BAD  $IOWA_ORIG: boot files or checksums missing or damaged"; bad=1; fi
 
 if [ $bad = 1 ]; then echo "Do not run a test."; elif [ -z "${IOWA_ORIG:-}" ]; then echo "Safe together, but the saved boot files were not checked."
 else echo "Safe together."; fi

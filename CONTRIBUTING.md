@@ -60,7 +60,7 @@ Run the checks relevant to the files you touched:
 - Run `tools/test_usb_clocks.sh` with GCC to check the Iowa USB clock, reset and port power code without hardware access.
 - Run the command at the top of `tools/test_touch.c` to check touch event decoding and HID reports.
 - Run `tools/test_rotated_blt.sh` with GCC to check overlapping UEFI framebuffer moves in both rotations.
-- Run `python3 tools/winpe/console/test_mock.py` to check the scripts that stage and restore console tests ([README](tools/winpe/console/README.md)) against a pretend console. It takes about a minute.
+- Run `python3 tools/winpe/console/test_mock.py` to check the scripts that stage and restore console tests ([README](tools/winpe/console/README.md)) against a pretend console. It takes one to two minutes.
 
 ---
 

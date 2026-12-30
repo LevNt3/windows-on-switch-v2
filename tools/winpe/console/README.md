@@ -6,19 +6,21 @@ These scripts put a test image on the SD card over USB, run it, and put the orig
 |---|---|
 | `stage.sh <wim> <name>` | Copies the image to `/sources/<name>` and reads it back. Stops if the card does not have its original `BCD`. |
 | `petest.sh <test BCD> <firmware folder>` | Swaps the `BCD`, then runs `port-test.py` and passes on its exit code. |
-| `perestore.sh [name ...]` | Puts the original `BCD`, `bl31.bin` and `bl33.bin` back, compares them, and deletes the named images. |
+| `perestore.sh [name ...]` | Puts the original `BCD`, `bl31.bin` and `bl33.bin` back, compares them with known-good checksums, deletes the named images, and leaves a report. |
+| `verify_backups.py <checksums> <place ...>` | Checks every saved copy of the three originals. Changes nothing. |
 | `make_test_bcd.py <BCD> <new file>` | Makes the test `BCD`: starts `\sources\gpio.wim`, `testsigning` on. |
 | `check_kit.sh [folder] [nx-connect]` | Checks, without running them, that the scripts, `nx-connect` and saved boot files fit together. |
+| `common.sh` | Shared by the first three. Keep it, `verify_backups.py` and them in one folder. |
 
 ## Test the scripts
 
-This works in a clean checkout and takes about a minute. It needs bash, Python 3.8 or later and `strings` (binutils). It makes its own files in a temporary folder and always uses a pretend `nx-connect`, once behaving like 0.3.3 and once like the later host.
+This works in a clean checkout and takes one to two minutes on up to 8 processors. It needs Linux with bash, Python 3.8 or later, `strings` (binutils) and `pgrep` (procps). It makes its own files in a temporary folder and always uses a pretend `nx-connect`, once behaving like 0.3.3 and once like the later host.
 
 ```bash
 python3 tools/winpe/console/test_mock.py
 ```
 
-Run it after every change to the scripts.
+Run it after every change to the scripts. If a part fails, `test_mock.py new stop0` runs only that one (host and part, as printed).
 
 ## Set up for a real console
 
@@ -46,7 +48,7 @@ None of these files are in the repository. Keep them, and everything made from t
    nx-connect pull /switchroot/iowa-pe/bl33.bin orig/bl33.bin
    (cd orig && sha256sum BCD bl31.bin bl33.bin | tee SHA256SUMS)
    ```
-   Keep a second copy. `perestore.sh` writes whatever is in this folder to the card.
+   Keep a second copy on another disk. All three scripts refuse to start if a file in this folder does not match `SHA256SUMS`. If your list of known-good checksums is somewhere else, set `IOWA_MANIFEST` to it. It may use the paths of the card and have other lines.
 6. **The test `BCD`** (needs the `hivex` Python module, `python3-hivex` on Fedora): `make_test_bcd.py orig/BCD BCD.gpio`
 7. **The images**, from [`make_regression.py`](../make_regression.py).
 
@@ -58,7 +60,29 @@ export IOWA_ORIG=/path/to/orig PORT_TEST=/path/to/port-test.py
 ./perestore.sh gpio.wim
 ```
 
-Always run `perestore.sh`, also after a failed test. Then judge the log with [`check_log.py`](../check_log.py).
+Always run `perestore.sh`, also after a failed test, and look at its exit code or the last line of its report. Then judge the log with [`check_log.py`](../check_log.py).
+
+## Check the backups and read the restore report
+
+`verify_backups.py` compares all copies with one list, in as many places as you name. A place is a folder or a file. In a folder it finds the three names, the paths of the card, and nx-connect's automatic backups (`~/.local/state/nx-connect/backups/<checksum>.bin`):
+
+```bash
+./verify_backups.py --report ~/.local/state/iowa-console /path/to/orig/SHA256SUMS /path/to/orig /path/to/second-copy
+```
+
+It exits with 0 only if every copy it found is good, every place has at least one, and each file has at least one. Links to the same file count as one copy. It cannot know whether two copies are on the same disk.
+
+Every `perestore.sh` run writes a new `restore-<UTC time>-<process>.txt` in `~/.local/state/iowa-console/` (`IOWA_REPORTS` changes the folder). It has the checksums of the script, `nx-connect`, the backups and what was read back from the card, each line with its time and saved to disk at once. Reports are never overwritten or deleted. The last line is the state:
+
+| Last line | Exit code | Meaning |
+|---|---|---|
+| `RESULT PASS` | 0 | All three files were read back from the card and match the known-good checksums. The named images are gone. |
+| `RESULT FAILED: ...` | 1 | Something is not back, or nothing was started because a backup is damaged. The `FAILED` lines say what and why. |
+| `RESULT UNPROVEN: ...` | 4 | Everything is back, but there were no known-good checksums or the report is incomplete. |
+| `RESULT INTERRUPTED: ...` | 129, 130, 143 | Stopped by a signal (closed terminal, Ctrl-C, `kill`). Run it again. |
+| no `RESULT` line | any | Killed, or the computer lost power. Run it again. |
+
+To use the state in another script, use the exit code, or `tail -n 1 <report>`.
 
 ## Move an older copy of these scripts to the later nx-connect
 
@@ -74,7 +98,7 @@ Do steps 1 to 4 before the new host is installed. They need no Switch.
    cp -a old-kit kit-backup/scripts
    diff -r old-kit kit-backup/scripts && cmp "$(command -v nx-connect)" kit-backup/nx-connect-old && echo saved
    ```
-3. **Collect the originals** in one new folder, as copies. An older copy may take the `BCD` and the firmware from two places: look at `ORIG_BCD=` and `r=` in its `perestore.sh`. Compare them with any checksums you noted when they were saved, then write `SHA256SUMS` as in step 5 of the setup. The test `BCD`, test firmware and images can stay where they are: `petest.sh` and `stage.sh` now take their full paths.
+3. **Collect the originals** in one new folder, as copies. An older copy may take the `BCD` and the firmware from two places: look at `ORIG_BCD=` and `r=` in its `perestore.sh`. If there is a list of checksums from when they were saved, check the originals and the new folder with it: `./verify_backups.py old-list new-folder folder-with-BCD folder-with-firmware`. Then write `SHA256SUMS` as in step 5 of the setup. The test `BCD`, test firmware and images can stay where they are: `petest.sh` and `stage.sh` now take their full paths.
 4. **Dry run:**
    ```bash
    export IOWA_ORIG=/path/to/orig
@@ -89,7 +113,8 @@ Do steps 1 to 4 before the new host is installed. They need no Switch.
 
 ## If something goes wrong
 
-- **The connection drops:** the scripts wait for it and try again. If they give up, connect the Switch and run `perestore.sh gpio.wim` again. It can be repeated as often as needed, and only exit code 0 means that everything is back.
+- **The connection drops:** the scripts wait for it and try again. If they give up, connect the Switch and run `perestore.sh gpio.wim` again. It can be repeated as often as needed, and only exit code 0 means that everything is proven to be back.
+- **The saved originals do not match their checksums:** nothing was changed. Find a good copy with `verify_backups.py` and put it in the folder. If the checksums are lost and the card must be restored, `IOWA_MANIFEST=none ./perestore.sh gpio.wim` writes the files as they are and ends with `UNPROVEN`. If the checksums exist and do not match, do not do that.
 - **`NX_ALLOW_DIR` or `NX_LIMIT_RATE` is set after an image was staged:** `perestore.sh` still tries, and gives slow transfers up to 400 s. If `nx-connect` refuses the files, only lifting the limit helps: `unset NX_ALLOW_DIR`, if you may do that, then run it again.
 - **`stage.sh` says that the `BCD` does not match:** an earlier test was not cleaned up. Run `perestore.sh gpio.wim`.
 - **The Switch does not come back (exit code 3):** hold POWER until it is off, turn it on, start Atmosphere from Hekate, then run `perestore.sh gpio.wim`.
