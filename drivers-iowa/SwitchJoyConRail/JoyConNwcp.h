@@ -162,7 +162,7 @@ static __inline int JcCommand(void *Ctx, u8_t SubCmd, const u8_t *Payload, u16_t
 /* Connects to the Joy-Con with the same packets as the console. Returns NWCP_SIDE_LEFT or NWCP_SIDE_RIGHT, or 0. */
 static __inline u8_t JcHandshake(void *Ctx)
 {
-    static const u8_t hello[16] = { 0xA1u, 0xA2u, 0xA3u, 0xA4u, /* wakes the Joy-Con */
+    static const u8_t hello[12] = {
         0x19u, 0x01u, 0x03u, 0x07u, 0x00u, NWCP_CMD_HANDSHAKE, 0x02u, 0x01u, 0x7Eu, 0x00u, 0x00u, 0x00u };
     static const u8_t rate[8] = { 0xC0u, 0xC6u, 0x2Du }; /* NWCP_BAUD_HIGHSPEED; the other 5 bytes are zero */
     static const u8_t hidRate[4] = { 15u };              /* ms */

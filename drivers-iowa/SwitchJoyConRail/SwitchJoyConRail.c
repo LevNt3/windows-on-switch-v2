@@ -1,6 +1,10 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
 /*
- * Clean-room WDK KMDF + Virtual HID Framework (vhf.sys) Joy-Con Rail NWCP driver
+ * Rail sequencing adapted 2026-12-31 from Hekate (see NOTICE.md).
+ * Copyright (c) 2019-2026 CTCaer
+ * Copyright (c) 2018 naehrwert
+ * Copyright (c) 2019-2022 CTCaer
+ * WDK KMDF + Virtual HID Framework (vhf.sys) Joy-Con Rail NWCP driver
  * for Switch V2 (Iowa / T210b01). Supports Left rail (UART-C) & Right rail (UART-B).
  */
 
@@ -30,7 +34,9 @@ typedef struct _JC_RAIL_DEVICE {
     BOOLEAN             Handshaked;
     BOOLEAN             Polling;
 #ifdef IOWA_RAIL_TEST
-    ULONG               Reports;
+    ULONG               Reports, Attempts, Bytes, Rejected, Baud, Step, Operation;
+    NTSTATUS            LastStatus;
+    BOOLEAN             Left;
 #endif
     ULONG               Misses;         /* polls in a row without an answer */
     UCHAR               Side;           /* NWCP_SIDE_LEFT or NWCP_SIDE_RIGHT */
@@ -48,6 +54,17 @@ EVT_WDF_DEVICE_RELEASE_HARDWARE JcRailEvtReleaseHardware;
 EVT_WDF_DEVICE_D0_ENTRY         JcRailEvtD0Entry;
 EVT_WDF_DEVICE_D0_EXIT          JcRailEvtD0Exit;
 EVT_WDF_TIMER                   JcRailEvtPollTimer;
+
+#ifdef IOWA_RAIL_TEST
+#define JC_LOG(d, field, value) do { \
+    ULONG v = (ULONG)(value); \
+    (VOID)RtlWriteRegistryValue(RTL_REGISTRY_DEVICEMAP, L"IowaRails", \
+        (d)->Left ? L"Left" field : L"Right" field, REG_DWORD, &v, sizeof(v)); \
+} while (0)
+#define JC_IO(d, op, call) ((d)->Operation = (op), (d)->LastStatus = (call))
+#else
+#define JC_IO(d, op, call) (call)
+#endif
 
 int JcSetPin(void *Ctx, int Pin, int High)
 {
@@ -94,20 +111,79 @@ int JcSetBaud(void *Ctx, u32_t Baud)
     WDF_MEMORY_DESCRIPTOR desc;
     br.BaudRate = Baud;
     WDF_MEMORY_DESCRIPTOR_INIT_BUFFER(&desc, &br, sizeof(br));
-    return NT_SUCCESS(WdfIoTargetSendIoctlSynchronously(Dev->UartTarget, NULL, IOCTL_SERIAL_SET_BAUD_RATE,
-                                                        &desc, NULL, NULL, NULL));
+#ifdef IOWA_RAIL_TEST
+    Dev->Baud = Baud;
+#endif
+    return NT_SUCCESS(JC_IO(Dev, 2, WdfIoTargetSendIoctlSynchronously(Dev->UartTarget, NULL, IOCTL_SERIAL_SET_BAUD_RATE,
+                                                        &desc, NULL, NULL, NULL)));
+}
+
+static VOID JcDelay(ULONG milliseconds)
+{
+    LARGE_INTEGER delay;
+    delay.QuadPart = -(LONGLONG)milliseconds * 10000;
+    KeDelayExecutionThread(KernelMode, FALSE, &delay);
+}
+
+/* TXD alone is inverted. Assert active-low RTS only for the receive window. */
+static NTSTATUS JcRts(PJC_RAIL_DEVICE Dev, BOOLEAN receive)
+{
+    return WdfIoTargetSendIoctlSynchronously(Dev->UartTarget, NULL,
+        receive ? IOCTL_SERIAL_SET_RTS : IOCTL_SERIAL_CLR_RTS, NULL, NULL, NULL, NULL);
+}
+
+static ULONG JcTransfer(PJC_RAIL_DEVICE Dev, const UCHAR *Tx, ULONG TxLen, UCHAR *Rx, ULONG RxSize)
+{
+    static const UCHAR wake[] = { 0xA1, 0xA2, 0xA3, 0xA4 };
+    ULONG got = 0, purge = SERIAL_PURGE_RXCLEAR;
+    WDF_MEMORY_DESCRIPTOR desc;
+    NTSTATUS read, idle;
+    WDF_MEMORY_DESCRIPTOR_INIT_BUFFER(&desc, &purge, sizeof(purge));
+    if (!NT_SUCCESS(JC_IO(Dev, 3, JcRts(Dev, FALSE)))) return 0;
+    if (Tx[5] == NWCP_CMD_HANDSHAKE) {
+        if (!NT_SUCCESS(JC_IO(Dev, 4, JcUartWrite(Dev->UartTarget, wake, sizeof(wake))))) return 0;
+        if (!NT_SUCCESS(JC_IO(Dev, 5, JcRts(Dev, TRUE)))) return 0;
+        JcDelay(1);
+        if (!NT_SUCCESS(JC_IO(Dev, 6, JcRts(Dev, FALSE)))) return 0;
+    }
+    /* Purge drains stale bytes, including any wake response. */
+    if (!NT_SUCCESS(JC_IO(Dev, 7, WdfIoTargetSendIoctlSynchronously(Dev->UartTarget, NULL,
+            IOCTL_SERIAL_PURGE, &desc, NULL, NULL, NULL)))) return 0;
+    if (!NT_SUCCESS(JC_IO(Dev, 8, JcUartWrite(Dev->UartTarget, Tx, TxLen)))) return 0;
+    if (Tx[5] == NWCP_CMD_HANDSHAKE) JcDelay(4);
+    if (!NT_SUCCESS(JC_IO(Dev, 9, JcRts(Dev, TRUE)))) return 0;
+    read = JC_IO(Dev, 10, JcUartRead(Dev->UartTarget, Rx, RxSize, &got));
+    idle = JcRts(Dev, FALSE);
+    if (!NT_SUCCESS(idle)) { (VOID)JC_IO(Dev, 11, idle); return 0; }
+#ifdef IOWA_RAIL_TEST
+    Dev->Bytes += got;
+#endif
+    return NT_SUCCESS(read) ? got : 0;
 }
 
 u32_t JcExchange(void *Ctx, const u8_t *Tx, u32_t TxLen, u8_t *Rx, u32_t RxSize)
 {
     PJC_RAIL_DEVICE Dev = Ctx;
-    ULONG got = 0, purge = SERIAL_PURGE_RXCLEAR;
-    WDF_MEMORY_DESCRIPTOR desc;
-    /* A late answer to the previous packet must not be taken for the answer to this one. */
-    WDF_MEMORY_DESCRIPTOR_INIT_BUFFER(&desc, &purge, sizeof(purge));
-    if (!NT_SUCCESS(WdfIoTargetSendIoctlSynchronously(Dev->UartTarget, NULL, IOCTL_SERIAL_PURGE, &desc, NULL, NULL, NULL))) return 0;
-    if (!NT_SUCCESS(JcUartWrite(Dev->UartTarget, Tx, TxLen))) return 0;
-    return NT_SUCCESS(JcUartRead(Dev->UartTarget, Rx, RxSize, &got)) ? got : 0;
+    ULONG tries = Tx[5] == NWCP_CMD_HANDSHAKE ? 10 : 1;
+#ifdef IOWA_RAIL_TEST
+    Dev->Step = (Tx[5] << 8) | Tx[6];
+#endif
+    while (tries--) {
+        ULONG n = JcTransfer(Dev, Tx, TxLen, Rx, RxSize);
+        if (Tx[5] != NWCP_CMD_HANDSHAKE) {
+#ifdef IOWA_RAIL_TEST
+            if (n && !NwcpGetPayload(Rx, n, 0)) Dev->Rejected++;
+#endif
+            return n;
+        }
+        if (n >= sizeof(NWCP_WIRED_HDR) && Rx[0] == 0x19 && Rx[1] == 0x81 &&
+            Rx[2] == 3 && Rx[5] == NWCP_CMD_HANDSHAKE) return n;
+#ifdef IOWA_RAIL_TEST
+        if (n) Dev->Rejected++;
+#endif
+        if (!Dev->Polling) break;
+    }
+    return 0;
 }
 
 /* Without these a read waits for all 64 bytes, and a shorter answer would be lost with the timeout. */
@@ -199,10 +275,26 @@ VOID JcRailEvtPollTimer(_In_ WDFTIMER Timer)
     if (Dev->Handshaked) {
         JcPollOnce(Dev);
     } else {
-        Dev->Side = NT_SUCCESS(JcUartSetTimeouts(Dev->UartTarget)) ? JcHandshake(Dev) : 0;
+        Dev->Side = NT_SUCCESS(JC_IO(Dev, 1, JcUartSetTimeouts(Dev->UartTarget))) ? JcHandshake(Dev) : 0;
+#ifdef IOWA_RAIL_TEST
+        Dev->Attempts++;
+        JC_LOG(Dev, L"Attempts", Dev->Attempts);
+        JC_LOG(Dev, L"Side", Dev->Side);
+#endif
         Dev->Handshaked = Dev->Side != 0;
         Dev->Misses = 0;
     }
+#ifdef IOWA_RAIL_TEST
+    if (!Dev->Handshaked || Dev->Misses == 1 || Dev->Reports == 1) {
+        JC_LOG(Dev, L"Step", Dev->Step);
+        JC_LOG(Dev, L"Operation", Dev->Operation);
+        JC_LOG(Dev, L"Status", Dev->LastStatus);
+        JC_LOG(Dev, L"Baud", Dev->Baud);
+        JC_LOG(Dev, L"RxBytes", Dev->Bytes);
+        JC_LOG(Dev, L"Rejected", Dev->Rejected);
+        JC_LOG(Dev, L"PollMs", KeQueryInterruptTime() / 10000);
+    }
+#endif
     if (!Dev->Handshaked) JcReleaseAll(Dev);
     if (Dev->Polling) {
         WdfTimerStart(Timer, WDF_REL_TIMEOUT_IN_MS(Dev->Handshaked ? JC_POLL_INTERVAL_MS : JC_RETRY_MS));
@@ -292,7 +384,11 @@ NTSTATUS JcRailEvtD0Entry(_In_ WDFDEVICE Device, _In_ WDF_POWER_DEVICE_STATE Pre
     Dev->CalX.Center = 2048u; Dev->CalX.MinDelta = 1200u; Dev->CalX.MaxDelta = 1200u;
     Dev->CalY.Center = 2048u; Dev->CalY.MinDelta = 1200u; Dev->CalY.MaxDelta = 1200u;
     Dev->Handshaked = FALSE;
-    if (!JcRailPower(Dev, 1)) return STATUS_IO_DEVICE_ERROR;
+    BOOLEAN powered = JcRailPower(Dev, 1) != 0;
+#ifdef IOWA_RAIL_TEST
+    JC_LOG(Dev, L"PowerRequested", powered);
+#endif
+    if (!powered) return STATUS_IO_DEVICE_ERROR;
     Dev->Polling = TRUE;
     WdfTimerStart(Dev->PollTimer, WDF_REL_TIMEOUT_IN_MS(JC_POLL_INTERVAL_MS));
     return STATUS_SUCCESS;
@@ -338,6 +434,14 @@ NTSTATUS JcRailEvtDeviceAdd(_In_ WDFDRIVER Driver, _Inout_ PWDFDEVICE_INIT Devic
 #endif
     Dev = JcRailGetContext(device);
     Dev->Device = device;
+#ifdef IOWA_RAIL_TEST
+    WCHAR ids[256] = {0};
+    ULONG used;
+    status = WdfDeviceQueryProperty(device, DevicePropertyHardwareID, sizeof(ids), ids, &used);
+    if (!NT_SUCCESS(status)) return status;
+    Dev->Left = wcsstr(ids, L"IOWA0A01") != NULL;
+    if (!Dev->Left && !wcsstr(ids, L"IOWA0A02")) return STATUS_DEVICE_CONFIGURATION_ERROR;
+#endif
 
     /* The framework does not allow a period on a PASSIVE_LEVEL timer, so the callback restarts it. */
     WDF_TIMER_CONFIG_INIT(&timerCfg, JcRailEvtPollTimer);
