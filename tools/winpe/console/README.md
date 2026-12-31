@@ -95,7 +95,7 @@ If a file does not match, the two are swapped, or a record is missing, double or
 
 What this relies on:
 
-- **A person approves the firmware.** No script writes this list, looks for one or has a default. A list inside the firmware folder is refused, because files cannot approve themselves. Moving such a list elsewhere does not make it an approval.
+- **Somebody other than the builder approves the firmware:** the owner, or since 31 December 2026 the agent that the owner let decide this. The list names who it was. An agent may write it after that approval, for exactly those files, and the owner still decides alone about [what can do lasting harm](NEXT_SESSION.md#what-only-the-owner-can-approve). No script writes this list, looks for one or has a default. A list inside the firmware folder is refused, because files cannot approve themselves. Moving such a list elsewhere does not make it an approval.
 - **The checksums must come from the build that was reviewed**, not from the folder that is about to be tested. Otherwise the check only compares the files with themselves.
 - **A match means "these are the approved files", nothing more.** It does not show what they do. For the SD card there is a separate check, see below.
 - **Whoever can change the list can approve anything.** It is not signed. Keep it apart from the build output and look at it when it changes.

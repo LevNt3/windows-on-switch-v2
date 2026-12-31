@@ -79,6 +79,22 @@ Probable cause: the serial driver did not invert `RTS`. It kept `RTS` active, wh
 - **Left:** nothing received in 30 attempts, `CTS` never active. Cause unknown. HOME showed both Joy-Cons attached before and after.
 - `LoopSame` was 0 on both sides although the right port works. Probably the loopback passes the inverted `TXD` to a receiver that expects a plain one; the test build now switches the inversion off for it.
 
+**Fourth run (run 6, 2026-12-31, new firmware and driver): both sides connect at 3 Mbaud on the first attempt and send input reports.**
+
+| | Left | Right |
+|---|---|---|
+| Valid input reports, at two moments 12 s apart | 672, 992 | 352, 672 |
+| `SET_HIDRATE` answered after about | 0.1 s | 0.4 s |
+| Rejected answers in total | 15 | 5 |
+| `CTS` | active | active |
+| 5 V pad (`PCC3`, `PK3`) | driven, high | driven, high |
+
+- **5 V:** not measured with a meter, but both Joy-Cons report "full, charging" (`BatteryRaw` 9: the lowest bit means charging), so they get a supply.
+- The rails were switched on one after the other, about 15 s apart. The battery stayed at 4,183 to 4,185 mV and the fan at 6,605 to 6,660 RPM.
+- **About 27 reports per second and side.** The driver asks, waits for the answer and then starts a 15 ms timer. That may feel slow in games.
+- **Rejected answers:** now and then a read ends in the middle of a report, and the next ones start with the rest of it. The driver finds the start again after a few reads. A few reports are lost each time.
+- Nobody pressed anything, so the button and stick mapping is not tested, and neither is a program that uses the gamepad.
+
 **Third run (run 5, 2026-12-31, `HID_DISC` repeated, with the detailed log): 3 Mbaud works on the right, still no input report.**
 
 | | Right | Left |
@@ -90,13 +106,13 @@ Probable cause: the serial driver did not invert `RTS`. It kept `RTS` active, wh
 | How far | `HID_DISC` and `HID_CONN` answered at 3 Mbaud in all three tries, then stopped at `SET_HIDRATE` | no answer to the first packet |
 
 - **Right, measured:** `SET_HIDRATE` got no answer within the 50 ms the driver waits. At 1 Mbaud the answer came undamaged about 350 ms after the command. At 3 Mbaud 4 damaged bytes came after about the same time, when the driver was already back at 1 Mbaud.
-- **Right, fixed, not run yet:** the driver now waits up to 1.8 s for this one answer, like Hekate. That those 4 bytes were the answer is likely, not proven.
+- **Right, fixed, confirmed by run 6:** the driver now waits up to 1.8 s for this one answer, like Hekate.
 - **Left, measured:** its `RTS` pin was not driven (`0x74`, the right one `0x20`), `RX` and `CTS` still had their reset values too. A Joy-Con sends only while `RTS` is high.
-- **Left, fixed in the firmware, not run yet:** the lines for `UART3` in `Include/Device/PinMux.h` were inside a comment that covers half of the table. An earlier version of this page said that the firmware set both sides the same; that was wrong. `tools/test_joycon_pads.sh` runs the real pin code: with the old table it ends with exactly the values that run 5 measured, with the new one both sides are the same. That this makes the left Joy-Con answer is likely, not proven.
+- **Left, fixed in the firmware, confirmed by run 6:** the lines for `UART3` in `Include/Device/PinMux.h` were inside a comment that covers half of the table. An earlier version of this page said that the firmware set both sides the same; that was wrong. `tools/test_joycon_pads.sh` runs the real pin code: with the old table it ends with exactly the values that run 5 measured, with the new one both sides are the same.
 - **5 V, both sides:** the pads of `PCC3` (`0x74`) and `PK3` (`0x6074`) were not driven either, for the same reason, while Hekate drives them. So the 5 V may never have been on: the right Joy-Con answers from its own battery. The new firmware sets both like Hekate, and low until Windows asks.
 - At 1 Mbaud the right Joy-Con accepts all commands too.
 
-**Needs new firmware:** the driver fix alone can only help the right side.
+**Needs firmware from `ffbb206` or later:** the driver fix alone can only help the right side.
 
 The test build writes these values for each side (`Left...`, `Right...`), and `check_log.py` prints them in words:
 
@@ -109,7 +125,7 @@ The test build writes these values for each side (`Left...`, `Right...`), and `c
 | `LoopStatus`, `LoopBytes`, `LoopSame`, `LoopErrors` | Once before the first packet: the port sends 24 bytes to itself at 1 and at 3 Mbaud, with its TX pin idle. `0`, `0x30`, `2`, `0` means that the serial driver, its interrupts and its clock work at both speeds. |
 | `RxBytes`, `Rejected` | Bytes received, and answers that were damaged or unexpected |
 | `LineErrors` | All errors since the loopback: 1 break, 2 framing, 4 overrun, 16 parity |
-| `Modem` | Modem status register, `0x10` is CTS. Hekate's comment names CTS as a second sign of an attached Joy-Con; in runs 4 and 5 it was active only on the side that answered |
+| `Modem` | Modem status register, `0x10` is CTS. Hekate's comment names CTS as a second sign of an attached Joy-Con; in runs 4 to 6 it was active only on a side that answered |
 | `Attempts`, `Step`, `Status`, `Baud` | How far the connection got. `Step` is the command and subcommand |
 | `Operation` | What `Status` belongs to: 1 timeouts, 2 speed, 3 wake bytes, 4 emptying the buffer, 5 sending, 6 reading, 7 flow control |
 

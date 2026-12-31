@@ -2,7 +2,7 @@
 
 Bare-metal **Windows 11 ARM64** firmware, ACPI tables, Windows drivers, and media provisioning tools for the **Nintendo Switch V2** (`HAD-001`, mainboard `HAD-CPU-10`, Switchroot codename **Iowa**, NVIDIA Tegra X1+ `T210b01` "Mariko").
 
-> **Project Status:** An Iowa test build boots ARM64 WinPE 10.0.22621.1 from a RAM disk on retail hardware, with four logical CPUs, 3787 MiB usable RAM and a 720×1280 desktop. Fan, battery, touch panel, USB host and the Wi-Fi chip's start-up work there. The right Joy-Con answers but sends no input yet, the left one is silent. The silent audio driver starts, but no sound has been played. Windows cannot see the SD card or eMMC, and UEFI does not write to the SD card. No installed Windows has started yet.
+> **Project Status:** An Iowa test build boots ARM64 WinPE 10.0.22621.1 from a RAM disk on retail hardware, with four logical CPUs, 3787 MiB usable RAM and a 720×1280 desktop. Fan, battery, touch panel, USB host and the Wi-Fi chip's start-up work there. Both Joy-Cons send input reports to the driver; the button mapping is not tested yet. The silent audio driver starts, but no sound has been played. Windows cannot see the SD card or eMMC, and UEFI does not write to the SD card. No installed Windows has started yet.
 
 ---
 
@@ -30,7 +30,7 @@ Bare-metal **Windows 11 ARM64** firmware, ACPI tables, Windows drivers, and medi
 | Fan and temperature | Working in WinPE, 2026-12-31 | Five runs: 6,521 to 6,669 RPM at duty 102, assuming two pulses per turn. SoC 33 to 34 °C, board 34 to 35 °C. The driver then stopped the fan, as intended below 40 °C. Behaviour when hot is untested. |
 | Battery | Working in WinPE, 2026-12-31 | Six readings, 4,201 to 4,205 mV, no errors |
 | Touch | Working in WinPE | Typing with a finger worked in an earlier run. On 2026-12-31 only the start was checked. |
-| Joy-Cons on the rails | Right works at 3 Mbaud, no input yet; left silent | 2026-12-31: the right one stopped at the last step of the connection, because the driver did not wait long enough for the answer. The left one is attached but sent nothing: the firmware had not switched on its pins. Both are fixed in the source and not run yet, [details](drivers-iowa/SwitchJoyConRail/SPEC.md#unattended-winpe-run) |
+| Joy-Cons on the rails | Both connect and send input reports | 2026-12-31 in WinPE, about 27 reports per second each. Buttons and sticks were not pressed, so their mapping is not tested, [details](drivers-iowa/SwitchJoyConRail/SPEC.md#unattended-winpe-run) |
 | Audio | Driver starts, sound untested | 2026-12-31: Windows started the driver and lists one audio interface, `WaveSpeaker`. Playback and a playback device are untested, and the speaker has never been switched on in Windows, [details](drivers-iowa/SwitchAudio/SPEC.md) |
 | Media Provisioning ([`tools/`](tools/)) | Ready | Offline Windows 11 23H2 ARM64 partition/BCD/SYSTEM scripts for Linux & Windows |
 | Retail Wi-Fi (PCIe) | Chip starts, no connection yet | 2026-12-31: with `-D SWITCH_WIFI_IOWA=TRUE` (off by default) the PCIe link came up, the chip identified itself as `BCM4356` rev 3, and Windows saw the device. USB still started after it. The driver needs an installed Windows: [plan](drivers-iowa/SwitchWireless/SPEC.md#2-wi-fi-pcie) |
