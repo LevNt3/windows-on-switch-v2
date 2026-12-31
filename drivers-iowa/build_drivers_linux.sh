@@ -56,7 +56,7 @@ fi
 [ $# -gt 0 ] || set -- TegraI2cSpb TegraGpio SwitchTouchFtm4 SwitchBattery SwitchFan TegraUartSerCx SwitchJoyConRail SwitchBtHci SwitchWifiNet SwitchAudio
 for package; do
     name=$package
-    case $package in TegraUartSerCxWinPE|SwitchJoyConRailWinPE|SwitchAudioWinPE) name=${package%WinPE} ;; esac
+    case $package in SwitchFanWinPE|TegraUartSerCxWinPE|SwitchJoyConRailWinPE|SwitchAudioWinPE) name=${package%WinPE} ;; esac
     src=$name/$name.c minor=15 entry=FxDriverEntry flags=() libs=() inf= more=()
     case $name in
         SwitchFan) ;;
@@ -97,7 +97,7 @@ for package; do
         kmdf=$wdk/wdk/c/Lib/wdf/kmdf/ARM64/1.$minor
         libs+=("$kmdf/wdfdriverentry.lib" "$kmdf/wdfldr.lib")
     fi
-    case $package in TegraUartSerCxWinPE|SwitchJoyConRailWinPE) flags+=(/DIOWA_RAIL_TEST) ;; esac
+    case $package in SwitchFanWinPE|TegraUartSerCxWinPE|SwitchJoyConRailWinPE) flags+=(/DIOWA_RAIL_TEST) ;; esac
     obj=obj/linux/$package out=out/ARM64/$package
     mkdir -p "$obj" "$out"
     objs=()

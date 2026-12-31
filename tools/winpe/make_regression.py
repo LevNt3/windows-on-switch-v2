@@ -24,11 +24,11 @@ DRIVERS = HERE.parents[1] / "drivers-iowa"
 KIT = Path(os.environ.get("IOWA_WDK", Path.home() / ".cache/iowa-wdk"))
 BASE = Path(os.environ.get("WINPE", Path.home() / "Downloads/WinPE_ARM64_22621/Diagnostics-v2/boot.wim"))
 ZIG = os.environ.get("ZIG") or shutil.which("zig") or str(KIT / "tools/cc/ziglang/zig")
-TOOLS = {"touch-keys.exe": "cfgmgr32 user32 gdi32 advapi32", "battery-info.exe": "cfgmgr32", "log.exe": "advapi32"}
+TOOLS = {"touch-keys.exe": "cfgmgr32 user32 gdi32 advapi32", "battery-info.exe": "cfgmgr32 advapi32", "log.exe": "advapi32"}
 PACKAGES = ["TegraI2cSpb", "SwitchBattery", "SwitchTouchFtm4"]
 SYSTEM32 = "/Windows/System32/"
 STARTNET, SYSTEM = SYSTEM32 + "startnet.cmd", SYSTEM32 + "config/SYSTEM"
-BUILTIN = {"@echo", "rem", "cd", "echo", "echo.", "type", "goto", "call", "start"}
+BUILTIN = {"@echo", "rem", "cd", "echo", "echo.", "type", "goto", "call", "start", "set"}
 
 
 def run(*args, **more):
@@ -143,7 +143,7 @@ def missing_commands(script, available):
     for line in script.splitlines():
         if line.startswith((":", "rem ")):
             continue
-        for part in re.sub(r"^(if exist \w+\.inf |for /l %%i in \([\d,]+\) do )", "", line).removeprefix("if errorlevel 1 ").split("|"):
+        for part in re.sub(r"^(if exist \w+\.inf |if %\w+%==0 |for /l %%i in \([\d,]+\) do )", "", line).removeprefix("if errorlevel 1 ").split("|"):
             words = part.replace('start "" /b', "").split()
             word = words[0].lower() if words else "rem"
             word += "" if word in BUILTIN or word.endswith(".exe") else ".exe"
@@ -244,7 +244,9 @@ def main(mode=None):
         packages = ["TegraI2cSpb", "SwitchFan", "TegraGpio"]
         name, script = {"--joycon": ("run6", "rails.cmd"), "--silent": ("run3", "silent.cmd"), "--both": ("run4", "rails.cmd")}[mode]
         if mode != "--silent":
+            packages[1:2] = ["SwitchBattery", "SwitchFanWinPE"]
             packages += ["TegraUartSerCxWinPE", "SwitchJoyConRailWinPE"]
+            programs["battery-info.exe"] = TOOLS["battery-info.exe"]
         if mode != "--joycon":
             packages.append("SwitchAudioWinPE")
     run(DRIVERS / "build_drivers_linux.sh", *packages, "IowaCrashLog", *([] if mode else ["IowaSensorLog"]))

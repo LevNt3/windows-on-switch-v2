@@ -93,12 +93,20 @@ VOID FanEvtTimer(_In_ WDFTIMER Timer)
     UCHAR soc, board;
 
     ULONG rpm = 0;
-    if (Dev->FirstSample && Dev->Tach) {
+    if (Dev->Tach) {
         ULONG edges = (ULONG)InterlockedExchange(&Dev->Edges, 0);
-        rpm = FanRpm(edges, (ULONG)((KeQueryInterruptTime() - Dev->Started) / 10000));
+        ULONGLONG now = KeQueryInterruptTime();
+        rpm = FanRpm(edges, (ULONG)((now - Dev->Started) / 10000));
+        Dev->Started = now;
+        FanPublish(L"RPM", rpm);
     }
     UCHAR requested = Dev->State.Duty;
-    FanSetDuty(Dev, FanPoll(Dev, &Dev->State, &soc, &board));
+    UCHAR duty = FanPoll(Dev, &Dev->State, &soc, &board);
+#ifdef IOWA_RAIL_TEST
+    /* A stopped fan would not show whether the Joy-Con rails pull its supply down. Never slower than normal. */
+    if (duty < FAN_DUTY_UNWATCHED) duty = FAN_DUTY_UNWATCHED;
+#endif
+    FanSetDuty(Dev, duty);
     if (Dev->FirstSample) {
         /* Preserve the fixed-duty interval even when the first cool reading stops the fan. */
         static const WCHAR missing[] = L"not measured";
@@ -112,7 +120,7 @@ VOID FanEvtTimer(_In_ WDFTIMER Timer)
 
     FanPublish(L"SocC", soc);
     FanPublish(L"BoardC", board);
-    FanPublish(L"Duty", Dev->Pwm != NULL ? Dev->State.Duty : 0);
+    FanPublish(L"Duty", Dev->Pwm != NULL ? duty : 0);
 
     if (Dev->Polling) WdfTimerStart(Timer, WDF_REL_TIMEOUT_IN_MS(FAN_POLL_MS));
 }

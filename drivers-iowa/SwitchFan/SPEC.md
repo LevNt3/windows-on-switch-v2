@@ -31,7 +31,7 @@ Without `SWITCH_FAN_DUTY`, `FAN0` has no `PWM1` register and there is no thermal
 
 `reg query HKLM\HARDWARE\DEVICEMAP\IowaFan` shows `SocC`, `BoardC` (0 = no valid measurement) and `Duty`. The key exists in memory only.
 
-With `-D SWITCH_FAN_TACH=TRUE` and fan duty enabled, Iowa firmware sets CAM1_PWDN (PS7) as a tristated input without a pull, as Hekate does on Mariko. The fan driver needs TegraGpio for this build. It counts rising edges during the first two seconds at duty 102, assuming two pulses per revolution. `StartupRPM`, `StartupDuty` and `StartupSocC` preserve that interval even if cooling stops afterwards. Missing or implausible pulses give “not measured”. The two registry snapshots repeat the same startup sample. A failed measurement cannot distinguish a stopped fan from a missing interrupt.
+With `-D SWITCH_FAN_TACH=TRUE` and fan duty enabled, Iowa firmware sets CAM1_PWDN (PS7) as a tristated input without a pull, as Hekate does on Mariko. The fan driver needs TegraGpio for this build. It counts rising edges during the first two seconds at duty 102, assuming two pulses per revolution. `StartupRPM`, `StartupDuty` and `StartupSocC` preserve that interval even if cooling stops afterwards. Missing or implausible pulses give “not measured”. The two registry snapshots repeat the same startup sample. `RPM` is the speed over the last two seconds, 0 when there was no plausible one. The WinPE Joy-Con images use `SwitchFanWinPE`, which never goes below duty 102, so that the speed shows whether switching the rails on disturbs the fan. A failed measurement cannot distinguish a stopped fan from a missing interrupt.
 
 ## 4. Not known yet
 

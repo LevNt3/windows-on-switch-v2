@@ -143,6 +143,7 @@ def judge(log, version=None):
     if name == "rails":
         rails, _, later = log.partition("\n[4] The Joy-Con result")  # audio must not change this result
         show_rails(rails)
+        checks.append(("the 5 V was not switched off early", "POWER CHECK FAILED" not in log))
         for side in ("Left", "Right"):
             def readings(field, part=rails):
                 return [int(v, 16) for v in re.findall(rf"^ +{side}{field} +REG_DWORD +0x([0-9a-fA-F]+)\s*$", part, re.M)]
