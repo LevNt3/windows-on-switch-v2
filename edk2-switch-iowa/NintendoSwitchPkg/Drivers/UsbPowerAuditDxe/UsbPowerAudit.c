@@ -4529,7 +4529,7 @@ STATIC EFI_STATUS InstallWinXAudioOutputProtocol (VOID) {
 
 // Audio-only entry for the Hekate HDH-001 profile. Reuse the upstream codec,
 // I2S and headphone setup without running the Erista USB/CPU bring-up path.
-EFI_STATUS EFIAPI LiteAudioInitialize (EFI_HANDLE Image, EFI_SYSTEM_TABLE *SystemTable) {
+STATIC EFI_STATUS StartLiteAudio (VOID) {
   volatile UINT32 *Car = (volatile UINT32 *)CAR_BASE;
   volatile UINT32 *Pmc = (volatile UINT32 *)PMC_BASE;
   UINT32 Power = 1U << PMC_PG_APE_BIT;
@@ -4570,6 +4570,23 @@ EFI_STATUS EFIAPI LiteAudioInitialize (EFI_HANDLE Image, EFI_SYSTEM_TABLE *Syste
   if (!R395AudioTone (FALSE)) return EFI_DEVICE_ERROR;
   if (AUDIO_START_SILENT) return EFI_SUCCESS;
   return InstallWinXAudioOutputProtocol ();
+}
+
+#if defined(SWITCH_BOARD_IOWA) && defined(SWITCH_WIFI_RUNTIME)
+// The diagnostic shell signals ReadyToBoot after BDS has tried Wi-Fi and USB.
+STATIC VOID EFIAPI StartAudioOnce (EFI_EVENT Event, VOID *Context) {
+  gBS->CloseEvent (Event);
+  Print (L"Iowa silent audio: %r\r\n", StartLiteAudio ());
+}
+#endif
+
+EFI_STATUS EFIAPI LiteAudioInitialize (EFI_HANDLE Image, EFI_SYSTEM_TABLE *SystemTable) {
+#if defined(SWITCH_BOARD_IOWA) && defined(SWITCH_WIFI_RUNTIME)
+  EFI_EVENT Event;
+  return EfiCreateEventReadyToBootEx (TPL_CALLBACK, StartAudioOnce, NULL, &Event);
+#else
+  return StartLiteAudio ();
+#endif
 }
 
 STATIC BOOLEAN R390BluetoothPowerOn (VOID) {

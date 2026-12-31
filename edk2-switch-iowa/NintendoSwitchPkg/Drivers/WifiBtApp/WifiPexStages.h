@@ -164,7 +164,9 @@ PexUp (
   GpioH (H0, PexIsB01 () ? 0 : 1, TRUE);
   Ms (20);
   GpioH (H1, mPexRstRun, TRUE);
+#if !defined(WIFI_PREPARE) || !defined(SWITCH_BOARD_IOWA)
   GpioH (H2, 0, FALSE);
+#endif
   Ms (100);
 
   Log (L"pex[9] root port init + LTSSM start");
@@ -419,6 +421,7 @@ PexChip (
 }
 
 // ---------------------------------------------------------------------------------------------
+#ifndef WIFI_PREPARE
 // pfw: firmware download + boot
 // ---------------------------------------------------------------------------------------------
 #include "WifiNvram.h"
@@ -621,6 +624,7 @@ PexConsole (
 }
 
 // ---------------------------------------------------------------------------------------------
+#endif
 STATIC
 VOID
 PexOff (

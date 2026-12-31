@@ -89,6 +89,7 @@ static void check_powered(UINTN a) { // a PCIe register without power, clock or 
     if (a < PEX_AFI) assert(!(CAR(CAR_RST_U) & PX_U_PEX) && (CAR(CAR_ENB_U) & PX_U_PEX));
 }
 UINT32 EFIAPI MmioRead32(UINTN a) {
+    assert(a >> 16 != 0x700B && a != PINMUX_BASE + PM_WIFI_WAKE);
     check_powered(a);
     if (a >= PEX_MEM_BASE && a < PEX_MEM_BASE + PEX_MEM_SIZE) return *memory_of(a);
     if (a >> 12 == PEX_CS >> 12) return config_of(a) ? *config_of(a) : MAX_UINT32;
@@ -99,6 +100,7 @@ UINT32 EFIAPI MmioRead32(UINTN a) {
     return v;
 }
 UINT32 EFIAPI MmioWrite32(UINTN a, UINT32 v) {
+    assert(a >> 16 != 0x700B && a != PINMUX_BASE + PM_WIFI_WAKE);
     check_powered(a);
     if (a >= PEX_MEM_BASE && a < PEX_MEM_BASE + PEX_MEM_SIZE) return *memory_of(a) = v;
     if (a >> 12 == PEX_CS >> 12) {
@@ -109,10 +111,10 @@ UINT32 EFIAPI MmioWrite32(UINTN a, UINT32 v) {
         if (c == &config[6]) v = (v & ~0x3FFFFFu) | 4;
         return *c = v;
     }
-    if (a >> 12 == PINMUX_BASE >> 12) assert(a >= PINMUX_BASE + PM_WIFI_EN && a <= PINMUX_BASE + PM_WIFI_WAKE);
+    if (a >> 12 == PINMUX_BASE >> 12) assert(a >= PINMUX_BASE + PM_WIFI_EN && a <= PINMUX_BASE + PM_WIFI_RST);
     if (a >> 12 == GPIO_BASE >> 12) {
         assert(a == GPIO_BASE + GPIO_H_CNF || a == GPIO_BASE + GPIO_H_OUT || a == GPIO_BASE + GPIO_H_OE);
-        assert(!((*reg(a) ^ v) & ~(UINT32)(H0 | H1 | H2))); // Bluetooth has the next pins
+        assert(!((*reg(a) ^ v) & ~(UINT32)(H0 | H1))); // Bluetooth has the next pins
         int was = pin(H1);
         *reg(a) = v;
         if (was != 0 && pin(H1) == 0) { reset_low_since = now; chip_reset(); }
@@ -196,6 +198,7 @@ int main(void) {
     assert(WifiPrepareMain(NULL, NULL) == EFI_UNSUPPORTED && pmic[0x25] == 0x0A && !GPIOH(GPIO_H_CNF));
 
     board(NONE, 1);
+    GPIOH(GPIO_H_OE) = H2; // Must preserve the existing PH2 direction, even when it is an output.
     assert(WifiPrepareMain(NULL, NULL) == EFI_SUCCESS);
     assert(link() && pmic[0x25] == 0xCA && (config[1] & 6) == 2);
     assert(*cell(0x18102408) & 0x20 && !*cell(0x18102800)); // its processor waits

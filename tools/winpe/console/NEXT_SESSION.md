@@ -12,7 +12,11 @@ Build run 1 with `python3 tools/winpe/make_regression.py --fan`. Use the resulti
 
 Build run 2 with `python3 tools/winpe/make_regression.py --joycon`. Use the same firmware pair as run 1. Check `run2.txt` against the log with `check_log.py`. Each side must have an increasing report count and raw battery data in both snapshots. Missing or silent controllers produce no reports. UART-D is purposefully refused by this test driver.
 
-All runs start Windows from memory (WinPE), and all three restart by themselves after 180 seconds, even when Windows hangs. Nothing is installed. Allow about 10 minutes for each, including copying, saving the log and putting the original boot files back.
+Build run 3 with `python3 tools/winpe/make_regression.py --silent`. Use the separate pair with Wi-Fi and silent audio enabled. Start Wi-Fi on PCIe without configuring PH2, then USB, then muted audio at ReadyToBoot. Check the captured log against `run3.txt`. Require all three firmware success messages, the Wi-Fi device and a started audio driver. The speaker stays off.
+
+For each run, first verify the owner's matching two-line list and use the [locked sequence](README.md#one-at-a-time) with the selected WIM as `gpio.wim` and `BCD.gpio`. For run 3 follow the [extra copy and cleanup steps](README.md#wi-fi-helper). Save the capture folder reported by `petest.sh`. Always restore before deciding whether to continue. Run `python3 ../check_log.py /path/to/log.txt /path/to/runN.txt` from this folder. Require a passing log, automatic return and verified restore for every run. Do not retry a failed run.
+
+All runs start Windows from memory (WinPE), with a 180-second firmware restart timer. Verify the Hekate entry has `nx_return=1` and no `nx_timeout` override. A power-off can still require manual recovery. Nothing is installed. Allow about 10 minutes for each, including copying, saving the log and putting the original boot files back.
 
 | Run | Switched on | Switched off again by | What could go wrong | Owner there? |
 |---|---|---|---|---|
@@ -23,11 +27,11 @@ All runs start Windows from memory (WinPE), and all three restart by themselves 
 - **Order:** the fan first, because it protects the later runs. Wi-Fi last, because it changes the most and has the least history on this model.
 - **A run that hangs is not repeated** in the same session, and the runs after it only go ahead if the console came back by itself and the original boot files are back and verified by a restore report ending in `RESULT PASS`.
 - **Not in this session:** a sound from the speaker, because this WinPE has no Windows audio service, and a Wi-Fi connection, because it has no `wificx.sys`. Both need an installed Windows. The serial ports are not tested alone any more: their driver now inverts `TXD` when it starts, which belongs to run 2.
-- **After run 3**, `WifiPrepare.efi` has to be deleted from the card by hand. `perestore.sh` does not know it.
+- **After run 3** use `perestore.sh --wifi gpio.wim` even after a failed test. It verifies removal of the reviewed Wi-Fi helper. Treat a changed helper as a failed restore.
 
 ## The firmware that has to be approved
 
-Two builds are needed: one for runs 1 and 2, one with sound for run 3. Each is a pair of files, `bl31.bin` and `bl33.bin`. `petest.sh` refuses to start without a text file that has the SHA-256 checksums of the pair, one line for each file. A checksum is a fingerprint: it proves that the files on the card are the ones that were approved. It does not say that they are safe.
+Two builds are needed: one for runs 1 and 2, one with Wi-Fi and silent audio for run 3. Each is a pair of files, `bl31.bin` and `bl33.bin`. `petest.sh` refuses to start without a text file that has the SHA-256 checksums of the pair, one line for each file. A checksum is a fingerprint: it proves that the files on the card are the ones that were approved. It does not say that they are safe.
 
 By writing down the four checksums the owner agrees to this:
 

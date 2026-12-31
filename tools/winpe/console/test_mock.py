@@ -560,7 +560,7 @@ def basics(cli):
         print("PASS 5: persistent verify failure removes unverified remote WIM and exits 1")
 
         # 6. Unsafe remote name protection & substring collision protection
-        for bad in ("boot.wim", "../evil.wim", "a/b.wim", ""):
+        for bad in ("boot.wim", "BoOt.WIM", "../evil.wim", "a/b.wim", ""):
             r = run([str(HERE / "stage.sh"), WIM, bad], env, state)
             assert r.returncode == 2, (bad, r.returncode, r.stdout)
             r = run([str(HERE / "perestore.sh"), bad], env, state)
@@ -1047,6 +1047,47 @@ exec {shutil.which("python3")} "$@"
         print("PASS 21: only the approved firmware pair runs; anything else is refused before any call")
 
 
+def wifi(cli):
+    import check_wifi
+    with tempfile.TemporaryDirectory() as td:
+        root = Path(td)
+        home, sd, state, env = setup_sandbox(root, cli)
+        scripts = root / "scripts"
+        shutil.copytree(HERE, scripts)
+        checker = scripts / "check_wifi.py"
+        app = b"fixture Wi-Fi app"
+        checker.write_text(checker.read_text().replace(check_wifi.REVIEWED, sha(app)))
+        path = home / "WifiPrepare.efi"
+        remote = sd / "SwitchWOA/Wifi/WifiPrepare.efi"
+        fw = pretend_firmware(table=b"WSTA")
+        (home / "fw/bl33.bin").write_bytes(fw)
+        (home / "approved.txt").write_text(f"{sha(b'TEST_BL31')}  bl31.bin\n{sha(fw)}  bl33.bin\n")
+        stage = [scripts / "stage.sh", WIM, "gpio.wim", path]
+        boot = [scripts / "petest.sh", "BCD.gpio", "fw"]
+        restore = [scripts / "perestore.sh", "--wifi", "gpio.wim"]
+        for bad, why in [(app + b"?", "not the reviewed"), (bytes.fromhex("6001aef2"), "controller"),
+                         *[(guid, "protocol") for guid in check_wifi.STORAGE]]:
+            path.write_bytes(bad)
+            r = run(stage, env, state)
+            assert r.returncode and why in r.stdout and not json.loads(state.read_text()).get("calls"), r.stdout
+        path.write_bytes(app)
+        r = run(stage, env, state)
+        assert not r.returncode and remote.read_bytes() == app, r.stdout
+        remote.unlink()
+        assert run(boot, env, state).returncode and (sd / "EFI/Microsoft/Boot/BCD").read_bytes() == FILES["EFI/Microsoft/Boot/BCD"]
+        remote.write_bytes(b"other")
+        assert run(boot, env, state).returncode and (sd / "EFI/Microsoft/Boot/BCD").read_bytes() == FILES["EFI/Microsoft/Boot/BCD"]
+        assert run(restore, env, state).returncode and remote.read_bytes() == b"other"
+        remote.unlink()
+        assert not run(stage, env, state).returncode
+        r = run(boot, env, state)
+        assert not r.returncode and "RESULT CAPTURED" in r.stdout, r.stdout
+        for _ in range(2):
+            r = run(restore, env, state)
+            assert not r.returncode and "RESULT PASS" in r.stdout and not remote.exists(), r.stdout
+        print("PASS Wi-Fi file pinned before copy and boot, only reviewed bytes removed")
+
+
 def every_call(cli, suite, step):
     """One third of a suite that breaks something at every call of the scripts."""
     wrong = []
@@ -1091,6 +1132,7 @@ def check_kit():
                 shutil.copy(HERE / "verify_backups.py", kit)
             shutil.copy(HERE / "verify_firmware.py", kit)
             shutil.copy(HERE / "check_sd_protection.py", kit)
+            shutil.copy(HERE / "check_wifi.py", kit)
             if missing:
                 (kit / missing).unlink()
             r = subprocess.run([str(HERE / "check_kit.sh"), str(kit), str(root / host)], capture_output=True, text=True,
@@ -1184,7 +1226,7 @@ def check_backups():
     print("PASS verify_backups.py")
 
 
-PARTS = {"basics": basics, "reports": reports, "locks": locks, "firmware": firmware,
+PARTS = {"wifi": wifi, "basics": basics, "reports": reports, "locks": locks, "firmware": firmware,
          **{f"loss{n}": lambda cli, n=n: every_call(cli, lose_connection, n) for n in range(3)},
          **{f"stop{n}": lambda cli, n=n: every_call(cli, interrupt, n) for n in range(3)}}
 

@@ -47,6 +47,12 @@ while IFS= read -r line; do note "$line"; done <"$W/check"
 for f in "$bcd" "$PT"; do note "USED $f sha256 $(sha "$f")"; done
 note "WIM /sources/$wim"
 wake || finish FAILED 1 "never connected"
+grep -Fqx 'REQUIRES WifiPrepare.efi' "$W/check"
+case $? in
+    0) verify_wifi_on_card || finish FAILED 1 "Wi-Fi application missing or changed before BCD swap" ;;
+    1) ;;
+    *) finish FAILED 1 "cannot read firmware requirements" ;;
+esac
 has_entry /sources "$wim" || finish FAILED 1 "expected WIM /sources/$wim not found on SD; refusing to swap BCD"
 nx ls /switchroot/iowa-pe || finish FAILED 1 "cannot list /switchroot/iowa-pe"
 

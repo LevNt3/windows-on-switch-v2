@@ -18,6 +18,7 @@ if ! has petest.sh verify_firmware.py; then echo "NOTE petest.sh: does not compa
 elif [ ! -r "$kit/verify_firmware.py" ]; then echo "BAD  $kit/verify_firmware.py is missing"; bad=1; fi
 if ! has petest.sh check_sd_protection.py; then echo "NOTE petest.sh: does not check that the firmware protects the SD card. Run check_sd_protection.py on it first"
 elif [ ! -r "$kit/check_sd_protection.py" ]; then echo "BAD  $kit/check_sd_protection.py is missing"; bad=1; fi
+if has stage.sh check_wifi.py && [ ! -r "$kit/check_wifi.py" ]; then echo "BAD  $kit/check_wifi.py is missing"; bad=1; fi
 for s in stage petest perestore; do
     [ -r "$kit/$s.sh" ] || { echo "BAD  $kit/$s.sh is missing"; bad=1; continue; }
     limit=$(code $s.sh | sed -n 's/.*lim=\([0-9]\{1,\}\) nx unlock --yes --wait.*/\1/p' | head -n 1)

@@ -75,11 +75,17 @@ connected() { call status && grep -q '"connected":true' "$W/out"; }
 wake() { for _ in $(seq 400); do connected && { nx input HOME; sleep 2; lim=90 nx unlock --yes --wait; return 0; }; sleep 2; done; return 1; }
 gone=0  # once waiting was in vain, do not wait again for every further file
 awake() { [ "$gone" = 0 ] || return 1; connected || wake || { gone=1; return 1; }; }
+wifi=/SwitchWOA/Wifi/WifiPrepare.efi
+verify_wifi_on_card() {
+    nx pull "$wifi" "$W/remote.efi" &&
+        python3 -ISB "$here/check_wifi.py" "$W/remote.efi" &&
+        note "VERIFIED $wifi sha256 $(sha "$W/remote.efi")"
+}
 has_entry() {  # 0 = there, 1 = not there, 2 = unknown
     call ls "$1" || { failed ls $?; return 2; }
     python3 -IS -c 'import json,sys
 try: names=[e["name"] for e in json.loads(sys.stdin.read())["entries"]]
 except (ValueError,KeyError,TypeError): sys.exit(2)
-sys.exit(0 if sys.argv[1] in names else 3)' "$2" <"$W/out"
+sys.exit(0 if sys.argv[1].casefold() in [n.casefold() for n in names] else 3)' "$2" <"$W/out"
     case $? in 0) return 0 ;; 3) return 1 ;; *) why="unreadable listing of $1"; note "$why"; return 2 ;; esac
 }

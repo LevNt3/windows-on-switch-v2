@@ -400,6 +400,7 @@ BpWr32 (
 }
 
 // TCM (BAR2) accesses: 32-bit only.
+#ifndef WIFI_PREPARE
 STATIC UINT32 TcmRd32 (IN UINT32 Off) { return Rd (mBar2, Off & ~3U); }
 STATIC VOID   TcmWr32 (IN UINT32 Off, IN UINT32 V) { Wr (mBar2, Off & ~3U, V); }
 
@@ -432,3 +433,4 @@ TcmWriteBuf (
     TcmWr32 (Off + (UINT32)I, Le32 (Tail));
   }
 }
+#endif

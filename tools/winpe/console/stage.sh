@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Copy one WinPE image to /sources and verify it byte for byte.
-# Usage: stage.sh <wim> <name on /sources>   Settings and order of the scripts: README.md
+# Usage: stage.sh <wim> <name on /sources> [WifiPrepare.efi]   Settings and order of the scripts: README.md
 set -u
 exec 2>&1
 for v in NX_ALLOW_DIR NX_LIMIT_RATE; do  # before anything is changed: the restore needs three folders and enough speed
@@ -9,8 +9,8 @@ done
 : "${IOWA_ORIG:?set it to the folder with the original BCD, bl31.bin and bl33.bin}"
 SRC=${1:-}; N=${2:-}; ORIG_BCD=$IOWA_ORIG/BCD
 
-[ -n "$SRC" ] && [ -n "$N" ] || { echo "usage: stage.sh <wim> <name on /sources>"; exit 2; }
-case "$N" in
+[ -n "$SRC" ] && [ -n "$N" ] || { echo "usage: stage.sh <wim> <name on /sources> [WifiPrepare.efi]"; exit 2; }
+case "${N,,}" in
     boot.wim|*/*|*..*) echo "refusing unsafe remote name: $N"; exit 2 ;;
 esac
 [ -f "$SRC" ] || { echo "missing WIM: $SRC"; exit 1; }
@@ -28,6 +28,10 @@ stop() {  # <exit code>
 }
 trap 'stop 129' HUP; trap 'stop 130' INT; trap 'stop 143' TERM
 
+if [ "$#" -gt 2 ]; then
+    [ "$#" = 3 ] && python3 -ISB "$here/check_wifi.py" "$3" "$W/wifi.efi" ||
+        finish FAILED 1 "Wi-Fi application refused before staging"
+fi
 note "IMAGE $SRC sha256 $(sha "$SRC") for /sources/$N"
 wake || finish FAILED 1 "never connected"; echo "connected $(date +%T)"
 nx screenshot "$W/s1.jpg" || true
@@ -71,6 +75,11 @@ if [ "$ok" != 1 ]; then
         has_entry /sources "$N" && nx rm --yes "/sources/$N" && note "removed unverified /sources/$N"
     fi
     finish FAILED 1 "/sources/$N could not be copied and verified"
+fi
+if [ -f "$W/wifi.efi" ]; then
+    # push creates a new file and refuses to replace an existing one.
+    nx push "$W/wifi.efi" "$wifi" && verify_wifi_on_card ||
+        finish FAILED 1 "could not stage and verify $wifi"
 fi
 awake && nx screenshot "$W/s2.jpg" || true
 finish PASS 0

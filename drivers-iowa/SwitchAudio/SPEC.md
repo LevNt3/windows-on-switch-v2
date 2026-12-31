@@ -1,5 +1,7 @@
 # Clean-Room Specification: `SwitchAudio` (`ALC5639` + `AHUB`/`I2S1`/`ADMA` `WaveRT` for `Iowa`)
 
+The unattended WinPE package `SwitchAudioWinPE` always builds with the speaker disabled. WinPE has `ks.sys` but lacks `ks.inf`, so this package keeps only the `wdmaudio.inf` registration for PortCls. Device startup remains unverified. This test cannot demonstrate playback.
+
 **Hardware:** Realtek `ALC5639` (`rt5640`-compatible, `I2C1` slave `0x1C`) + NVIDIA Tegra210b01 `AHUB` / `ADMAIF1` / `XBAR` / `I2S1` (`0x702D0000`) + `ADMA` (`0x702E2000`)  
 **ACPI Binding:** `\_SB.AUD0` (`_HID "IOWA0C01"`, `_CID "SWOA0C01"`, `_DEP { \_SB.I2C1, \_SB.GPI0 }`)
 

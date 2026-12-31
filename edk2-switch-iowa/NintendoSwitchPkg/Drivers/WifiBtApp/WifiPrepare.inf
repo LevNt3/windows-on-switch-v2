@@ -42,14 +42,6 @@
   PrintLib
   IoLib
   DebugLib
-  ShellLib
-  FileHandleLib
   I2cLib
   TimerLib
   DmaLib
-
-[Protocols]
-  gEfiLoadedImageProtocolGuid
-  gEfiSimpleFileSystemProtocolGuid
-  gEfiShellParametersProtocolGuid
-  gEfiShellDynamicCommandProtocolGuid

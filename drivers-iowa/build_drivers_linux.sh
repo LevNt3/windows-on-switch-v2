@@ -56,7 +56,7 @@ fi
 [ $# -gt 0 ] || set -- TegraI2cSpb TegraGpio SwitchTouchFtm4 SwitchBattery SwitchFan TegraUartSerCx SwitchJoyConRail SwitchBtHci SwitchWifiNet SwitchAudio
 for package; do
     name=$package
-    case $package in TegraUartSerCxWinPE|SwitchJoyConRailWinPE) name=${package%WinPE} ;; esac
+    case $package in TegraUartSerCxWinPE|SwitchJoyConRailWinPE|SwitchAudioWinPE) name=${package%WinPE} ;; esac
     src=$name/$name.c minor=15 entry=FxDriverEntry flags=() libs=() inf= more=()
     case $name in
         SwitchFan) ;;
@@ -81,7 +81,13 @@ for package; do
                   "$lib/wlan/2.0/WificxTLVGenParse.lib" "$lib/ndis.lib" "$lib/libcntpr.lib") ;;
         SwitchAudio)
             src=$name/$name.cpp entry=GsDriverEntry
-            [ -z "${SWITCH_AUDIO_SPEAKER:-}" ] || flags=(/DSWITCH_AUDIO_SPEAKER)   # see SwitchAudio/SPEC.md first
+            if [ "$package" = SwitchAudioWinPE ]; then
+                # WinPE has ks.sys but no ks.inf. Keep the portcls copy from wdmaudio.inf.
+                inf=obj/linux/SwitchAudioWinPE.inf
+                sed 's/ks\.inf, //; s/KS\.Registration, //' SwitchAudio/SwitchAudio.inf > "$inf"
+            elif [ -n "${SWITCH_AUDIO_SPEAKER:-}" ]; then
+                flags=(/DSWITCH_AUDIO_SPEAKER)   # see SwitchAudio/SPEC.md first
+            fi
             libs=("$lib/portcls.lib" "$lib/stdunk.lib" "$lib/libcntpr.lib") ;;
         IowaCrashLog) src=../tools/winpe/crash-log.c entry=DriverEntry ;;
         IowaSensorLog) src=../tools/winpe/crash-log.c entry=DriverEntry flags=(/DIOWA_SENSOR_LOG) ;;   # and temperature
@@ -91,7 +97,7 @@ for package; do
         kmdf=$wdk/wdk/c/Lib/wdf/kmdf/ARM64/1.$minor
         libs+=("$kmdf/wdfdriverentry.lib" "$kmdf/wdfldr.lib")
     fi
-    if [ "$package" != "$name" ]; then flags+=(/DIOWA_RAIL_TEST); fi
+    case $package in TegraUartSerCxWinPE|SwitchJoyConRailWinPE) flags+=(/DIOWA_RAIL_TEST) ;; esac
     obj=obj/linux/$package out=out/ARM64/$package
     mkdir -p "$obj" "$out"
     objs=()

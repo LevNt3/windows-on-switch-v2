@@ -38,7 +38,7 @@
 ### Hardware
 
 - The radio is on PCIe, not `SDMMC3`: Tegra root port 1 (lane `pcie-0`), registers `0x01000000` (`AFI` `0x01003800`), legacy interrupt SPI `98` / GSIV `130`, DMA not coherent, no IOMMU. It speaks Broadcom's `msgbuf` version 5 protocol over rings in memory.
-- It needs `MAX77620` `LDO1`, the 32 kHz clock (`AME_GPIO` bit 4), `PH0` low (not disabled), `PH1` high (out of reset) and `PH2` as wake input.
+- It needs `MAX77620` `LDO1`, the 32 kHz clock (`AME_GPIO` bit 4), `PH0` low (not disabled), `PH1` high (out of reset) for PCIe startup. Iowa `WifiPrepare.efi` leaves the wake line `PH2` untouched. Startup never reads it. The app uses PCIe backplane access directly, so the shared reset code cannot fall back to SDIO.
 - **`LDO1` is 1.05 V on Iowa (`0xCA`)**, as Hekate and Horizon use it. The Lite code uses 1.0 V (`0xC8`). USB shares this rail and its clock, and `UsbPrepare.efi` accepts only 1.05 V, so with the Lite's value USB would stay off.
 
 ### What exists and what its licence allows

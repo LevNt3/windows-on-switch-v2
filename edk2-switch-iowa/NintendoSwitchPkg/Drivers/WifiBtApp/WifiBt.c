@@ -156,6 +156,7 @@ Log (
   UnicodeVSPrint (Buf, sizeof (Buf), Fmt, Ap);
   VA_END (Ap);
   Print (L"%s\n", Buf);
+#ifndef WIFI_PREPARE
   if (mLog != NULL) {
     Len = AsciiSPrint (Out, sizeof (Out), "%s\r\n", Buf);
 #if defined(WIFI_AUTO_PROBE)
@@ -166,6 +167,7 @@ Log (
     ShellFlushFile (mLog);
 #endif
   }
+#endif
 }
 
 STATIC UINT32 Rd (UINTN B, UINTN O) { return MmioRead32 (B + O); }
@@ -173,6 +175,7 @@ STATIC VOID   Wr (UINTN B, UINTN O, UINT32 V) { MmioWrite32 (B + O, V); }
 STATIC VOID   Us (UINTN N) { MicroSecondDelay (N); }
 STATIC VOID   Ms (UINTN N) { MicroSecondDelay (N * 1000); }
 
+#ifndef WIFI_PREPARE
 // 8/16-bit SDHCI registers: always access through the containing aligned 32-bit word.
 STATIC
 UINT32
@@ -209,6 +212,7 @@ SdW16 (UINTN O, UINT32 V)
 }
 
 // ---------------------------------------------------------------------------------------------
+#endif
 // GPIO / pinmux / PMIC
 // ---------------------------------------------------------------------------------------------
 STATIC
@@ -237,10 +241,13 @@ PinsWifi (
 {
   Wr (PINMUX_BASE, PM_WIFI_EN,   0);
   Wr (PINMUX_BASE, PM_WIFI_RST,  0);
+#if !defined(WIFI_PREPARE) || !defined(SWITCH_BOARD_IOWA)
   Wr (PINMUX_BASE, PM_WIFI_WAKE, PM_INPUT | PM_TRISTATE | PM_PULLDOWN);
   (VOID)Rd (PINMUX_BASE, PM_WIFI_WAKE);
+#endif
 }
 
+#ifndef WIFI_PREPARE
 STATIC
 VOID
 PinsRadio (
@@ -259,6 +266,7 @@ PinsRadio (
   (VOID)Rd (PINMUX_BASE, PM_UART4_CTS);
 }
 
+#endif
 STATIC
 VOID
 Step32k (
@@ -282,6 +290,7 @@ Step32k (
   }
 }
 
+#ifndef WIFI_PREPARE
 STATIC
 VOID
 StepInfo (
@@ -1112,8 +1121,14 @@ SdInit (
   return TRUE;
 }
 
+#endif
 #include "WifiPcie.h"
 
+#ifdef WIFI_PREPARE
+// The handoff application has no SDIO fallback.
+#define SbRead32 BpRd32
+#define SbWrite32 BpWr32
+#else
 STATIC UINT32 mWin = 0xFFFFFFFF;
 
 STATIC
@@ -1310,6 +1325,7 @@ Hex (
   return (UINT32)StrHexToUintn (S);
 }
 
+#endif
 STATIC
 BOOLEAN
 CoreDisable (
@@ -1365,6 +1381,7 @@ CoreReset (
   return SbWrite32 (Wrap + 0x408, Post | 1) && SbRead32 (Wrap + 0x408, &V) && V != 0xFFFFFFFFU;
 }
 
+#ifndef WIFI_PREPARE
 STATIC
 VOID
 StepWfw (
@@ -1487,7 +1504,9 @@ StepOff (
   PexOff ();
 }
 
+#endif
 #include "WifiPexStages.h"
+#ifndef WIFI_PREPARE
 #include "WifiMsgbuf.h"
 #include "WifiScan.h"
 
@@ -1745,6 +1764,7 @@ Done:
 }
 #endif
 
+#endif
 #if defined(WIFI_PREPARE)
 #include "WifiPrepare.h"
 #endif

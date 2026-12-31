@@ -2,7 +2,7 @@
 # Put the original WinPE boot files back, compare them with known-good checksums, and optionally delete staged test WIM(s).
 # Every run that gets the lock leaves a report (common.sh). Its last line is RESULT and the state. Without that line the run
 # was killed and proves nothing.
-# Usage: perestore.sh [remote-wim-to-delete ...]
+# Usage: perestore.sh [--wifi] [remote-wim-to-delete ...]
 # Exit codes: 0 PASS, 1 FAILED, 2 wrong use, 4 UNPROVEN (everything is back, but without checksums or without a complete
 # report), 5 BUSY (another script is running: nothing was done, no report), 129, 130 or 143 INTERRUPTED
 set -u
@@ -11,8 +11,10 @@ here=$(dirname "$(readlink -f "$0")")
 : "${IOWA_ORIG:?set it to the folder with the original BCD, bl31.bin and bl33.bin}"
 sums=${IOWA_MANIFEST:-$IOWA_ORIG/SHA256SUMS}
 
+remove_wifi=0
+if [ "${1:-}" = --wifi ]; then remove_wifi=1; shift; fi
 for w in "$@"; do
-    case "$w" in
+    case "${w,,}" in
         ""|boot.wim|*/*|*..*) echo "refusing unsafe WIM name to delete: $w"; exit 2 ;;
     esac
 done
@@ -92,6 +94,15 @@ for w in "$@"; do
     [ "$removed" = 1 ] || { note "FAILED remove /sources/$w: $why"; fail=1; }
 done
 
+if [ "$remove_wifi" = 1 ]; then
+    has_entry /SwitchWOA Wifi; rc=$?
+    if [ "$rc" = 0 ]; then has_entry "${wifi%/*}" "${wifi##*/}"; rc=$?; fi
+    if [ "$rc" = 0 ] && verify_wifi_on_card && nx rm --yes "$wifi"; then
+        has_entry "${wifi%/*}" "${wifi##*/}"; rc=$?
+    fi
+    if [ "$rc" = 1 ]; then note "ABSENT $wifi"
+    else note "FAILED verify or remove $wifi"; fail=1; fi
+fi
 [ "$gone" = 0 ] || echo "The Switch is not connected. Connect it and run this again: nothing here is lost."
 [ "$fail" = 0 ] || finish FAILED 1 "not everything is back. Run this again"
 finish PASS 0

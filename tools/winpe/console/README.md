@@ -4,9 +4,9 @@ These scripts put a test image on the SD card over USB, run it, and put the orig
 
 | File | Job |
 |---|---|
-| `stage.sh <wim> <name>` | Copies the image to `/sources/<name>` and reads it back. Stops if the card does not have its original `BCD`. |
+| `stage.sh <wim> <name> [WifiPrepare.efi]` | Copies the image to `/sources/<name>` and reads it back. Stops if the card does not have its original `BCD`. |
 | `petest.sh <test BCD> <firmware folder>` | Checks the firmware against the approved list and that it protects the SD card, swaps the `BCD`, then runs `port-test.py` and passes on its exit code. |
-| `perestore.sh [name ...]` | Puts the original `BCD`, `bl31.bin` and `bl33.bin` back, compares them with known-good checksums, deletes the named images, and leaves a report. |
+| `perestore.sh [--wifi] [name ...]` | Puts the original `BCD`, `bl31.bin` and `bl33.bin` back, compares them with known-good checksums, deletes the named images, and leaves a report. |
 | `verify_backups.py <checksums> <place ...>` | Checks every saved copy of the three originals. Changes nothing. |
 | `verify_firmware.py <approved list> <firmware folder>` | Compares the test firmware with the list. `petest.sh` runs it, and you can run it before staging. Changes nothing. |
 | `check_sd_protection.py <bl33.bin>` | Reads from a finished `bl33.bin` whether Windows or UEFI could write to the SD card. `petest.sh` and the build run it. |
@@ -66,6 +66,20 @@ export IOWA_ORIG=/path/to/orig PORT_TEST=/path/to/port-test.py IOWA_FIRMWARE_MAN
 ```
 
 Always run `perestore.sh`, also after a failed test, and look at its exit code or the last line of its report. Then judge the log with [`check_log.py`](../check_log.py).
+
+### Wi-Fi helper
+
+Only for run 3, check that the destination is unused and no other FAT volume carries the same helper path. Firmware can search multiple volumes. Under the same [lock](#one-at-a-time), use these commands after verifying the owner's firmware pair.
+
+```bash
+./stage.sh /path/to/run3.wim gpio.wim /path/to/run3/WifiPrepare.efi &&
+    ./petest.sh /path/to/BCD.gpio /path/to/run3
+./perestore.sh --wifi gpio.wim
+```
+
+`check_wifi.py` checks the finished app separately from BL33. It rejects possible controller accesses, known UEFI storage and shell protocol identifiers, and any digest other than the reviewed build. The PCIe app omits SDIO, file logging and shell code. The reviewed binary's indirect calls cover pool allocation and release, formatting, CPU protocol lookup and console output. These scans alone cannot certify a new binary. Review the code and disassembly again before changing the pin. The app is separate from the owner's two-line list.
+
+Staging checks a private copy before any transfer and reads back `/SwitchWOA/Wifi/WifiPrepare.efi`. For a BL33 with WSTA, the test checks it again before swapping BCD. Always include `--wifi` when restoring this run, including retries. Restore refuses to delete different bytes and requires a directory listing proving absence.
 
 ### The approved firmware list
 

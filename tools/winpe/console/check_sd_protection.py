@@ -171,7 +171,10 @@ def main(args):
     for name in args:
         try:
             with open(name, "rb") as file:
-                bad = problems(file.read())
+                data = file.read()
+                bad = problems(data)
+                if not bad and any(k == 0x19 and b"WSTA" in body for k, body in volumes(data)):
+                    print("REQUIRES WifiPrepare.efi")
         except Exception as error:  # whatever it is, nothing is proven
             print(f"UNREADABLE {name}: {error!r}")
             worst = 2

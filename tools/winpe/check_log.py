@@ -75,7 +75,7 @@ def temperature(log):
 
 
 def judge(log, version=None):
-    name = re.search(r"^\[1\] (battery|regression|temperature|rails) test", log, re.M)
+    name = re.search(r"^\[1\] (battery|regression|temperature|rails|silent) test", log, re.M)
     if not name:
         return [("the log contains a known test", False)]
     name = name[1]
@@ -90,7 +90,13 @@ def judge(log, version=None):
     build = re.search(r"^build \S+ \w+ (\S+ [\d.]+)$", log, re.M)  # images up to f1ee144 do not say it
     if build:
         checks += installed(log, build[1])
-    if name == "rails":
+    if name == "silent":
+        for step in ("Wi-Fi for Windows", "USB host for Windows", "Iowa silent audio"):
+            checks.append((step, f"{step}: Success" in log))
+        checks.append(("Wi-Fi endpoint visible", r"ACPI\SWOA0D01\0" in log))
+        checks.append(("silent audio driver started", bool(re.search(
+            r"Instance ID: +ACPI\\IOWA0C01\\0\n(?:.+\n)*?Status: +Started", log))))
+    elif name == "rails":
         for side in ("Left", "Right"):
             def readings(field):
                 return [int(v, 16) for v in re.findall(rf"^ +{side}{field} +REG_DWORD +0x([0-9a-fA-F]+)\s*$", log, re.M)]
@@ -106,6 +112,7 @@ def judge(log, version=None):
     if re.search(r"^build \S+ run1 ", log, re.M):
         checks.append(("fan driver started", started(log, r"IOWA0401\0")))
         checks.append(("GPIO driver started", started(log, r"SWOA0101\0")))
+    if name in ("silent", "rails") or re.search(r"^build \S+ run1 ", log, re.M):
         for key, low, high in (("SocC", 15, 60), ("BoardC", 15, 60), ("Duty", 0, 235),
                                ("StartupDuty", 102, 102), ("StartupSocC", 15, 60), ("StartupRPM", 500, 12000)):
             values = re.findall(rf"^ +{key} +REG_DWORD +0x([0-9a-fA-F]+)\s*$", log, re.M)
@@ -139,15 +146,21 @@ def self_check():
         assert failed(log, version.replace("build ", "build 0")) == ["the log is from this image"]
         assert failed(log, change(version, "log.exe 39", "log.exe 40")) == ["the log is from this image"]
         assert failed(log + "\n*** WINDOWS CRASH d1 0 0 0 0\n*** END\n")[0] == "Windows did not crash"
-    rails = "[1] rails test\n[4] done\n" + "".join(
+    readings = "".join(f"    {key}    REG_DWORD    {hex(value)}\n" for key, value in
+                       (("StartupDuty", 102), ("StartupSocC", 37), ("StartupRPM", 4096),
+                        ("SocC", 36), ("BoardC", 37), ("Duty", 0))) * 2
+    silent = readings + ("Wi-Fi for Windows: Success\nUSB host for Windows: Success\nIowa silent audio: Success\n"
+              "[1] silent test\nInstance ID: ACPI\\SWOA0D01\\0\n\nInstance ID: ACPI\\IOWA0C01\\0\nStatus: Started\n[2] done\n")
+    assert not failed(silent) and failed(silent.replace("Started", "Problem")) and failed(silent.replace("Success", "Error"))
+    assert failed(silent.replace("StartupRPM", "Missing"))
+    rails = readings + "[1] rails test\n[4] done\n" + "".join(
         f"    {side}Reports    REG_DWORD    0x{count}\n    {side}BatteryRaw    REG_DWORD    0x8\n"
         for count in ("20", "60") for side in ("Left", "Right"))
     assert not failed(rails) and failed(rails.replace("Left", "Right")) and failed(rails.replace("0x60", "0x20"))
     fan = good.replace(" regress ", " run1 ") + "IOWA0401\\0\nStatus: Started\n"
     assert failed(fan)
     fan += "SWOA0101\\0\nStatus: Started\n"
-    fan += "    StartupDuty    REG_DWORD    0x66\n    StartupSocC    REG_DWORD    0x25\n    StartupRPM    REG_DWORD    0x1000\n" * 2
-    fan += "    SocC    REG_DWORD    0x24\n    BoardC    REG_DWORD    0x25\n    Duty    REG_DWORD    0x0\n" * 2
+    fan += readings
     assert failed(fan.replace("REG_DWORD    0x1000", "REG_SZ    not measured"))
     assert not failed(fan) and failed(fan.replace("0x24", "0x0")) and failed(fan.replace("0x0", "0xff"))
     assert failed(change(good, "[1] regression", "[1] battery")) == []

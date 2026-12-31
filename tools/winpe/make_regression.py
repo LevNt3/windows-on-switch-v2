@@ -6,6 +6,7 @@
 
 With --fan build only run1.wim (fan, battery, touch) under $IOWA_WDK/session/<commit>.
 With --joycon build run2.wim (fan and both Joy-Cons, no Bluetooth).
+With --silent build run3.wim (fan and silent audio, Wi-Fi starts in UEFI).
 The default images contain only drivers that have already run on the console. IOWA_WDK is the folder that
 build_drivers_linux.sh uses, plus wimlib in tools/ and hivex/ there; WINPE is the unchanged boot.wim.
 The result is a new folder $IOWA_WDK/regress/<commit>; an existing one is never overwritten. It is called
@@ -224,7 +225,8 @@ def main(mode=None):
     commit = run("git", "-C", HERE, "rev-parse", "--short=7", "HEAD").strip()
     if run("git", "-C", HERE, "status", "--porcelain"):
         commit += "-dirty"
-    done = KIT / ("session" if mode else "regress") / (commit + ("-rails" if mode == "--joycon" else ""))
+    suffix = {"--joycon": "-rails", "--silent": "-silent"}.get(mode, "")
+    done = KIT / ("session" if mode else "regress") / (commit + suffix)
     out = done.with_name(commit + ".partial")
     if done.exists():
         sys.exit(f"{done} already exists")
@@ -236,10 +238,15 @@ def main(mode=None):
     if mode:
         packages += ["SwitchFan", "TegraGpio"]
         name = "run1"
-    if mode == "--joycon":
-        name, script = "run2", "rails.cmd"
+    if mode in ("--joycon", "--silent"):
         programs = {"log.exe": TOOLS["log.exe"]}
-        packages = ["TegraI2cSpb", "SwitchFan", "TegraGpio", "TegraUartSerCxWinPE", "SwitchJoyConRailWinPE"]
+        packages = ["TegraI2cSpb", "SwitchFan", "TegraGpio"]
+        if mode == "--joycon":
+            name, script = "run2", "rails.cmd"
+            packages += ["TegraUartSerCxWinPE", "SwitchJoyConRailWinPE"]
+        else:
+            name, script = "run3", "silent.cmd"
+            packages.append("SwitchAudioWinPE")
     run(DRIVERS / "build_drivers_linux.sh", *packages, "IowaCrashLog", *([] if mode else ["IowaSensorLog"]))
     (out / "tools").mkdir()
     for tool, libraries in programs.items():
@@ -253,6 +260,10 @@ def main(mode=None):
             target = f"{package.removesuffix('WinPE')}.{ext}"
             files[target] = built / package / target
     base = listing(BASE)
+    if mode == "--silent":
+        assert "/Windows/INF/wdmaudio.inf" in base and "/Windows/System32/drivers/ks.sys" in base
+        inf = files["SwitchAudio.inf"].read_text()
+        assert "ks.inf" not in inf.lower() and "WDMAUDIO.Registration" in inf
     jobs = [(name, script, files, False)]
     if not mode:
         jobs.append(("heat", "temperature.cmd", {"log.exe": files["log.exe"],
@@ -268,4 +279,4 @@ def main(mode=None):
 
 
 if __name__ == "__main__":
-    sys.exit(main(*sys.argv[1:]) if sys.argv[1:] in ([], ["--fan"], ["--joycon"]) else __doc__)
+    sys.exit(main(*sys.argv[1:]) if sys.argv[1:] in ([], ["--fan"], ["--joycon"], ["--silent"]) else __doc__)
