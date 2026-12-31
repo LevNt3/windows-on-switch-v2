@@ -96,6 +96,12 @@ def judge(log, version=None):
         checks += battery(log, 2)
     if name == "regression":
         checks += touch(log)
+    if re.search(r"^build \S+ run1 ", log, re.M):
+        checks.append(("fan driver started", started(log, r"IOWA0401\0")))
+        for key, low, high in (("SocC", 1, 84), ("BoardC", 1, 84), ("Duty", 0, 235)):
+            values = re.findall(rf"^ +{key} +REG_DWORD +0x([0-9a-fA-F]+)\s*$", log, re.M)
+            checks.append((f"two valid fan readings for {key}", len(values) == 2 and
+                           all(low <= int(value, 16) <= high for value in values)))
     return checks
 
 
@@ -122,6 +128,10 @@ def self_check():
         assert failed(log, version.replace("build ", "build 0")) == ["the log is from this image"]
         assert failed(log, change(version, "log.exe 39", "log.exe 40")) == ["the log is from this image"]
         assert failed(log + "\n*** WINDOWS CRASH d1 0 0 0 0\n*** END\n")[0] == "Windows did not crash"
+    fan = good.replace(" regress ", " run1 ") + "IOWA0401\\0\nStatus: Started\n"
+    assert failed(fan)
+    fan += "    SocC    REG_DWORD    0x24\n    BoardC    REG_DWORD    0x25\n    Duty    REG_DWORD    0x0\n" * 2
+    assert not failed(fan) and failed(fan.replace("0x24", "0x0")) and failed(fan.replace("0x0", "0xff"))
     assert failed(change(good, "[1] regression", "[1] battery")) == []
     head, tail = good.split("oem1.inf\nOriginal")
     for log in (head + "oem1.inf\nOriginal" + change(tail, "1.0.25.0", "1.0.24.0", 1),

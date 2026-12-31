@@ -13,6 +13,7 @@ echo [2] loading the I2C driver| log
 drvload TegraI2cSpb.inf 2>&1 | log
 call :show SWOA0201\1
 call :show SWOA0201\3
+if exist SwitchFan.inf call :fan
 echo [3] loading the battery driver| log
 drvload SwitchBattery.inf 2>&1 | log
 call :show IOWA0301\0
@@ -29,6 +30,7 @@ echo [6] reading both again| log
 battery-info.exe 2>&1 | log
 call :show IOWA0501\0
 pnputil /enum-drivers 2>&1 | log
+if exist SwitchFan.inf reg query HKLM\HARDWARE\DEVICEMAP\IowaFan 2>&1 | log
 echo [7] done, still running| log
 goto :eof
 :show
@@ -37,4 +39,12 @@ pnputil /enum-devices /instanceid "ACPI\%1" > %TEMP%\dev.txt
 find "Status" < %TEMP%\dev.txt | log
 find "Problem" < %TEMP%\dev.txt | log
 find "Driver Name" < %TEMP%\dev.txt | log
+goto :eof
+
+:fan
+echo Loading the fan driver| log
+drvload SwitchFan.inf 2>&1 | log
+ping -n 6 127.0.0.1 >nul
+call :show IOWA0401\0
+reg query HKLM\HARDWARE\DEVICEMAP\IowaFan 2>&1 | log
 goto :eof

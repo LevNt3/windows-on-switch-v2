@@ -109,7 +109,7 @@ What this relies on:
 
 **Not covered:**
 
-- **Our own log:** the `bl31.bin` of the test firmware writes to `/switchroot/nx-capture.bin` on the card. It checks its marker in every sector first, but the check here does not look at `bl31.bin` at all. Only the approved list covers that file.
+- **Our own log:** the `bl31.bin` of the test firmware writes to `/switchroot/nx-capture.bin` on the card. It checks its marker in every sector first, but the check here does not look at `bl31.bin` at all. Only the approved list covers that file. The run 1 build of BL31 is byte-identical to the saved test kit used in December. The 28 and 29 December capture records show the time limit at 180 seconds. Those records contain no firmware hashes. Check the actual Hekate entry for `nx_return=1` and no `nx_timeout` override before starting. The checker cannot certify BL31.
 - **Programs that use the SD controller directly:** a Windows driver made for that, a UEFI program from the card or USB, the `mm` command of the UEFI Shell, or a loader that adds its own ACPI table (`SDLOADAA64.EFI`). Hiding the card only keeps Windows' own SD drivers away from it. None of our drivers does this.
 - **Hekate, Atmosphere and nx-connect:** they write to the card as usual, also when these scripts copy files.
 - **Intent:** the check finds mistakes. It does not stop somebody who hides an address on purpose.

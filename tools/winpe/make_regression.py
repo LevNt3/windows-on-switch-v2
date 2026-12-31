@@ -4,7 +4,8 @@
   regress.wim  regression.cmd: I2C, battery and touch drivers, crash log
   heat.wim     temperature.cmd: only the temperature log (it uses the same I2C controller as the drivers)
 
-Both contain only drivers that have already run on the console. IOWA_WDK is the folder that
+With --fan build only run1.wim (fan, battery, touch) under $IOWA_WDK/session/<commit>.
+The default images contain only drivers that have already run on the console. IOWA_WDK is the folder that
 build_drivers_linux.sh uses, plus wimlib in tools/ and hivex/ there; WINPE is the unchanged boot.wim.
 The result is a new folder $IOWA_WDK/regress/<commit>; an existing one is never overwritten. It is called
 <commit>.partial until every check has passed. Building a commit again gives the same <image>.txt (file hashes);
@@ -139,7 +140,7 @@ def missing_commands(script, available):
     for line in script.splitlines():
         if line.startswith((":", "rem ")):
             continue
-        for part in line.split("|"):
+        for part in line.removeprefix("if exist SwitchFan.inf ").split("|"):
             words = part.replace('start "" /b', "").split()
             word = words[0].lower() if words else "rem"
             word += "" if word in BUILTIN or word.endswith(".exe") else ".exe"
@@ -215,20 +216,20 @@ def check(image, parts, inside, base):
     return notes
 
 
-def main():
+def main(fan=False):
     assert missing_commands('rem x\necho a| log\nfindstr b | log\nstart "" /b c.exe', {"log.exe"}) == {"findstr.exe", "c.exe"}
     want = re.search(rf"(\w+)\s+{BASE.name}", (BASE.parent / "SHA256SUMS").read_text())[1]
     assert hashlib.file_digest(BASE.open("rb"), "sha256").hexdigest() == want, "the unchanged image is damaged"
     commit = run("git", "-C", HERE, "rev-parse", "--short=7", "HEAD").strip()
     if run("git", "-C", HERE, "status", "--porcelain"):
         commit += "-dirty"
-    done = KIT / "regress" / commit
+    done = KIT / ("session" if fan else "regress") / commit
     out = done.with_name(commit + ".partial")
     if done.exists():
         sys.exit(f"{done} already exists")
     shutil.rmtree(out, ignore_errors=True)  # left by an interrupted run
     out.mkdir(parents=True)
-    run(DRIVERS / "build_drivers_linux.sh", *PACKAGES, "IowaCrashLog", "IowaSensorLog")
+    run(DRIVERS / "build_drivers_linux.sh", *PACKAGES, "IowaCrashLog", "SwitchFan" if fan else "IowaSensorLog")
     (out / "tools").mkdir()
     for tool, libraries in TOOLS.items():
         run(ZIG, "cc", "-target", "aarch64-windows-gnu", "-Os", HERE / Path(tool).with_suffix(".c"),
@@ -240,6 +241,9 @@ def main():
     jobs = [("regress", "regression.cmd", drivers | tools | {"IowaCrashLog.sys": built / "IowaCrashLog/IowaCrashLog.sys"}, False),
             ("heat", "temperature.cmd", {"log.exe": tools["log.exe"],
                                          "IowaCrashLog.sys": built / "IowaSensorLog/IowaSensorLog.sys"}, True)]
+    if fan:
+        files = jobs[0][2] | {f"SwitchFan.{ext}": built / f"SwitchFan/SwitchFan.{ext}" for ext in ("sys", "cat", "inf")}
+        jobs = [("run1", "regression.cmd", files, False)]
     with ThreadPoolExecutor(2) as pool:
         notes = list(pool.map(lambda job: build(*job, out, base), jobs))
     sums = "".join(f"{hashlib.file_digest((out / f'{j[0]}.wim').open('rb'), 'sha256').hexdigest()}  {j[0]}.wim\n" for j in jobs)
@@ -251,4 +255,4 @@ def main():
 
 
 if __name__ == "__main__":
-    sys.exit(__doc__ if len(sys.argv) > 1 else main())
+    sys.exit(main(len(sys.argv) == 2) if sys.argv[1:] in ([], ["--fan"]) else __doc__)

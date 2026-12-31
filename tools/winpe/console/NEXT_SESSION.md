@@ -6,7 +6,9 @@
 
 **Do not build the test firmware from the `README.txt` in the laptop's port-test folder alone.** It recommends `sd-read-only.patch` against writes to the card. That patch only stops UEFI. It does not hide the card from Windows.
 
-Nothing here is approved yet. Each line needs a yes or no from the owner of the console. Everything has only been simulated or built.
+Each run needs the owner's approval and its own approved firmware list. Run 2 needs separate permission even if the controllers are already attached.
+
+Build run 1 with `python3 tools/winpe/make_regression.py --fan`. Use the resulting `run1.wim` under `$IOWA_WDK/session/<commit>` as `gpio.wim` on the card. Check the captured log against `run1.txt` with `check_log.py`. The two temperature and PWM duty readings show the control commands. Only listening confirms motion here. The tachometer input (PS7) would require a pin configuration change and stays untouched.
 
 All runs start Windows from memory (WinPE), and all three restart by themselves after 180 seconds, even when Windows hangs. Nothing is installed. Allow about 10 minutes for each, including copying, saving the log and putting the original boot files back.
 
