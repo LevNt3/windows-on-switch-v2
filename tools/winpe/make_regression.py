@@ -224,7 +224,7 @@ def main(mode=None):
     want = re.search(rf"(\w+)\s+{BASE.name}", (BASE.parent / "SHA256SUMS").read_text())[1]
     assert hashlib.file_digest(BASE.open("rb"), "sha256").hexdigest() == want, "the unchanged image is damaged"
     commit = run("git", "-C", HERE, "rev-parse", "--short=7", "HEAD").strip()
-    if run("git", "-C", HERE, "status", "--porcelain"):
+    if run("git", "-C", HERE, "status", "--porcelain", "--", ":/", ":(top,exclude)graphify-out"):  # the daily graph update
         commit += "-dirty"
     suffix = {"--joycon": "-rails", "--silent": "-silent", "--both": "-both"}.get(mode, "")
     done = KIT / ("session" if mode else "regress") / (commit + suffix)

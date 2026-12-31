@@ -1,123 +1,123 @@
 {
   "drivers-iowa/SwitchAudio/Alc5639Ahub.h": {
-    "mtime": 1796151163.5083058,
-    "seen": 1796155889.747725,
-    "ast_hash": "76b6ff984637961c7cbf339e2d028c29",
-    "semantic_hash": "76b6ff984637961c7cbf339e2d028c29"
+    "mtime": 1798717941.8303263,
+    "seen": 1798734474.3143685,
+    "ast_hash": "1fd0ab27d1db97a1e8f25adea70a0969",
+    "semantic_hash": ""
   },
   "drivers-iowa/SwitchAudio/SwitchAudio.cpp": {
-    "mtime": 1796151164.5293036,
-    "seen": 1796155889.7477314,
-    "ast_hash": "54f344c0db331c70d8680dd1fe67252c",
-    "semantic_hash": "54f344c0db331c70d8680dd1fe67252c"
+    "mtime": 1798718995.1049404,
+    "seen": 1798734474.314378,
+    "ast_hash": "ce4fabe7090cc0260d1c12360fb8e421",
+    "semantic_hash": ""
   },
   "drivers-iowa/SwitchBattery/Max17050Regs.h": {
-    "mtime": 1796135615.0191832,
-    "seen": 1796155889.7477348,
-    "ast_hash": "6a8563203e051ce9fe7da91f7bed869d",
-    "semantic_hash": "6a8563203e051ce9fe7da91f7bed869d"
+    "mtime": 1798717941.8312798,
+    "seen": 1798734474.3143833,
+    "ast_hash": "151cad9dddbbde27e527f1ce1720eee7",
+    "semantic_hash": ""
   },
   "drivers-iowa/SwitchBattery/SwitchBattery.c": {
-    "mtime": 1796135616.3161793,
-    "seen": 1796155889.7477367,
-    "ast_hash": "f5cd04b1b1be8f8512f3d4e00a978d11",
-    "semantic_hash": "f5cd04b1b1be8f8512f3d4e00a978d11"
+    "mtime": 1798717941.8315723,
+    "seen": 1798734474.3143866,
+    "ast_hash": "358c7734a843cfc8c9836fc87bb5efaa",
+    "semantic_hash": ""
   },
   "drivers-iowa/SwitchIowaDrivers.sln": {
-    "mtime": 1796151634.4381938,
-    "seen": 1796155889.7477384,
-    "ast_hash": "ef8fc9bdf56ca56c41989c7442a08459",
-    "semantic_hash": "ef8fc9bdf56ca56c41989c7442a08459"
+    "mtime": 1798388896.7203386,
+    "seen": 1798734474.3143947,
+    "ast_hash": "5b4f598700d84eb1f3c5d905c2192b04",
+    "semantic_hash": ""
   },
   "drivers-iowa/SwitchJoyConRail/JoyConNwcp.h": {
-    "mtime": 1796151032.3896117,
-    "seen": 1796155889.7477396,
-    "ast_hash": "dcf8f2b82ab49bcb807323fbd0950b34",
-    "semantic_hash": "dcf8f2b82ab49bcb807323fbd0950b34"
+    "mtime": 1798724789.1135173,
+    "seen": 1798734474.3143961,
+    "ast_hash": "0911498e75c5e539770f382c520f0291",
+    "semantic_hash": ""
   },
   "drivers-iowa/SwitchJoyConRail/SwitchJoyConRail.c": {
-    "mtime": 1796151088.8394802,
-    "seen": 1796155889.7477412,
-    "ast_hash": "86690f990ed985e29abe00c3147a25a6",
-    "semantic_hash": "86690f990ed985e29abe00c3147a25a6"
+    "mtime": 1798732999.6194093,
+    "seen": 1798734474.3143973,
+    "ast_hash": "7d11609fc780e0e8a8fbe5c75bbddd7e",
+    "semantic_hash": ""
   },
   "drivers-iowa/SwitchTouchFtm4/Ftm4Protocol.h": {
-    "mtime": 1796135656.9060545,
-    "seen": 1796155889.7477422,
-    "ast_hash": "7df28919ebd74780fa3729da07b7c332",
-    "semantic_hash": "7df28919ebd74780fa3729da07b7c332"
+    "mtime": 1798717941.8342988,
+    "seen": 1798734474.3143988,
+    "ast_hash": "8da2afc8fe3c651b5fcc282859d38029",
+    "semantic_hash": ""
   },
   "drivers-iowa/SwitchTouchFtm4/SwitchTouchFtm4.c": {
-    "mtime": 1796135658.40205,
-    "seen": 1796155889.7477431,
-    "ast_hash": "b79c8993057c114e794e959f4d50cb55",
-    "semantic_hash": "b79c8993057c114e794e959f4d50cb55"
+    "mtime": 1798717941.8346877,
+    "seen": 1798734474.3144002,
+    "ast_hash": "a7515713b55c10c36ebad38c4d4bd80d",
+    "semantic_hash": ""
   },
   "drivers-iowa/SwitchWireless/Bcm4356Proto.h": {
-    "mtime": 1796151092.296472,
-    "seen": 1796155889.7477443,
-    "ast_hash": "9ab49ff12ee4602b12742dd6266c1532",
-    "semantic_hash": "9ab49ff12ee4602b12742dd6266c1532"
+    "mtime": 1798717941.8352685,
+    "seen": 1798734474.3144019,
+    "ast_hash": "3c3c0eafb41d90a21bd972da733a140d",
+    "semantic_hash": ""
   },
   "drivers-iowa/SwitchWireless/SwitchBtHci.c": {
-    "mtime": 1796151094.003468,
-    "seen": 1796155889.7477453,
-    "ast_hash": "874bde4d70c266de1c3e2e7763bd1daf",
-    "semantic_hash": "874bde4d70c266de1c3e2e7763bd1daf"
+    "mtime": 1798717941.8356164,
+    "seen": 1798734474.314403,
+    "ast_hash": "b706b25da25df8e0e6c0d8fa143c6a70",
+    "semantic_hash": ""
   },
   "drivers-iowa/SwitchWireless/SwitchWifiNet.c": {
-    "mtime": 1796151096.3714626,
-    "seen": 1796155889.7477465,
-    "ast_hash": "03f1fd583aa3316a8c820ebd3b4b6c9a",
-    "semantic_hash": "03f1fd583aa3316a8c820ebd3b4b6c9a"
+    "mtime": 1798717941.8362572,
+    "seen": 1798734474.3144047,
+    "ast_hash": "874ef4244d23e914799b6dd198f3ede8",
+    "semantic_hash": ""
   },
   "drivers-iowa/TegraI2cSpb/TegraI2cHw.h": {
-    "mtime": 1796135570.889319,
-    "seen": 1796155889.7477477,
-    "ast_hash": "6dd0e011dc2ceff8438e34b3f483b53c",
-    "semantic_hash": "6dd0e011dc2ceff8438e34b3f483b53c"
+    "mtime": 1798717941.8373535,
+    "seen": 1798734474.3144093,
+    "ast_hash": "4eea0ca245e8875aea4cc4022efd8fcf",
+    "semantic_hash": ""
   },
   "drivers-iowa/TegraI2cSpb/TegraI2cSpb.c": {
-    "mtime": 1796135612.5931907,
-    "seen": 1796155889.7477486,
-    "ast_hash": "ddc4914399d928446f38694226603de6",
-    "semantic_hash": "ddc4914399d928446f38694226603de6"
+    "mtime": 1798717941.8375418,
+    "seen": 1798734474.314411,
+    "ast_hash": "137cbd3da9c37f7275a76b24fc0f49bf",
+    "semantic_hash": ""
   },
   "drivers-iowa/TegraUartSerCx/TegraUartHw.h": {
-    "mtime": 1796150986.9947176,
-    "seen": 1796155889.7477493,
-    "ast_hash": "75574bdb07ecd1ace1d8a6d89a779fe8",
-    "semantic_hash": "75574bdb07ecd1ace1d8a6d89a779fe8"
+    "mtime": 1798719705.064899,
+    "seen": 1798734474.314414,
+    "ast_hash": "51d577854b1f62891e72ab8c64ae47d7",
+    "semantic_hash": ""
   },
   "drivers-iowa/TegraUartSerCx/TegraUartSerCx.c": {
-    "mtime": 1796151087.8304825,
-    "seen": 1796155889.7477503,
-    "ast_hash": "2f3b5ccb1f84d19e9af9347e6c4302b1",
-    "semantic_hash": "2f3b5ccb1f84d19e9af9347e6c4302b1"
+    "mtime": 1798724789.113973,
+    "seen": 1798734474.3144155,
+    "ast_hash": "7a61c9e3cfb76b94a81844e53d39a92d",
+    "semantic_hash": ""
   },
   "drivers-iowa/build_drivers_arm64.ps1": {
-    "mtime": 1796151673.7931004,
-    "seen": 1796155889.7477515,
-    "ast_hash": "effe2918c7e8d0124f804618fb5a4ea7",
-    "semantic_hash": "effe2918c7e8d0124f804618fb5a4ea7"
+    "mtime": 1798389553.1086664,
+    "seen": 1798734474.3144166,
+    "ast_hash": "c0ad0bd39ff97bcfc676f2779bbc56f6",
+    "semantic_hash": ""
   },
   "drivers-iowa/inject_drivers_offline.ps1": {
-    "mtime": 1796151675.8700953,
-    "seen": 1796155889.7477524,
-    "ast_hash": "c926c3428056424878d3c3dae5f7170b",
-    "semantic_hash": "c926c3428056424878d3c3dae5f7170b"
+    "mtime": 1798573332.4863245,
+    "seen": 1798734474.3144197,
+    "ast_hash": "14e24ff8f200b72c2cf6bdd7866245a5",
+    "semantic_hash": ""
   },
   "tools/prepare_win11_23h2_iowa.ps1": {
-    "mtime": 1796135163.0399866,
-    "seen": 1796155889.7477534,
-    "ast_hash": "88b8e75bbe552446d005de3e2f4d08a4",
-    "semantic_hash": "88b8e75bbe552446d005de3e2f4d08a4"
+    "mtime": 1798660134.96674,
+    "seen": 1798734474.3150058,
+    "ast_hash": "a52ac12c6d183547837097a8aee5b82f",
+    "semantic_hash": ""
   },
   "tools/prepare_win11_23h2_iowa.sh": {
-    "mtime": 1796135171.083989,
-    "seen": 1796155889.7477543,
-    "ast_hash": "acae0ccd0755fd23851426354953be3d",
-    "semantic_hash": "acae0ccd0755fd23851426354953be3d"
+    "mtime": 1798659895.4891715,
+    "seen": 1798734474.3150072,
+    "ast_hash": "d942e9103c2da9a5d01fc19dd828f6af",
+    "semantic_hash": ""
   },
   "edk2-switch-iowa/NintendoSwitchPkg/AcpiTables/Platform.h": {
     "mtime": 1796132179.937002,
@@ -125,71 +125,41 @@
     "ast_hash": "00fb8e3f69fe8054f69f3c6e72f3bf52",
     "semantic_hash": "00fb8e3f69fe8054f69f3c6e72f3bf52"
   },
-  "milestone1_edk2_audit.md": {
-    "mtime": 1796132417.8867748,
-    "seen": 1796155889.7477562,
-    "ast_hash": "179e748cca8830ce3f0015841804cb7c",
-    "semantic_hash": "179e748cca8830ce3f0015841804cb7c"
-  },
-  "milestone2_3_acpi_gop_xusb_audit.md": {
-    "mtime": 1796135214.7450018,
-    "seen": 1796155889.7477577,
-    "ast_hash": "717bb545898e0bb198e9c9a0c1d399b4",
-    "semantic_hash": "717bb545898e0bb198e9c9a0c1d399b4"
-  },
-  "milestone4_driver_audit.md": {
-    "mtime": 1796135515.9954875,
-    "seen": 1796155889.7477586,
-    "ast_hash": "96317aaeb4bce997ab835430ad05bf3c",
-    "semantic_hash": "96317aaeb4bce997ab835430ad05bf3c"
-  },
-  "milestone4b_peripherals_audit.md": {
-    "mtime": 1796150941.838823,
-    "seen": 1796155889.7477598,
-    "ast_hash": "996e8ea7689aaed1ccf1b84860b0f65f",
-    "semantic_hash": "996e8ea7689aaed1ccf1b84860b0f65f"
-  },
-  "porting_research_dossier.md": {
-    "mtime": 1796117591.465622,
-    "seen": 1796155889.747761,
-    "ast_hash": "0467906bee94d584b5e656ead0c1275d",
-    "semantic_hash": "0467906bee94d584b5e656ead0c1275d"
-  },
   "drivers-iowa/README.md": {
-    "mtime": 1796151677.278092,
-    "seen": 1796155889.747762,
-    "ast_hash": "9321e392af541fe37084800f54e2b2e3",
-    "semantic_hash": "9321e392af541fe37084800f54e2b2e3"
+    "mtime": 1798720176.6427562,
+    "seen": 1798734474.3150733,
+    "ast_hash": "e5304a1b317f06250d81e949e06f40d9",
+    "semantic_hash": ""
   },
   "drivers-iowa/SwitchAudio/SPEC.md": {
-    "mtime": 1796151143.296353,
-    "seen": 1796155889.747763,
-    "ast_hash": "21412d025d0a489a6273ee3c2f283f10",
-    "semantic_hash": "21412d025d0a489a6273ee3c2f283f10"
+    "mtime": 1798725003.1735191,
+    "seen": 1798734474.3150752,
+    "ast_hash": "967d686b25704db44b45a5532ca1e774",
+    "semantic_hash": ""
   },
   "drivers-iowa/SwitchBattery/SPEC.md": {
-    "mtime": 1796135613.7571871,
-    "seen": 1796155889.7477639,
-    "ast_hash": "5035d8e0deafddca8c5e12c51fcc8240",
-    "semantic_hash": "5035d8e0deafddca8c5e12c51fcc8240"
+    "mtime": 1798653875.5266879,
+    "seen": 1798734474.3150766,
+    "ast_hash": "fbb55f33bfd90d2a12ae55aa85ff11dc",
+    "semantic_hash": ""
   },
   "drivers-iowa/SwitchJoyConRail/SPEC.md": {
-    "mtime": 1796151031.1906145,
-    "seen": 1796155889.7477648,
-    "ast_hash": "650904198c433506117d2864c4ac7503",
-    "semantic_hash": "650904198c433506117d2864c4ac7503"
+    "mtime": 1798734430.4816866,
+    "seen": 1798734474.31508,
+    "ast_hash": "0259f00062ceabbd8124da32f2de2a27",
+    "semantic_hash": ""
   },
   "drivers-iowa/SwitchTouchFtm4/SPEC.md": {
-    "mtime": 1796135655.9840574,
-    "seen": 1796155889.7477658,
-    "ast_hash": "02b93f30646afb90675747341a810384",
-    "semantic_hash": "02b93f30646afb90675747341a810384"
+    "mtime": 1798657328.2131627,
+    "seen": 1798734474.3150814,
+    "ast_hash": "92091a761b7733a32a470329ab583560",
+    "semantic_hash": ""
   },
   "drivers-iowa/SwitchWireless/SPEC.md": {
-    "mtime": 1796151090.3964765,
-    "seen": 1796155889.7477667,
-    "ast_hash": "fcb5ee333c45c8b42bf284b311f30094",
-    "semantic_hash": "fcb5ee333c45c8b42bf284b311f30094"
+    "mtime": 1798720176.6432676,
+    "seen": 1798734474.3150833,
+    "ast_hash": "cd7cf2bacdcf90de5e469214d62bec66",
+    "semantic_hash": ""
   },
   "drivers-iowa/TegraI2cSpb/SPEC.md": {
     "mtime": 1796135569.5883229,
@@ -198,63 +168,3183 @@
     "semantic_hash": "773aa37dd59000e32f2d601750494468"
   },
   "drivers-iowa/TegraUartSerCx/SPEC.md": {
-    "mtime": 1796150985.566721,
-    "seen": 1796155889.7477686,
-    "ast_hash": "699253b37c9ed32226919b53be8e2a62",
-    "semantic_hash": "699253b37c9ed32226919b53be8e2a62"
+    "mtime": 1798734449.3307357,
+    "seen": 1798734474.3150897,
+    "ast_hash": "59220ca8b03efc8effe1d911963132f5",
+    "semantic_hash": ""
   },
-  "edk2-switch-iowa/NintendoSwitchPkg/AcpiTables/AcpiTables.inf": {
-    "mtime": 1796132179.9359548,
-    "seen": 1796155889.7477696,
-    "ast_hash": "ab037b53bc7d1d1d14180fd7976a1141",
-    "semantic_hash": "ab037b53bc7d1d1d14180fd7976a1141"
+  "drivers-iowa/SwitchFan/FanControl.h": {
+    "mtime": 1798717941.8320632,
+    "seen": 1798734474.31439,
+    "ast_hash": "5669ea68154d723f7750c477e5fd5890",
+    "semantic_hash": ""
   },
-  "edk2-switch-iowa/NintendoSwitchPkg/AcpiTables/Dbg2.aslc": {
-    "mtime": 1796135066.0719576,
-    "seen": 1796155889.7477703,
-    "ast_hash": "ed402bf90b0380ebd632e6e2a18d8d64",
-    "semantic_hash": "ed402bf90b0380ebd632e6e2a18d8d64"
+  "drivers-iowa/SwitchFan/SwitchFan.c": {
+    "mtime": 1798733874.3347003,
+    "seen": 1798734474.3143926,
+    "ast_hash": "deae99d737e82ac94c0331e117fa8b6f",
+    "semantic_hash": ""
   },
-  "edk2-switch-iowa/NintendoSwitchPkg/AcpiTables/Facs.aslc": {
+  "drivers-iowa/TegraGpio/TegraGpio.c": {
+    "mtime": 1798717941.8366735,
+    "seen": 1798734474.3144062,
+    "ast_hash": "0cdc42c0066b393e96a415490341087c",
+    "semantic_hash": ""
+  },
+  "drivers-iowa/TegraGpio/TegraGpioHw.h": {
+    "mtime": 1798717941.8370368,
+    "seen": 1798734474.3144073,
+    "ast_hash": "bd8d3471047acba76c54a606618c3801",
+    "semantic_hash": ""
+  },
+  "drivers-iowa/TegraI2cSpb/TegraI2cXfer.h": {
+    "mtime": 1798717941.8379304,
+    "seen": 1798734474.3144126,
+    "ast_hash": "cfa445fffd6d3ca0f65f3a39d40e4c93",
+    "semantic_hash": ""
+  },
+  "drivers-iowa/build_drivers_linux.sh": {
+    "mtime": 1798733874.3352396,
+    "seen": 1798734474.314418,
+    "ast_hash": "98388a4448c9cada73927f356b37bd4d",
+    "semantic_hash": ""
+  },
+  "drivers-iowa/make_cat.py": {
+    "mtime": 1798573035.1627476,
+    "seen": 1798734474.3144212,
+    "ast_hash": "d1ba1b8dd2873d17c6e57dc0b5086fa6",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/CommonFdf.fdf.inc": {
     "mtime": 1796132179.937002,
-    "seen": 1796155889.7477715,
-    "ast_hash": "4b9f49426c83fadd93c94c80e7f2e59c",
-    "semantic_hash": "4b9f49426c83fadd93c94c80e7f2e59c"
+    "seen": 1798734474.314427,
+    "ast_hash": "dbaeb13b6a6359cb63c1b6bd7e00a40c",
+    "semantic_hash": ""
   },
-  "edk2-switch-iowa/NintendoSwitchPkg/AcpiTables/Fadt.aslc": {
+  "edk2-switch-iowa/NintendoSwitchPkg/Drivers/ClockManagementDxe/ClockManagement.c": {
+    "mtime": 1796132179.9376183,
+    "seen": 1798734474.3144283,
+    "ast_hash": "ff7fd1d8e17a698bf5e448dd6896fe21",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Drivers/ClockManagementDxe/Include/UBootClkImpl.h": {
+    "mtime": 1796132179.9377031,
+    "seen": 1798734474.3144298,
+    "ast_hash": "320647c3fe1134fa43e14acff4d0bbce",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Drivers/ClockManagementDxe/Tegra210/clock.c": {
+    "mtime": 1796132179.9377031,
+    "seen": 1798734474.3144312,
+    "ast_hash": "013890403392d1c4c4b5c34d3e9db6f6",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Drivers/ClockManagementDxe/UBootClockManagement.c": {
+    "mtime": 1796132179.937955,
+    "seen": 1798734474.3144326,
+    "ast_hash": "519e4202bc7425f4a9e0271aac47eb77",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Drivers/ClockManagementDxe/clock.c": {
+    "mtime": 1796132179.937955,
+    "seen": 1798734474.314434,
+    "ast_hash": "2e9598dbcff08f81bfbe90cc6c34c4be",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Drivers/ClockManagementDxe/t214/EmcPolicy.h": {
+    "mtime": 1796132179.937955,
+    "seen": 1798734474.3144352,
+    "ast_hash": "315261ec59e4b1615b3ee9de2881005d",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Drivers/ClockManagementDxe/t214/LitePerformanceDxe.c": {
+    "mtime": 1796133977.1419427,
+    "seen": 1798734474.3144383,
+    "ast_hash": "7d6c4a746936d056cf8d15c6c6a6991f",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Drivers/ClockManagementDxe/t214/tests/test-emc-policy.c": {
+    "mtime": 1796132179.9383345,
+    "seen": 1798734474.31444,
+    "ast_hash": "25b78aedbebbd3038ec594d482044f41",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Drivers/EhciDxeTegra/ComponentName.c": {
+    "mtime": 1796132179.9383345,
+    "seen": 1798734474.3144412,
+    "ast_hash": "ddcdf73d0f6f44a287f8d4af77a057c1",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Drivers/EhciDxeTegra/ComponentName.h": {
+    "mtime": 1796132179.938688,
+    "seen": 1798734474.3144424,
+    "ast_hash": "abff6e00274ca0082ef80152b4bf31c5",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Drivers/EhciDxeTegra/Ehci.c": {
+    "mtime": 1796132179.938688,
+    "seen": 1798734474.3144436,
+    "ast_hash": "60bf63ae1b6d2ef4d9ece2be059a940a",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Drivers/EhciDxeTegra/Ehci.h": {
+    "mtime": 1796132179.938688,
+    "seen": 1798734474.3144448,
+    "ast_hash": "cd05451cd59c16cb891a658635b9ff78",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Drivers/EhciDxeTegra/EhciDebug.c": {
+    "mtime": 1796132179.9389548,
+    "seen": 1798734474.3144464,
+    "ast_hash": "76ebdd9e68694ba17eac003b9215dfc8",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Drivers/EhciDxeTegra/EhciDebug.h": {
+    "mtime": 1796132179.9389548,
+    "seen": 1798734474.3144476,
+    "ast_hash": "51c42e12afb32a0c5f64613ac66a53c3",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Drivers/EhciDxeTegra/EhciReg.c": {
+    "mtime": 1796132179.9389548,
+    "seen": 1798734474.3144488,
+    "ast_hash": "15da292fe42e617046b7a0395f9ebe2b",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Drivers/EhciDxeTegra/EhciReg.h": {
+    "mtime": 1796132179.9389548,
+    "seen": 1798734474.3144503,
+    "ast_hash": "1c0abc3c7cbd8e0dba0b9e03e9662b5d",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Drivers/EhciDxeTegra/EhciSched.c": {
+    "mtime": 1796132179.9389548,
+    "seen": 1798734474.3144517,
+    "ast_hash": "5ee064cfa79432cbca771f4d7fdc2028",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Drivers/EhciDxeTegra/EhciSched.h": {
+    "mtime": 1796132179.9389548,
+    "seen": 1798734474.314453,
+    "ast_hash": "0fb8aca8aadb285cb5646cf86997f16b",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Drivers/EhciDxeTegra/EhciUrb.c": {
+    "mtime": 1796132179.9389548,
+    "seen": 1798734474.3144543,
+    "ast_hash": "3e2d5b40f0a58e13a19ede25432856de",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Drivers/EhciDxeTegra/EhciUrb.h": {
+    "mtime": 1796132179.9389548,
+    "seen": 1798734474.3144555,
+    "ast_hash": "eef24891685998f5cfe33a26166b7833",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Drivers/EhciDxeTegra/UsbHcMem.c": {
+    "mtime": 1796132179.9399548,
+    "seen": 1798734474.3144572,
+    "ast_hash": "41cfc1c38af91d43e12f4d66ba560b98",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Drivers/EhciDxeTegra/UsbHcMem.h": {
+    "mtime": 1796132179.9399548,
+    "seen": 1798734474.3144584,
+    "ast_hash": "38842166b4f8d2bc13a2dbe39271cbed",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Drivers/EhciPciEmulationDxe/PciEmulation.c": {
+    "mtime": 1796132179.9399548,
+    "seen": 1798734474.3144596,
+    "ast_hash": "180ee5b1627825647d62886bfe23de4b",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Drivers/EhciPciEmulationDxe/TegraUsb.h": {
+    "mtime": 1796132179.9404185,
+    "seen": 1798734474.314461,
+    "ast_hash": "e4443547f1046bc2ac1acc1e89bb756b",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Drivers/FanDxe/FanDxe.c": {
+    "mtime": 1798714626.2728293,
+    "seen": 1798734474.3144622,
+    "ast_hash": "2c7dfc2ddb045ee9dd78b51edd84bc13",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Drivers/GpuHandoffApp/GpuHandoffApp.c": {
+    "mtime": 1796132179.940684,
+    "seen": 1798734474.3144634,
+    "ast_hash": "c8473700e3172a16aa288e5cc37c2748",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Drivers/MouseCursorDxe/MouseCursorDxe.c": {
+    "mtime": 1796132179.940955,
+    "seen": 1798734474.314465,
+    "ast_hash": "92570abbc94c107ed652a896fb962f49",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Drivers/MouseCursorDxe/SwitchMouseCursor.h": {
+    "mtime": 1796132179.940955,
+    "seen": 1798734474.3144662,
+    "ast_hash": "642b67fb447e64db394dd4cfba1b9063",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Drivers/PinMuxDxe/Gpio.c": {
+    "mtime": 1796132179.940955,
+    "seen": 1798734474.314468,
+    "ast_hash": "d847bed3c5e6d334f6578176f3118603",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Drivers/PinMuxDxe/Include/Gpio.h": {
+    "mtime": 1796132179.9413946,
+    "seen": 1798734474.3144693,
+    "ast_hash": "098cd9c0ec72e427c795605a2f5c265f",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Drivers/PinMuxDxe/PinMux.c": {
+    "mtime": 1796132179.9413946,
+    "seen": 1798734474.314471,
+    "ast_hash": "c36924aa7431e3145c2d337e56d63655",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Drivers/PinMuxDxe/Tegra210/Gpio.h": {
+    "mtime": 1796132179.9413946,
+    "seen": 1798734474.3144724,
+    "ast_hash": "686d324020e6a002644620844cb5b0d7",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Drivers/PinMuxDxe/Tegra210/pinmux.c": {
+    "mtime": 1796132179.9415917,
+    "seen": 1798734474.3144736,
+    "ast_hash": "f254fb05c46b4c56f84949f9ed9dfd26",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Drivers/PinMuxDxe/pinmux-common.c": {
+    "mtime": 1798733093.4186785,
+    "seen": 1798734474.3144753,
+    "ast_hash": "145d8884eeddc6ac8ec91409412d477b",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Drivers/PmicDxe/Pmic.c": {
+    "mtime": 1796132179.9415917,
+    "seen": 1798734474.3144765,
+    "ast_hash": "a4865182b8c4a60614614412cd55f78e",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Drivers/PmicDxe/t214/LiteResetDxe.c": {
+    "mtime": 1796132179.9418554,
+    "seen": 1798734474.314478,
+    "ast_hash": "051e61fd221f5c0803aa2ab5d7656e51",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Drivers/SdAutoDxe/SdAutoDxe.c": {
+    "mtime": 1796132179.941976,
+    "seen": 1798734474.314479,
+    "ast_hash": "595eeae09ec67f68695b13450e1871ce",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Drivers/SdMmcDxe/EfiBlkDeviceOp.c": {
+    "mtime": 1798659084.3670764,
+    "seen": 1798734474.3144803,
+    "ast_hash": "392836a8c62f6f211e232941898f8128",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Drivers/SdMmcDxe/Include/EfiProto.h": {
+    "mtime": 1796132179.9423313,
+    "seen": 1798734474.314482,
+    "ast_hash": "b8fc24eb4cf996415da7c2283dc0e1c2",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Drivers/SdMmcDxe/Include/HostOp.h": {
+    "mtime": 1796132179.9424076,
+    "seen": 1798734474.3144832,
+    "ast_hash": "a556a06488e1a6a7add511bced09dde9",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Drivers/SdMmcDxe/Include/SdMmc.h": {
+    "mtime": 1796132179.9424076,
+    "seen": 1798734474.3144846,
+    "ast_hash": "e965b957ae5070df83b6675b07f5e607",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Drivers/SdMmcDxe/Include/TegraMmc.h": {
+    "mtime": 1796132179.9424076,
+    "seen": 1798734474.3144858,
+    "ast_hash": "7db4bd404f2c7cbc698a484104bd7b7b",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Drivers/SdMmcDxe/MmcHostOp.c": {
+    "mtime": 1796132179.9424076,
+    "seen": 1798734474.314487,
+    "ast_hash": "e10b6c906dcd001d120237523674aa52",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Drivers/SdMmcDxe/SdMmc.c": {
+    "mtime": 1796132179.9424076,
+    "seen": 1798734474.3144884,
+    "ast_hash": "a71abb3201447c588c02da3a62ac22a5",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Drivers/SidebandButtonDxe/SidebandButtons.c": {
+    "mtime": 1796132179.943044,
+    "seen": 1798734474.3144896,
+    "ast_hash": "ee2bdecf0f92d263ff5b8a8a010d8d22",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Drivers/SidebandButtonDxe/SwitchSidebandButtons.h": {
+    "mtime": 1796132179.943044,
+    "seen": 1798734474.314491,
+    "ast_hash": "d73e9102fd39693a8cc8e7d97d74c21a",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Drivers/SimpleFbDxe/SimpleFbDxe.c": {
+    "mtime": 1798288017.8766787,
+    "seen": 1798734474.3144927,
+    "ast_hash": "2e35b621a6824a32f098662c6fabfea2",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Drivers/SmBiosTableDxe/ReleaseInfo.h": {
+    "mtime": 1796132179.9433496,
+    "seen": 1798734474.314494,
+    "ast_hash": "1c17a47b15645df366866da6b9aff8b9",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Drivers/SmBiosTableDxe/SmBiosTableDxe.c": {
+    "mtime": 1796132179.9435,
+    "seen": 1798734474.3144953,
+    "ast_hash": "937108586d13954aa692d5d2c1c8c4f0",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Drivers/TouchPanelDxe/Fts4.h": {
+    "mtime": 1796132179.9435,
+    "seen": 1798734474.3144977,
+    "ast_hash": "1f16db2a23ebf373aa0bddf66928f15f",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Drivers/TouchPanelDxe/LiteTouchPower.c": {
+    "mtime": 1796132179.9438863,
+    "seen": 1798734474.3144996,
+    "ast_hash": "6a37945312784c5b4035301d87d639e2",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Drivers/TouchPanelDxe/TouchPanel.c": {
+    "mtime": 1796132179.9438863,
+    "seen": 1798734474.314501,
+    "ast_hash": "b695aee544de309bf673e9cf6f93a793",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Drivers/UsbPowerAuditDxe/UsbPowerAudit.c": {
+    "mtime": 1798714944.6871474,
+    "seen": 1798734474.3145027,
+    "ast_hash": "078cb47757bc8ad35b3470def50b88a1",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Drivers/UsbPowerAuditDxe/WinXAudioOutput.h": {
+    "mtime": 1796132179.9449549,
+    "seen": 1798734474.3145041,
+    "ast_hash": "669bd29de6de85976279a9aceca41cbb",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Drivers/UsbPowerAuditDxe/t214/audio-pads.h": {
+    "mtime": 1796132179.9449549,
+    "seen": 1798734474.3145056,
+    "ast_hash": "b22f25034560064f7c180a3716bf490c",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Drivers/UsbPowerAuditDxe/t214/iowa-clocks.h": {
+    "mtime": 1798369245.5069723,
+    "seen": 1798734474.3145068,
+    "ast_hash": "cc348e9487debc415d25b2c6e9ffb982",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Drivers/UsbPowerAuditDxe/t214/iowa-vbus.h": {
+    "mtime": 1798370438.8860166,
+    "seen": 1798734474.3145082,
+    "ast_hash": "e06225e028a9132cc9f11a03122d3e91",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Drivers/UsbPowerAuditDxe/t214/usb-host.h": {
+    "mtime": 1798370401.939306,
+    "seen": 1798734474.3145096,
+    "ast_hash": "afa2c81afef346ae32bee90641ef91e3",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Drivers/WifiBtApp/PowerState.h": {
+    "mtime": 1796132179.9460669,
+    "seen": 1798734474.3145108,
+    "ast_hash": "6ec9830191ca63f732095e34dffe0ea0",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Drivers/WifiBtApp/TegraUphy.h": {
+    "mtime": 1798360265.4557571,
+    "seen": 1798734474.3145125,
+    "ast_hash": "446e21bbcdffb8e35e574aaf6a4b4e1c",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Drivers/WifiBtApp/WifiBt.c": {
+    "mtime": 1798714994.0835788,
+    "seen": 1798734474.3145137,
+    "ast_hash": "ccf7da99c42e8ea43c2dacdff84fbc28",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Drivers/WifiBtApp/WifiErom.h": {
+    "mtime": 1796132179.9463391,
+    "seen": 1798734474.3145146,
+    "ast_hash": "88699b91c3013a0b8867025d3750dcdd",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Drivers/WifiBtApp/WifiMsgbuf.h": {
+    "mtime": 1796132179.9463391,
+    "seen": 1798734474.314516,
+    "ast_hash": "f264001a34e1b1fc9226e442889c8185",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Drivers/WifiBtApp/WifiNvram.h": {
+    "mtime": 1796132179.9463391,
+    "seen": 1798734474.3145173,
+    "ast_hash": "7085ba5cfb515ab25c5f1d7b01a55b37",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Drivers/WifiBtApp/WifiPciLayout.h": {
+    "mtime": 1796132179.9463391,
+    "seen": 1798734474.3145187,
+    "ast_hash": "9863c3b318566943e82ddb28869eb4c5",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Drivers/WifiBtApp/WifiPcie.h": {
+    "mtime": 1798714994.0844991,
+    "seen": 1798734474.3145201,
+    "ast_hash": "f0dbba9073fcec7d68afe549076a2a48",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Drivers/WifiBtApp/WifiPexStages.h": {
+    "mtime": 1798714994.0841198,
+    "seen": 1798734474.3145213,
+    "ast_hash": "c152de79ff3aa2a42e0f0a779fa7b4fc",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Drivers/WifiBtApp/WifiPrepare.h": {
+    "mtime": 1798657863.9275498,
+    "seen": 1798734474.3145223,
+    "ast_hash": "30434ce8f12ff5d23a463b0132ed6c85",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Drivers/WifiBtApp/WifiPrepareCommon.h": {
+    "mtime": 1796132179.946955,
+    "seen": 1798734474.3145237,
+    "ast_hash": "c9e327e5be5c704da0640b3d87b8dc8a",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Drivers/WifiBtApp/WifiScan.h": {
+    "mtime": 1796132179.946955,
+    "seen": 1798734474.314525,
+    "ast_hash": "81fa5a550ef6080fbbbcfacf900843fb",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Drivers/WifiBtApp/t210/Icosa/Prepare.h": {
+    "mtime": 1796132179.9476497,
+    "seen": 1798734474.3145266,
+    "ast_hash": "25220b85a91c226121f11e7caa7572be",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Drivers/WifiBtApp/t210/Icosa/power.h": {
+    "mtime": 1796132179.9477446,
+    "seen": 1798734474.3145278,
+    "ast_hash": "f4ae9bdccab1a5d7bd2eb30cddb3747f",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Drivers/WifiBtApp/t214/Hoag/Prepare.h": {
+    "mtime": 1798658063.43524,
+    "seen": 1798734474.314529,
+    "ast_hash": "d5a81ad56012974980d692afb593b6ae",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Drivers/WifiBtApp/t214/Hoag/power.h": {
+    "mtime": 1798657863.9276788,
+    "seen": 1798734474.3145301,
+    "ast_hash": "3bcfe8cb5a1b883bbcb0862278dbd273",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Drivers/WifiBtApp/t214/uphy.h": {
+    "mtime": 1796132179.9478877,
+    "seen": 1798734474.3145313,
+    "ast_hash": "5c759fca8a8ccb88c18fb4653a39f87d",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Drivers/WifiBtApp/tests/test-erom.c": {
+    "mtime": 1796132179.9478877,
+    "seen": 1798734474.3145325,
+    "ast_hash": "294cc8acfd28e22571181510f277ae62",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Drivers/WifiBtApp/tests/test-msgbuf.c": {
+    "mtime": 1796132179.947955,
+    "seen": 1798734474.314534,
+    "ast_hash": "bc09d4a0f9d7656f6be31732764fd7ab",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Drivers/WifiBtApp/tests/test-nvram.c": {
+    "mtime": 1796132179.947955,
+    "seen": 1798734474.3145351,
+    "ast_hash": "bf509e0b5e68c3ba4a4b7df5e45b986a",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Drivers/WifiBtApp/tests/test-pci-layout.c": {
+    "mtime": 1796132179.947955,
+    "seen": 1798734474.314536,
+    "ast_hash": "908bb19e14e68a704c4ab09f43dbe599",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Drivers/WifiBtApp/tests/test-power.c": {
+    "mtime": 1796132179.947955,
+    "seen": 1798734474.3145375,
+    "ast_hash": "e59cc655b51806a970635853e9f1ba60",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Drivers/WinbootSpyDxe/WinbootSpyDxe.c": {
+    "mtime": 1796132179.949955,
+    "seen": 1798734474.314539,
+    "ast_hash": "86e96c4c89f97afb53cb204499d7d515",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Drivers/XusbInitApp/XusbInit.c": {
+    "mtime": 1796132179.949955,
+    "seen": 1798734474.3145406,
+    "ast_hash": "89d6143d5d0d4d464b295c9759d185e4",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Drivers/XusbInitApp/XusbPort.h": {
+    "mtime": 1796132179.9505832,
+    "seen": 1798734474.3145418,
+    "ast_hash": "6269a1ba4a48fd30f3843a76c005bdd8",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Drivers/XusbInitApp/XusbSs.h": {
+    "mtime": 1796132179.9505832,
+    "seen": 1798734474.3145432,
+    "ast_hash": "19e234d62bf31c24e7b5973015e8b87d",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Include/Device/Clock.h": {
+    "mtime": 1796132179.9509552,
+    "seen": 1798734474.3145447,
+    "ast_hash": "cf4d28b394d7e9ecc1d84e16b6213e12",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Include/Device/Clock2.h": {
+    "mtime": 1796132179.9511762,
+    "seen": 1798734474.314546,
+    "ast_hash": "1322aca7b4d8ac59e927656ebe6837ef",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Include/Device/Max77620.h": {
+    "mtime": 1796134046.8269608,
+    "seen": 1798734474.3145475,
+    "ast_hash": "c586766ab2d24870b0842260a8dac1de",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Include/Device/MemoryMap.h": {
+    "mtime": 1796134053.2789497,
+    "seen": 1798734474.3145487,
+    "ast_hash": "b67b66ad0e1533174859c71c308f3504",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Include/Device/NvAddressMap.h": {
+    "mtime": 1796132179.9511762,
+    "seen": 1798734474.31455,
+    "ast_hash": "630ae489db7ffae64d54e6fe9768c722",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Include/Device/PinMux.h": {
+    "mtime": 1798733070.5547128,
+    "seen": 1798734474.3145514,
+    "ast_hash": "0e611b3c4bbd3c033a0aecfd302e007e",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Include/Device/Pmc.h": {
+    "mtime": 1796132179.9511762,
+    "seen": 1798734474.3145528,
+    "ast_hash": "c34339ee5704be31293b7a492f712225",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Include/Device/StaticDevices.h": {
+    "mtime": 1796132179.9511762,
+    "seen": 1798734474.3145545,
+    "ast_hash": "5bafac92de84a92c9f5e9ca863a32970",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Include/Device/T210.h": {
+    "mtime": 1796132179.9511762,
+    "seen": 1798734474.3145556,
+    "ast_hash": "6f3eba3b41166c9bde4f31d651dc95b6",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Include/Device/TouchPanel.h": {
+    "mtime": 1796132179.951955,
+    "seen": 1798734474.314557,
+    "ast_hash": "5aa5c0ff21525fe185f85fb60cd46869",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Include/Foundation/Types.h": {
+    "mtime": 1796132179.951955,
+    "seen": 1798734474.3145585,
+    "ast_hash": "b3d5155968db86830380d4d61c6e1cca",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Include/FwReleaseInfo.h": {
+    "mtime": 1796132179.951955,
+    "seen": 1798734474.3145597,
+    "ast_hash": "12610475f42c7f0ffb0d2944f0e0a6d7",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Include/Library/ClockLib.h": {
+    "mtime": 1796132179.951955,
+    "seen": 1798734474.3145611,
+    "ast_hash": "a00f4ecf3b58467f7c42a4254a7eb1f9",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Include/Library/DisplayInitLib.h": {
+    "mtime": 1796132179.9525025,
+    "seen": 1798734474.3145626,
+    "ast_hash": "57cf78b088554eb7a0ed8b0cde89c8da",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Include/Library/EarlyTimerLib.h": {
+    "mtime": 1796132179.9525025,
+    "seen": 1798734474.3145638,
+    "ast_hash": "1428a386e0ef411c23fc57f81ebdf0d2",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Include/Library/GpioLib.h": {
+    "mtime": 1796132179.9525025,
+    "seen": 1798734474.3145652,
+    "ast_hash": "0e468f998a14c4a11420cf050f369b8c",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Include/Library/I2cLib.h": {
+    "mtime": 1796132179.9525025,
+    "seen": 1798734474.3145666,
+    "ast_hash": "06117eb66000078977b41ec71071a2f0",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Include/Library/Max7762xLib.h": {
+    "mtime": 1796134047.8249593,
+    "seen": 1798734474.314568,
+    "ast_hash": "d17033fd259d166851bb521bc583b0f1",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Include/Library/PinmuxLib.h": {
+    "mtime": 1796132179.9525025,
+    "seen": 1798734474.3145692,
+    "ast_hash": "924c4793bae9094cae704f291989816d",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Include/Library/SdMmc.h": {
+    "mtime": 1796132179.9525025,
+    "seen": 1798734474.3145704,
+    "ast_hash": "6dff6c1cd19021bab94515b3a1cf0979",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Include/Library/Utc/BounceBuf.h": {
+    "mtime": 1796132179.952955,
+    "seen": 1798734474.3145719,
+    "ast_hash": "1582219af0a2b3a95b546bd875eb1438",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Include/Library/UtilLib.h": {
+    "mtime": 1796132179.952955,
+    "seen": 1798734474.314573,
+    "ast_hash": "3d252db0c56b51593aa83f355276cf61",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Include/LiteSdTarget.h": {
+    "mtime": 1796132179.952955,
+    "seen": 1798734474.3145742,
+    "ast_hash": "70ad1926d1b020769e737c9be5f92c41",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Include/Protocol/ClockManagement.h": {
+    "mtime": 1796132179.952955,
+    "seen": 1798734474.314576,
+    "ast_hash": "7310232c410d83a7e43b8f98b2837641",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Include/Protocol/PinMux.h": {
+    "mtime": 1796132179.953333,
+    "seen": 1798734474.3145769,
+    "ast_hash": "dee74c7fbd60d88a910de48fbb995d88",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Include/Protocol/Pmic.h": {
+    "mtime": 1796132179.953333,
+    "seen": 1798734474.3145783,
+    "ast_hash": "cc45578893caad232a50130b1031bbf9",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Include/Protocol/UBootClockManagement.h": {
+    "mtime": 1796132179.953333,
+    "seen": 1798734474.3145797,
+    "ast_hash": "6d6703847001f89960c5aed26e3ea5f7",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Include/Protocol/Utc/ClkRst.h": {
+    "mtime": 1796132179.953333,
+    "seen": 1798734474.314581,
+    "ast_hash": "6b7433d9691900cfb9b917521bd2d4a1",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Include/Protocol/Utc/Clock.h": {
+    "mtime": 1796132179.9535604,
+    "seen": 1798734474.3145823,
+    "ast_hash": "de46cf34c04088b9f091711b653c5e85",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Include/Protocol/Utc/Ehci.h": {
+    "mtime": 1796132179.9535604,
+    "seen": 1798734474.3145838,
+    "ast_hash": "0df6459a3e9fc5d9f9b37a3257cc1826",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Include/Protocol/Utc/ErrNo.h": {
+    "mtime": 1796132179.9535604,
+    "seen": 1798734474.314585,
+    "ast_hash": "e7eb28a9bd97a1086618314eb983b3cb",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Include/Protocol/Utc/Gpio.h": {
+    "mtime": 1796132179.9535604,
+    "seen": 1798734474.3145866,
+    "ast_hash": "dd3261fed2f6d10450802f43bf3a6868",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Include/Protocol/Utc/Mmc.h": {
+    "mtime": 1796132179.9535604,
+    "seen": 1798734474.3145878,
+    "ast_hash": "1e65c741cf3953a8b030dea19b8fd312",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Include/Protocol/Utc/PinMux.h": {
+    "mtime": 1796132179.9539552,
+    "seen": 1798734474.3145893,
+    "ast_hash": "786c92c6d54cc5f19fbd537f7181c38c",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Include/Protocol/Utc/Pmc.h": {
+    "mtime": 1796132179.9539552,
+    "seen": 1798734474.3145907,
+    "ast_hash": "271e0de67da577fccc1fe244b8631633",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Include/Protocol/Utc/Tegra.h": {
+    "mtime": 1796132179.9539552,
+    "seen": 1798734474.314592,
+    "ast_hash": "ab3d905a9a5dee6f31a145d6a8524622",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Include/Protocol/Utc/Tegra210/Clock-Tables.h": {
+    "mtime": 1796132179.9539552,
+    "seen": 1798734474.3145933,
+    "ast_hash": "1709fcd044ac3a7a69b5e37c31c32184",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Include/Protocol/Utc/Tegra210/Clock.h": {
+    "mtime": 1796132179.9543493,
+    "seen": 1798734474.3145947,
+    "ast_hash": "8e67ad5d58ffde764fd5d6de38b8c4ff",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Include/Protocol/Utc/Tegra210/PinMux.h": {
+    "mtime": 1796132179.9543493,
+    "seen": 1798734474.3145964,
+    "ast_hash": "845e7c9f5d46727b53453b190031e661",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Include/Protocol/Utc/Tegra210/Sysctl.h": {
+    "mtime": 1796132179.9543493,
+    "seen": 1798734474.3145976,
+    "ast_hash": "f8111f74cb2ab4ecbffa296a1134fa3d",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Include/Protocol/Utc/Tegra210/Tegra.h": {
+    "mtime": 1796132179.9543493,
+    "seen": 1798734474.3145993,
+    "ast_hash": "a9f2ece2538b2700431f2d1f52a4adf1",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Include/Protocol/Utc/TegraUsb.h": {
+    "mtime": 1796132179.9543493,
+    "seen": 1798734474.3146005,
+    "ast_hash": "4d6a13b50bb61b82377df425948786f5",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Include/Protocol/Utc/UBootBlk.h": {
+    "mtime": 1796132179.9543493,
+    "seen": 1798734474.3146017,
+    "ast_hash": "12135be3bb1c869fa1c3d425d2b6a4a6",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Include/Protocol/Utc/Usb.h": {
+    "mtime": 1796132179.9543493,
+    "seen": 1798734474.314603,
+    "ast_hash": "1b4ef257008af965ab09f763dd223440",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Include/Protocol/WinXJoyConInput.h": {
+    "mtime": 1796132179.9543493,
+    "seen": 1798734474.3146045,
+    "ast_hash": "7f485c9aebe3dc37668ea91b8772ce2b",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Include/Resources/FbColor.h": {
+    "mtime": 1796132179.9543493,
+    "seen": 1798734474.3146055,
+    "ast_hash": "239d44c56194326b100732cf280b38dd",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Include/Resources/font5x12.h": {
+    "mtime": 1796132179.9548702,
+    "seen": 1798734474.314607,
+    "ast_hash": "49fa71a43de8991f4105137d3272e254",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Include/Shim/BitOps.h": {
+    "mtime": 1796132179.9548702,
+    "seen": 1798734474.314608,
+    "ast_hash": "75538c650ee9cb03a822d1c2e5b0d29c",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Include/Shim/DebugLib.h": {
+    "mtime": 1796132179.954955,
+    "seen": 1798734474.3146098,
+    "ast_hash": "c0866be93b38530011224a60acfab1f5",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Include/Shim/Kernel.h": {
+    "mtime": 1796132179.954955,
+    "seen": 1798734474.314611,
+    "ast_hash": "533908730938c90d6acc7ed467ff3a65",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Include/Shim/MemAlign.h": {
+    "mtime": 1796132179.954955,
+    "seen": 1798734474.3146143,
+    "ast_hash": "7d8e90a9975ec73e85dad0dc751c0b8d",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Include/Shim/TimerLib.h": {
+    "mtime": 1796132179.954955,
+    "seen": 1798734474.3146155,
+    "ast_hash": "0e524902c60253b1375ff22421c9ff94",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Include/Shim/UBootIo.h": {
+    "mtime": 1796132179.954955,
+    "seen": 1798734474.314617,
+    "ast_hash": "75aace49bce3f2720af606ccef07c1d1",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Include/Tegra214Dfll.h": {
+    "mtime": 1796132179.954955,
+    "seen": 1798734474.314618,
+    "ast_hash": "5af0702bd108a805183bbc2448a9bb9f",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Include/Tegra214Emc.h": {
+    "mtime": 1796132179.954955,
+    "seen": 1798734474.3146193,
+    "ast_hash": "2fd32fe960f8051b21f2169a02aa8ab4",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Include/Tegra214Performance.h": {
+    "mtime": 1796132179.954955,
+    "seen": 1798734474.314621,
+    "ast_hash": "426c56f04c41940c09f7effe8db68919",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Library/BaseDebugLibSerialPort/DebugLib.c": {
+    "mtime": 1796132179.9558296,
+    "seen": 1798734474.3146222,
+    "ast_hash": "6025f26dfd17d04a8269deccdf91ec40",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Library/ClockLib/ClockLib.c": {
+    "mtime": 1796132179.955955,
+    "seen": 1798734474.3146236,
+    "ast_hash": "fac629669c78cf8c58363bb30bc681f3",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Library/ClockLib/ClockLibPrivate.h": {
+    "mtime": 1796132179.955955,
+    "seen": 1798734474.314625,
+    "ast_hash": "b8c6373c2536e8c8b175158a497e1554",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Library/DmaBounceBufferLib/BounceBuf.c": {
+    "mtime": 1796132179.955955,
+    "seen": 1798734474.3146262,
+    "ast_hash": "36787b61482624feef8da0ee8b97cc4f",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Library/EarlyTimerLib/EarlyTimerLib.c": {
+    "mtime": 1796132179.9562714,
+    "seen": 1798734474.3146276,
+    "ast_hash": "0803a5a7788eb5bec325b1e84d062f67",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Library/FbExceptionHandlerLib/AArch64/DefaultExceptionHandler.c": {
+    "mtime": 1796132179.9565358,
+    "seen": 1798734474.3146288,
+    "ast_hash": "297ba0e64d164c1d17141867d45d623b",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Library/FbExceptionHandlerLib/DefaultExceptionHandlerUefi.c": {
+    "mtime": 1796132179.9565358,
+    "seen": 1798734474.31463,
+    "ast_hash": "169c5d9a5e5a77a6bfbe72f23db46a94",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Library/FbExceptionHandlerLib/FbText.c": {
+    "mtime": 1796132179.9569552,
+    "seen": 1798734474.3146317,
+    "ast_hash": "4c9279144f51a12d4ee8ab5284550d40",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Library/GpioLib/GpioLib.c": {
+    "mtime": 1796132179.9569552,
+    "seen": 1798734474.314633,
+    "ast_hash": "6aeeceeeb82eb37fa3dd3a9f2e07c232",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Library/I2cLib/I2cLib.c": {
+    "mtime": 1796132179.9571795,
+    "seen": 1798734474.3146343,
+    "ast_hash": "fd7e089aeac04f96bdc792548cbabd36",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Library/Max77620RealTimeClockLib/Max77620RealTimeClockLib.c": {
+    "mtime": 1796132179.957319,
+    "seen": 1798734474.3146355,
+    "ast_hash": "ab521467e59ea5bc7a747033eb915ab6",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Library/Max7762xPmicLib/Max7762xPmicLib.c": {
+    "mtime": 1796134049.4849563,
+    "seen": 1798734474.3146367,
+    "ast_hash": "00b5b53c9340b09fec7b13545693b1ce",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Library/MemoryInitPeiLib/MemoryInitPeiLib.c": {
+    "mtime": 1796132179.9579551,
+    "seen": 1798734474.3146384,
+    "ast_hash": "5cd733d0c2e4b4d30304c5bb13b8845d",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Library/NintendoSwitchPlatformLib/Switch.c": {
+    "mtime": 1796134052.0999517,
+    "seen": 1798734474.3146393,
+    "ast_hash": "b23c4a321a6c0ba6d6565d6b3c287c80",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Library/NintendoSwitchPlatformLib/SwitchMem.c": {
+    "mtime": 1796132179.958216,
+    "seen": 1798734474.3146405,
+    "ast_hash": "5392c30e385b119862f0afef5d695f12",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Library/PlatformBootManagerLib/GpuHandoff.c": {
+    "mtime": 1796132179.958216,
+    "seen": 1798734474.314642,
+    "ast_hash": "3618e069282580e89b6e09cdaf7afc42",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Library/PlatformBootManagerLib/GpuHandoff.h": {
+    "mtime": 1796132179.9584498,
+    "seen": 1798734474.3146431,
+    "ast_hash": "0d420ce7ecac434986704c5e59903bfb",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Library/PlatformBootManagerLib/LiteGpuI2c.h": {
+    "mtime": 1796132179.9584498,
+    "seen": 1798734474.3146446,
+    "ast_hash": "d49a4f25abe8e589502cbcb9d8b7f43f",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Library/PlatformBootManagerLib/LiteGpuPowerCheck.c": {
+    "mtime": 1796132179.9584498,
+    "seen": 1798734474.3146458,
+    "ast_hash": "d52202b0586819ec9d09c5ac5e132e93",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Library/PlatformBootManagerLib/LiteHomeBoot.c": {
+    "mtime": 1798369224.1767848,
+    "seen": 1798734474.314647,
+    "ast_hash": "34d982809d3efbd98654868dd889dbb4",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Library/PlatformBootManagerLib/LiteSdBoot.c": {
+    "mtime": 1796132179.9584498,
+    "seen": 1798734474.3146484,
+    "ast_hash": "f8ccfce9780d74d3bd5c07bd16f9994e",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Library/PlatformBootManagerLib/PlatformBm.c": {
+    "mtime": 1798657880.1424851,
+    "seen": 1798734474.3146496,
+    "ast_hash": "4a790fd8e6c718d51905c92763a90368",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Library/PlatformBootManagerLib/PlatformBm.h": {
+    "mtime": 1796132179.958955,
+    "seen": 1798734474.3146508,
+    "ast_hash": "28aafd7cabc3eb4de7bbb5a9282c3916",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Library/PlatformBootManagerLib/PrepareWindowsDevice.c": {
+    "mtime": 1798369224.1771996,
+    "seen": 1798734474.3146522,
+    "ast_hash": "47305126ed5485ce559a86e212a4c307",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Library/PlatformBootManagerLib/SwitchBootEntries.c": {
+    "mtime": 1796132179.958955,
+    "seen": 1798734474.3146534,
+    "ast_hash": "01985b869bf8fc9a56e69204e109db6d",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Library/PlatformBootManagerLib/SwitchBootEntries.h": {
+    "mtime": 1796132179.958955,
+    "seen": 1798734474.3146544,
+    "ast_hash": "1299b3e5b87bd56da7079e8e8343f28a",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Library/PlatformBootManagerLib/SwitchBootMenu.c": {
+    "mtime": 1798292585.1412103,
+    "seen": 1798734474.3146558,
+    "ast_hash": "aff4cc21ddacf9fefc7703af54c8bdb4",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Library/PlatformBootManagerLib/SwitchBootMenu.h": {
+    "mtime": 1798369245.5068161,
+    "seen": 1798734474.314657,
+    "ast_hash": "020070fea9f12975225db4c27d1f5ede",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Library/PlatformBootManagerLib/SwitchScreenshot.c": {
+    "mtime": 1796132179.958955,
+    "seen": 1798734474.3146586,
+    "ast_hash": "da79ab9902fa6b36274531c12f9f5379",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Library/PlatformBootManagerLib/SwitchScreenshot.h": {
+    "mtime": 1796132179.958955,
+    "seen": 1798734474.3146598,
+    "ast_hash": "dcdbc9d666c7b6b0c374aa087407d1f8",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Library/PlatformBootManagerLib/SwitchVisuals.c": {
+    "mtime": 1796132179.958955,
+    "seen": 1798734474.314661,
+    "ast_hash": "a9f1babb5c809d2c0a6fdfeedb836008",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Library/PlatformBootManagerLib/SwitchVisuals.h": {
+    "mtime": 1796132179.958955,
+    "seen": 1798734474.3146625,
+    "ast_hash": "29c5e362cd3d7e852cabef820b690637",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Library/PlatformBootManagerLib/WifiPrepareBoot.c": {
+    "mtime": 1796132179.958955,
+    "seen": 1798734474.3146636,
+    "ast_hash": "39083cba19fd712031b342d752d32330",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Library/PlatformBootManagerLib/WinPeGptView.c": {
+    "mtime": 1796132179.9599552,
+    "seen": 1798734474.3146646,
+    "ast_hash": "1bbdedd2a8c8ca8726a1eed6e9dc65e1",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Library/PlatformBootManagerLib/WinPeGptView.h": {
+    "mtime": 1796132179.9599552,
+    "seen": 1798734474.314666,
+    "ast_hash": "24917b6aa93ee95fdeda0fed673ef713",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Library/Tegra8250SerialPortLib/Serial.h": {
+    "mtime": 1796134050.6629543,
+    "seen": 1798734474.3146672,
+    "ast_hash": "4db1f1b1012f94adb8ed8854cd7f8257",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Library/Tegra8250SerialPortLib/Tegra8250SerialPortLib.c": {
+    "mtime": 1796134066.7349267,
+    "seen": 1798734474.3146687,
+    "ast_hash": "52cc483e293b9db394e057624f121580",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Library/UtilLib/UtilLib.c": {
+    "mtime": 1796132179.9602647,
+    "seen": 1798734474.31467,
+    "ast_hash": "934398a85736df7090ae8cb703e9683a",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Library/VirtualRealTimeClockLib/VirtualRealTimeClockLib.c": {
+    "mtime": 1796132179.9604769,
+    "seen": 1798734474.3146713,
+    "ast_hash": "47748fe9f10437b85e9a339d757fbdf9",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/LiteSdTest/LiteSdTest.c": {
+    "mtime": 1796132179.9607122,
+    "seen": 1798734474.3146727,
+    "ast_hash": "f5294c1b8ac70c1524285ee3b891026e",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/LiteTouch/build-check.sh": {
+    "mtime": 1796132179.9609551,
+    "seen": 1798734474.314674,
+    "ast_hash": "7efb678077b6398c5abc2cb50456f6d7",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/LiteTouch/build-drivers.sh": {
+    "mtime": 1796132179.9609551,
+    "seen": 1798734474.3146749,
+    "ast_hash": "45abc1302215ae3308d7bd3caee6c226",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/LiteTouch/tests/test-ftm4.py": {
+    "mtime": 1796132179.9615102,
+    "seen": 1798734474.3146763,
+    "ast_hash": "4de4948677f571f20aa045b6edf4c480",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/LiteTouch/touch-check.c": {
+    "mtime": 1796132179.9615102,
+    "seen": 1798734474.3146775,
+    "ast_hash": "1d05b1b2cbbb685c7fca60eff6dfd3d8",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Platforms/Switch/BoardProfile.h": {
+    "mtime": 1796132179.9633663,
+    "seen": 1798734474.3146791,
+    "ast_hash": "7a5b88eaaec9d51319a949b22eeebf0e",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Platforms/Switch/SwitchBoardDetect.h": {
+    "mtime": 1796133954.513933,
+    "seen": 1798734474.3146803,
+    "ast_hash": "d319d1b1999f796f31c0c60c33ede4ec",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Platforms/Switch/t210/Icosa/BoardProfile.h": {
+    "mtime": 1796132179.9635851,
+    "seen": 1798734474.3146815,
+    "ast_hash": "39fc19c1f83177a974fbaca51cd083b4",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Platforms/Switch/t214/Aula/BoardProfile.h": {
+    "mtime": 1796132179.9638007,
+    "seen": 1798734474.314683,
+    "ast_hash": "bb4b128f60e695ddcf23448aee6bf91e",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Platforms/Switch/t214/Hoag/BoardProfile.h": {
+    "mtime": 1796132179.9639866,
+    "seen": 1798734474.3146842,
+    "ast_hash": "05b32ae46205852c4bb7c401212228c5",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Platforms/Switch/t214/Iowa/BoardProfile.h": {
+    "mtime": 1796132179.9639866,
+    "seen": 1798734474.3146853,
+    "ast_hash": "896d6b0015ab52fbd79a562989f467f8",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/PrePi/AArch64/ArchPrePi.c": {
+    "mtime": 1796134363.2574174,
+    "seen": 1798734474.3146868,
+    "ast_hash": "6dcca43257b96c287fe12fda8711e7ee",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/PrePi/MainUniCore.c": {
+    "mtime": 1796132179.9642496,
+    "seen": 1798734474.3146882,
+    "ast_hash": "09dfc48c0544201070fcab7cb7e0e0e9",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/PrePi/PrePi.c": {
+    "mtime": 1796132179.9642496,
+    "seen": 1798734474.3146896,
+    "ast_hash": "c67e5ade4e77ce4f5e7c89bbeb3fb3ed",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/PrePi/PrePi.h": {
+    "mtime": 1796132179.9642496,
+    "seen": 1798734474.314691,
+    "ast_hash": "c5bfc25ce425ebfd698e00f20b8656df",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Tools/LitePerformanceCheck/Install-GpuTest.ps1": {
+    "mtime": 1796132179.9654028,
+    "seen": 1798734474.3146923,
+    "ast_hash": "2d0e7cadd7ffc673720d762706d1f584",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Tools/LitePerformanceCheck/Trace-LockHang.ps1": {
+    "mtime": 1796132179.9654028,
+    "seen": 1798734474.3146937,
+    "ast_hash": "8553d402c29e4379515005e8d2ca6217",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Tools/LitePerformanceCheck/build.sh": {
+    "mtime": 1796132179.9654028,
+    "seen": 1798734474.314695,
+    "ast_hash": "75201b6fa12236ce8badf5be462e092f",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Tools/LitePerformanceCheck/gpu-pass.h": {
+    "mtime": 1796132179.9654028,
+    "seen": 1798734474.314696,
+    "ast_hash": "ab0a0edce8d73dfb09a725a712bbf5d2",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Tools/LitePerformanceCheck/performance-check.c": {
+    "mtime": 1796132179.9654028,
+    "seen": 1798734474.3146975,
+    "ast_hash": "908319648ec9b5953bffe9b5f00e4fe4",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Tools/LitePerformanceCheck/stage-gpu-test.py": {
+    "mtime": 1796132179.9654028,
+    "seen": 1798734474.3146987,
+    "ast_hash": "6e5e02b495fb8da4b442711272f92fdd",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Tools/LitePerformanceCheck/tests/test-gpu-json.c": {
+    "mtime": 1796132179.9659553,
+    "seen": 1798734474.3147001,
+    "ast_hash": "1453be022398a8c820bd4dc85da5d644",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Tools/LitePerformanceCheck/tests/test-gpu-pass.c": {
+    "mtime": 1796132179.9661455,
+    "seen": 1798734474.3147016,
+    "ast_hash": "c4311b2ff92e73c6790a2d90a94da2b0",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Tools/LitePerformanceCheck/trace-export.c": {
+    "mtime": 1796132179.9661455,
+    "seen": 1798734474.3147027,
+    "ast_hash": "e3add07e9aa4243ea182d1fa0303aca7",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Tools/PsModules/elf.psm1": {
+    "mtime": 1796132179.9661455,
+    "seen": 1798734474.3147044,
+    "ast_hash": "adafbdbc0ec667ace2eb0cc8058f770f",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Tools/PsModules/redirector.psm1": {
+    "mtime": 1796132179.9663904,
+    "seen": 1798734474.3147054,
+    "ast_hash": "9bf96f70d63bd23709ce635546a62cc5",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Tools/add-dfll-to-override.py": {
+    "mtime": 1796132179.9663904,
+    "seen": 1798734474.3147068,
+    "ast_hash": "8ce11c610d594621d5ea43b3e31d9535",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Tools/build-efifs-extras.sh": {
+    "mtime": 1796132179.9663904,
+    "seen": 1798734474.3147078,
+    "ast_hash": "bfdb510cf9c4fddbd76868317b9f7be0",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Tools/build-full.sh": {
+    "mtime": 1798659104.2138364,
+    "seen": 1798734474.314709,
+    "ast_hash": "c80c3d83c75163be49266e5ad3fca5d9",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Tools/build-grub.sh": {
+    "mtime": 1796132179.9663904,
+    "seen": 1798734474.3147104,
+    "ast_hash": "1df928780f2d00937ed6623cf5ae4061",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Tools/build-latest.sh": {
+    "mtime": 1796132179.9663904,
+    "seen": 1798734474.3147118,
+    "ast_hash": "9533faf7711cdcc2cc13752a12627c6c",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Tools/build-t214-atf.py": {
+    "mtime": 1796132179.9663904,
+    "seen": 1798734474.314713,
+    "ast_hash": "33b8c947be2b37700983d3c1e7b58dfb",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Tools/build-woa.sh": {
+    "mtime": 1798659104.213708,
+    "seen": 1798734474.3147144,
+    "ast_hash": "9f423037cbee0661f8b5ccda592db676",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Tools/build.sh": {
+    "mtime": 1796132179.9663904,
+    "seen": 1798734474.3147156,
+    "ast_hash": "9afe321eb3519dc37636fd4dd7905e71",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Tools/edk2-build.ps1": {
+    "mtime": 1796132179.9663904,
+    "seen": 1798734474.3147168,
+    "ast_hash": "448a33c3ee03b84507e91801bbd1bc7a",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Tools/host-tests/fbtext/run.sh": {
+    "mtime": 1796132179.9670973,
+    "seen": 1798734474.3147182,
+    "ast_hash": "89e74838469fc355ddcd293bdbd488f2",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Tools/host-tests/fbtext/shim/Library/BaseLib.h": {
+    "mtime": 1796132179.9671838,
+    "seen": 1798734474.3147192,
+    "ast_hash": "68b329da9893e34099c7d8ad5cb9c940",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Tools/host-tests/fbtext/shim/Library/CacheMaintenanceLib.h": {
+    "mtime": 1796132179.9673464,
+    "seen": 1798734474.3147206,
+    "ast_hash": "3ddb06d2ae7a5dd3262b50d0aa37dacd",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Tools/host-tests/fbtext/shim/Library/PcdLib.h": {
+    "mtime": 1796132179.9673464,
+    "seen": 1798734474.3147218,
+    "ast_hash": "68b329da9893e34099c7d8ad5cb9c940",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Tools/host-tests/fbtext/shim/Library/PrintLib.h": {
+    "mtime": 1796132179.9673464,
+    "seen": 1798734474.3147233,
+    "ast_hash": "9a24cfe59fc8e90b82b9b9aab88aa745",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Tools/host-tests/fbtext/shim/Library/SerialPortLib.h": {
+    "mtime": 1796132179.9673464,
+    "seen": 1798734474.314725,
+    "ast_hash": "f7d5c76f3de7171a73423724ae180be6",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Tools/host-tests/fbtext/shim/Uefi.h": {
+    "mtime": 1796132179.9673464,
+    "seen": 1798734474.3147264,
+    "ast_hash": "1382b5af2facc6c42631b5a3e24bb218",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Tools/host-tests/fbtext/t.c": {
+    "mtime": 1796132179.9673464,
+    "seen": 1798734474.3147278,
+    "ast_hash": "fda82f8c856d838cae89689eb9942ac4",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Tools/host-tests/gpu-handoff/run.sh": {
+    "mtime": 1796132179.9673464,
+    "seen": 1798734474.3147292,
+    "ast_hash": "741d470ae5f4cc8a0c05bb824d417d0c",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Tools/host-tests/gpu-handoff/test.c": {
+    "mtime": 1796132179.96794,
+    "seen": 1798734474.3147304,
+    "ast_hash": "4ab9d7282e2490320130250c3fac0b4f",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Tools/host-tests/gpu-i2c/run.sh": {
+    "mtime": 1796132179.9679554,
+    "seen": 1798734474.3147318,
+    "ast_hash": "bbca2928841df7a5bc56fac64a3f263a",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Tools/host-tests/gpu-i2c/test.c": {
+    "mtime": 1796132179.968106,
+    "seen": 1798734474.314733,
+    "ast_hash": "15f3b53d1a5fc3138e60ea9cdcc4f6ce",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Tools/host-tests/mousecursor/run.sh": {
+    "mtime": 1798297450.9909675,
+    "seen": 1798734474.3147342,
+    "ast_hash": "b08965ca1b4ac2f901b435becfd7f030",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Tools/host-tests/mousecursor/shim/Library/BaseMemoryLib.h": {
+    "mtime": 1796132179.96823,
+    "seen": 1798734474.3147357,
+    "ast_hash": "bc57936a1535bd4553e57439d0733b13",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Tools/host-tests/mousecursor/shim/Library/DebugLib.h": {
+    "mtime": 1796132179.9683244,
+    "seen": 1798734474.314737,
+    "ast_hash": "2c5b8eb33cfad260ed766664d6398879",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Tools/host-tests/mousecursor/shim/Library/DevicePathLib.h": {
+    "mtime": 1798297450.9879675,
+    "seen": 1798734474.3147385,
+    "ast_hash": "f19ffa8a6a359112d4228c360ec7cb49",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Tools/host-tests/mousecursor/shim/Library/MemoryAllocationLib.h": {
+    "mtime": 1796132179.9683244,
+    "seen": 1798734474.3147397,
+    "ast_hash": "52b4e797c61a4143d1a3caa8631264f1",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Tools/host-tests/mousecursor/shim/Library/UefiBootServicesTableLib.h": {
+    "mtime": 1796132179.9683244,
+    "seen": 1798734474.314741,
+    "ast_hash": "68b329da9893e34099c7d8ad5cb9c940",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Tools/host-tests/mousecursor/shim/Protocol/DevicePath.h": {
+    "mtime": 1798297450.9859674,
+    "seen": 1798734474.3147423,
+    "ast_hash": "f461b315c12afcd8756fe5dac7b66fd1",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Tools/host-tests/mousecursor/shim/Protocol/GraphicsOutput.h": {
+    "mtime": 1796132179.9683244,
+    "seen": 1798734474.3147435,
+    "ast_hash": "5f5332e2233318102ea9c5f9ba32f99d",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Tools/host-tests/mousecursor/shim/Protocol/SimplePointer.h": {
+    "mtime": 1796132179.96852,
+    "seen": 1798734474.314745,
+    "ast_hash": "45042f02e5c1b805d5b4ad4af86ca926",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Tools/host-tests/mousecursor/shim/Uefi.h": {
+    "mtime": 1796132179.96852,
+    "seen": 1798734474.3147461,
+    "ast_hash": "f781bd028dd0473f760136c8ecf209ff",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Tools/host-tests/mousecursor/t.c": {
+    "mtime": 1798297451.0080438,
+    "seen": 1798734474.3147473,
+    "ast_hash": "6f4de2eb2e61c053b6dc8d23cb3c5cfc",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Tools/make-bl33.py": {
+    "mtime": 1798659084.36756,
+    "seen": 1798734474.3147488,
+    "ast_hash": "fe0a318ac98be8bf9fb5c9370adf1ecd",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Tools/run-build.sh": {
+    "mtime": 1796132179.96852,
+    "seen": 1798734474.31475,
+    "ast_hash": "96045d6ded9ae24d12d5a383b4b07bf4",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Tools/setup_efifs.sh": {
+    "mtime": 1796132179.96852,
+    "seen": 1798734474.3147516,
+    "ast_hash": "fccd5ce479f902a2ff6e55eaa010b9e1",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Tools/test-fan-trace/compare.py": {
+    "mtime": 1798389089.86359,
+    "seen": 1798734474.314753,
+    "ast_hash": "9aeed6c82a838fc53b6863b9923168ce",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Tools/test-fan-trace/main_fan.cpp": {
+    "mtime": 1796132179.9689553,
+    "seen": 1798734474.3147542,
+    "ast_hash": "7a3653bb543e92bd4a6bcc9d95553c14",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Tools/test-fan-trace/main_hekate.cpp": {
+    "mtime": 1796132179.9689553,
+    "seen": 1798734474.3147557,
+    "ast_hash": "9b343a0fbd46df7ab505f492bef3ebfa",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Tools/test-fan-trace/mutation-test.py": {
+    "mtime": 1796132179.9689553,
+    "seen": 1798734474.3147569,
+    "ast_hash": "0ea29f8d8d75fdcfe3c35a313d0df7a5",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Tools/test-fan-trace/regmodel.cpp": {
+    "mtime": 1796132179.9689553,
+    "seen": 1798734474.314758,
+    "ast_hash": "510105eb9cc6adbb14f25624c04b2e26",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Tools/test-fan-trace/run.sh": {
+    "mtime": 1798389089.863383,
+    "seen": 1798734474.3147593,
+    "ast_hash": "71d4ec285a6221256d1ddb20d531742e",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Tools/test-fan-trace/shim/common/regmodel.hpp": {
+    "mtime": 1796132179.96941,
+    "seen": 1798734474.3147607,
+    "ast_hash": "b58b1d8174624208cbe70cc2b5a29776",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Tools/test-fan-trace/shim/common/scenario.hpp": {
+    "mtime": 1796132179.9694867,
+    "seen": 1798734474.3147624,
+    "ast_hash": "aa6c1c205ddcef3de99ef58763720476",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Tools/test-fan-trace/shim/edk2/Foundation/Types.h": {
+    "mtime": 1796132179.9695556,
+    "seen": 1798734474.3147635,
+    "ast_hash": "2ae5ace3f125f7d93431f37cf2336a3f",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Tools/test-fan-trace/shim/edk2/Library/ArmLib.h": {
+    "mtime": 1796132179.9695556,
+    "seen": 1798734474.314765,
+    "ast_hash": "b5ad224e236fc4a36c19d3cfb71bb8da",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Tools/test-fan-trace/shim/edk2/Library/BaseLib.h": {
+    "mtime": 1796132179.9696913,
+    "seen": 1798734474.3147664,
+    "ast_hash": "b5ad224e236fc4a36c19d3cfb71bb8da",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Tools/test-fan-trace/shim/edk2/Library/CacheMaintenanceLib.h": {
+    "mtime": 1796132179.9696913,
+    "seen": 1798734474.3147676,
+    "ast_hash": "b5ad224e236fc4a36c19d3cfb71bb8da",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Tools/test-fan-trace/shim/edk2/Library/DebugLib.h": {
+    "mtime": 1796132179.9696913,
+    "seen": 1798734474.3147688,
+    "ast_hash": "235137b3266bc0c73a9431ff7471d858",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Tools/test-fan-trace/shim/edk2/Library/EarlyTimerLib.h": {
+    "mtime": 1796132179.9696913,
+    "seen": 1798734474.3147702,
+    "ast_hash": "b5ad224e236fc4a36c19d3cfb71bb8da",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Tools/test-fan-trace/shim/edk2/Library/HobLib.h": {
+    "mtime": 1796132179.9696913,
+    "seen": 1798734474.3147714,
+    "ast_hash": "b5ad224e236fc4a36c19d3cfb71bb8da",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Tools/test-fan-trace/shim/edk2/Library/PcdLib.h": {
+    "mtime": 1796132179.9696913,
+    "seen": 1798734474.3147728,
+    "ast_hash": "20279302cb6b1fbc39390eaccd4758ad",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Tools/test-fan-trace/shim/edk2/Library/UefiBootServicesTableLib.h": {
+    "mtime": 1796132179.9696913,
+    "seen": 1798734474.3147743,
+    "ast_hash": "126195a42e222940677667dca7ad464c",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Tools/test-fan-trace/shim/edk2/PiDxe.h": {
+    "mtime": 1796132179.9696913,
+    "seen": 1798734474.3147755,
+    "ast_hash": "7840193c56cafbe02a8643b97bda1ce1",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Tools/test-fan-trace/shim/edk2/Uefi.h": {
+    "mtime": 1796132179.9696913,
+    "seen": 1798734474.314777,
+    "ast_hash": "ccc874c54e7e72e93ee2e2ddf4132d1f",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Tools/test-fan-trace/shim/hekate/soc/bpmp.h": {
+    "mtime": 1796132179.9700584,
+    "seen": 1798734474.314778,
+    "ast_hash": "b5ad224e236fc4a36c19d3cfb71bb8da",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Tools/test-fan-trace/shim/hekate/soc/clock.h": {
+    "mtime": 1796132179.9701195,
+    "seen": 1798734474.31478,
+    "ast_hash": "4038f9f58c5b9edfb01f523a2afd0074",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Tools/test-fan-trace/shim/hekate/soc/fuse.h": {
+    "mtime": 1796132179.9701195,
+    "seen": 1798734474.3147814,
+    "ast_hash": "33944d3b9da7f2006a66a394b025d9b7",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Tools/test-fan-trace/shim/hekate/soc/hw_init.h": {
+    "mtime": 1796132179.9701195,
+    "seen": 1798734474.3147826,
+    "ast_hash": "bdb0293ba3a336a581eddd4a9c590941",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Tools/test-fan-trace/shim/hekate/soc/timer.h": {
+    "mtime": 1796132179.9701195,
+    "seen": 1798734474.314784,
+    "ast_hash": "073f29b369e88fad0bdba23d7f6b70d4",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Tools/test-fan-trace/shim/hekate/utils/types.h": {
+    "mtime": 1796132179.9701195,
+    "seen": 1798734474.3147855,
+    "ast_hash": "2e7aaea453ed13a699cddfff176efee0",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Tools/test-rtc/baremetal/main.c": {
+    "mtime": 1796132179.9704218,
+    "seen": 1798734474.3147871,
+    "ast_hash": "23f4801c5643683643e0a762f8bc2f02",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Tools/test-rtc/baremetal/qemu-run.py": {
+    "mtime": 1796132179.9704218,
+    "seen": 1798734474.3147883,
+    "ast_hash": "b2a0b3f4959573775a8be5b36fc2de44",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Tools/test-rtc/baremetal/shim/Library/ArmGenericTimerCounterLib.h": {
+    "mtime": 1796132179.970693,
+    "seen": 1798734474.3147895,
+    "ast_hash": "0b92ec7547e44c834d3730648fe0dadc",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Tools/test-rtc/baremetal/shim/Library/BaseLib.h": {
+    "mtime": 1796132179.9708374,
+    "seen": 1798734474.314791,
+    "ast_hash": "147e5eb588272cbf384143b95a8a5a2c",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Tools/test-rtc/baremetal/shim/Library/DebugLib.h": {
+    "mtime": 1796132179.9708374,
+    "seen": 1798734474.3147922,
+    "ast_hash": "1bcebc86e47d7eed478ca6d5928f930d",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Tools/test-rtc/baremetal/shim/Library/IoLib.h": {
+    "mtime": 1796132179.9708374,
+    "seen": 1798734474.3147938,
+    "ast_hash": "147e5eb588272cbf384143b95a8a5a2c",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Tools/test-rtc/baremetal/shim/Library/RealTimeClockLib.h": {
+    "mtime": 1796132179.9708374,
+    "seen": 1798734474.314795,
+    "ast_hash": "147e5eb588272cbf384143b95a8a5a2c",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Tools/test-rtc/baremetal/shim/Library/TimerLib.h": {
+    "mtime": 1796132179.9708374,
+    "seen": 1798734474.3147962,
+    "ast_hash": "80e0ec2aee78aa9ac70f68dccb3ec64a",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Tools/test-rtc/baremetal/shim/PiDxe.h": {
+    "mtime": 1796132179.9709554,
+    "seen": 1798734474.3147979,
+    "ast_hash": "e625942271db25b3c58c08632721f3c7",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Tools/test-rtc/check.py": {
+    "mtime": 1796132179.9709554,
+    "seen": 1798734474.314799,
+    "ast_hash": "0e8e8810c1fbede5fbd0be594c376f5e",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Tools/test-rtc/run-qemu.sh": {
+    "mtime": 1796132179.9709554,
+    "seen": 1798734474.3148007,
+    "ast_hash": "2172ba74dffb39e4cf65b1069cd9002e",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Tools/test-rtc/run.sh": {
+    "mtime": 1796132179.9709554,
+    "seen": 1798734474.3148022,
+    "ast_hash": "a8111ca15922766c8cb3f4084cb21977",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Tools/test-rtc/shim/Library/ArmGenericTimerCounterLib.h": {
+    "mtime": 1796132179.971328,
+    "seen": 1798734474.3148034,
+    "ast_hash": "0b92ec7547e44c834d3730648fe0dadc",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Tools/test-rtc/shim/Library/BaseLib.h": {
+    "mtime": 1796132179.971413,
+    "seen": 1798734474.3148048,
+    "ast_hash": "147e5eb588272cbf384143b95a8a5a2c",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Tools/test-rtc/shim/Library/DebugLib.h": {
+    "mtime": 1796132179.971413,
+    "seen": 1798734474.314806,
+    "ast_hash": "6cf2e23e8a606cf1dee21f86ac7e06d3",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Tools/test-rtc/shim/Library/IoLib.h": {
+    "mtime": 1796132179.971413,
+    "seen": 1798734474.3148074,
+    "ast_hash": "147e5eb588272cbf384143b95a8a5a2c",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Tools/test-rtc/shim/Library/RealTimeClockLib.h": {
+    "mtime": 1796132179.971413,
+    "seen": 1798734474.3148088,
+    "ast_hash": "147e5eb588272cbf384143b95a8a5a2c",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Tools/test-rtc/shim/Library/TimerLib.h": {
+    "mtime": 1796132179.971413,
+    "seen": 1798734474.31481,
+    "ast_hash": "80e0ec2aee78aa9ac70f68dccb3ec64a",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Tools/test-rtc/shim/PiDxe.h": {
+    "mtime": 1796132179.971413,
+    "seen": 1798734474.3148115,
+    "ast_hash": "e625942271db25b3c58c08632721f3c7",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Tools/test-rtc/test_rtc.c": {
+    "mtime": 1796132179.971413,
+    "seen": 1798734474.3148127,
+    "ast_hash": "aed0a797d76fe15fea67869b93eb6efb",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Tools/test-t214-pmic.py": {
+    "mtime": 1796132179.971413,
+    "seen": 1798734474.3148139,
+    "ast_hash": "e7a87c8f1e0895c44d8c66abb9b14b64",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/WindowsDrivers/t214/Hoag/app/Shared/ReleaseClient.cs": {
+    "mtime": 1796132179.9926987,
+    "seen": 1798734474.3148153,
+    "ast_hash": "4e2de871fca6c356c6089f7f58d6469e",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/WindowsDrivers/t214/Hoag/app/SwitchCenter/src/AutoScreen.cs": {
+    "mtime": 1796132179.9928193,
+    "seen": 1798734474.3148167,
+    "ast_hash": "efa35cc7be23305dcbe2641d06a3ff90",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/WindowsDrivers/t214/Hoag/app/SwitchCenter/src/Devices.cs": {
+    "mtime": 1796132179.992919,
+    "seen": 1798734474.3148184,
+    "ast_hash": "16adaef81e2e79a0ee50c929349c2d18",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/WindowsDrivers/t214/Hoag/app/SwitchCenter/src/Lang.cs": {
+    "mtime": 1796132179.9929557,
+    "seen": 1798734474.3148196,
+    "ast_hash": "24164404edba1cbe9f1842dc388b249b",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/WindowsDrivers/t214/Hoag/app/SwitchCenter/src/MainForm.cs": {
+    "mtime": 1796132179.9929557,
+    "seen": 1798734474.314821,
+    "ast_hash": "f536066f4a69b7940f279baffda1eb99",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/WindowsDrivers/t214/Hoag/app/SwitchCenter/src/Program.cs": {
+    "mtime": 1796132179.9929557,
+    "seen": 1798734474.3148224,
+    "ast_hash": "51767be82615a9253f1c4fd79bb2f8d5",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/WindowsDrivers/t214/Hoag/app/SwitchCenter/src/SwitchCenter.csproj": {
+    "mtime": 1796132179.9929557,
+    "seen": 1798734474.3148236,
+    "ast_hash": "14f569dddefa69c1e0d016d9facd84d9",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/WindowsDrivers/t214/Hoag/app/SwitchCenter/src/SystemInfo.cs": {
+    "mtime": 1796132179.9929557,
+    "seen": 1798734474.314825,
+    "ast_hash": "c5cdc6c181a9736fe8e719486524ed7b",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/WindowsDrivers/t214/Hoag/app/SwitchCenter/src/TrayApp.cs": {
+    "mtime": 1796132179.9929557,
+    "seen": 1798734474.3148265,
+    "ast_hash": "1a6afab3c649b5ad96025ff7eb7642a6",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/WindowsDrivers/t214/Hoag/app/SwitchCenter/src/Updater.cs": {
+    "mtime": 1796132179.9929557,
+    "seen": 1798734474.3148277,
+    "ast_hash": "d8ae64171d73ccc6c3b842b20244c84e",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/WindowsDrivers/t214/Hoag/app/SwitchPatcher/src/Disks.cs": {
+    "mtime": 1796132179.993671,
+    "seen": 1798734474.314829,
+    "ast_hash": "1b04e66ae0fa0b68bfd73de4770852a5",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/WindowsDrivers/t214/Hoag/app/SwitchPatcher/src/MainForm.cs": {
+    "mtime": 1796132179.9937654,
+    "seen": 1798734474.3148305,
+    "ast_hash": "4aaae7a1bbc215a2cc0e42c329cb85ff",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/WindowsDrivers/t214/Hoag/app/SwitchPatcher/src/Offline.cs": {
+    "mtime": 1796132179.9937654,
+    "seen": 1798734474.314832,
+    "ast_hash": "b8cdf2bcd737abef3873621ea9ecd038",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/WindowsDrivers/t214/Hoag/app/SwitchPatcher/src/Patcher.cs": {
+    "mtime": 1796132179.9939559,
+    "seen": 1798734474.3148332,
+    "ast_hash": "d4799f5deb64060cc43c0ff5ad386c61",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/WindowsDrivers/t214/Hoag/app/SwitchPatcher/src/Program.cs": {
+    "mtime": 1796132179.9939559,
+    "seen": 1798734474.3148344,
+    "ast_hash": "7f2106e98a22319ca72b2183a2d6b4fd",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/WindowsDrivers/t214/Hoag/app/SwitchPatcher/src/SwitchPatcher.csproj": {
+    "mtime": 1796132179.9939559,
+    "seen": 1798734474.314836,
+    "ast_hash": "4bac85663343a481a2bcc8c61f257737",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/WindowsDrivers/t214/Hoag/app/SwitchPatcher/src/Tools.cs": {
+    "mtime": 1796132179.9939559,
+    "seen": 1798734474.3148375,
+    "ast_hash": "91d2cd848e4e65c7c4b0200cd3209efd",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/WindowsDrivers/t214/Hoag/docs/hdh001/build-check.sh": {
+    "mtime": 1796132179.9945583,
+    "seen": 1798734474.314839,
+    "ast_hash": "7efb678077b6398c5abc2cb50456f6d7",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/WindowsDrivers/t214/Hoag/docs/hdh001/build-drivers.sh": {
+    "mtime": 1796132179.9945583,
+    "seen": 1798734474.31484,
+    "ast_hash": "46838f021c680e380266953d69a1021c",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/WindowsDrivers/t214/Hoag/docs/hdh001/tests/test-ftm4.py": {
+    "mtime": 1796132179.9948726,
+    "seen": 1798734474.3148458,
+    "ast_hash": "a0bc2674f8ca3a6d3aee67ea3e585955",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/WindowsDrivers/t214/Hoag/docs/hdh001/touch-check.c": {
+    "mtime": 1796132179.9948726,
+    "seen": 1798734474.3148472,
+    "ast_hash": "1d05b1b2cbbb685c7fca60eff6dfd3d8",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/WindowsDrivers/t214/Hoag/drivers/SwitchWifi/core/WifiErom.h": {
+    "mtime": 1796132179.9978547,
+    "seen": 1798734474.3148484,
+    "ast_hash": "8713a7fbc31a7f85a6b70fed749e9618",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/WindowsDrivers/t214/Hoag/drivers/SwitchWifi/core/WifiEscan.h": {
+    "mtime": 1796132179.9978547,
+    "seen": 1798734474.31485,
+    "ast_hash": "26622a488ecd4096c66904d0d070af6d",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/WindowsDrivers/t214/Hoag/drivers/SwitchWifi/core/WifiNvram.h": {
+    "mtime": 1796132179.9978547,
+    "seen": 1798734474.3148515,
+    "ast_hash": "0749dfdf61ffd9ef9ee3b98f7f387948",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/WindowsDrivers/t214/Hoag/drivers/SwitchWifi/core/msgbuf_control.c": {
+    "mtime": 1796132179.9979558,
+    "seen": 1798734474.314853,
+    "ast_hash": "da91d9b803010674bde07f67fd5b668c",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/WindowsDrivers/t214/Hoag/drivers/SwitchWifi/core/msgbuf_control.h": {
+    "mtime": 1796132179.9979558,
+    "seen": 1798734474.3148541,
+    "ast_hash": "24e1497395552090d3007f7b33caaec0",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/WindowsDrivers/t214/Hoag/drivers/SwitchWifi/core/msgbuf_data.c": {
+    "mtime": 1796132179.9979558,
+    "seen": 1798734474.3148553,
+    "ast_hash": "52154c86175dd88a3acffe7c5bb9df15",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/WindowsDrivers/t214/Hoag/drivers/SwitchWifi/core/msgbuf_data.h": {
+    "mtime": 1796132179.9979558,
+    "seen": 1798734474.314857,
+    "ast_hash": "07e8e6dbafbb14043ac691273d181a7e",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/WindowsDrivers/t214/Hoag/drivers/SwitchWifi/core/msgbuf_ring.c": {
+    "mtime": 1796132179.9979558,
+    "seen": 1798734474.3148582,
+    "ast_hash": "abab4d636bd72510b631ba5182f61179",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/WindowsDrivers/t214/Hoag/drivers/SwitchWifi/core/msgbuf_ring.h": {
+    "mtime": 1796132179.9979558,
+    "seen": 1798734474.3148596,
+    "ast_hash": "b02e0acf59039bcf40cf0bc71bc0a974",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/WindowsDrivers/t214/Hoag/drivers/SwitchWifi/core/pci_intx.c": {
+    "mtime": 1796132179.9979558,
+    "seen": 1798734474.3148608,
+    "ast_hash": "5c36abe4d1c234606728b17589786057",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/WindowsDrivers/t214/Hoag/drivers/SwitchWifi/core/pci_intx.h": {
+    "mtime": 1796132179.9979558,
+    "seen": 1798734474.314862,
+    "ast_hash": "37bd23e5a3d582ff70e162dc200f32b1",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/WindowsDrivers/t214/Hoag/drivers/SwitchWifi/core/phy_rates.c": {
+    "mtime": 1796132179.9979558,
+    "seen": 1798734474.3148634,
+    "ast_hash": "9cafe3678b98945c1c921475094c3e91",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/WindowsDrivers/t214/Hoag/drivers/SwitchWifi/core/phy_rates.h": {
+    "mtime": 1796132179.9979558,
+    "seen": 1798734474.3148649,
+    "ast_hash": "64d9cd31bb157bd3213ae2c8b9250c82",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/WindowsDrivers/t214/Hoag/drivers/SwitchWifi/core/receive_filter.c": {
+    "mtime": 1796132179.9979558,
+    "seen": 1798734474.314866,
+    "ast_hash": "6a69f7ad66357b4fa7c779e8c5401d70",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/WindowsDrivers/t214/Hoag/drivers/SwitchWifi/core/receive_filter.h": {
+    "mtime": 1796132179.9979558,
+    "seen": 1798734474.3148673,
+    "ast_hash": "0cf59f7dd6a2393bc99d6f57a94bd466",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/WindowsDrivers/t214/Hoag/drivers/SwitchWifi/core/rx_metadata.c": {
+    "mtime": 1796132179.9979558,
+    "seen": 1798734474.3148685,
+    "ast_hash": "0c005679003a117c05f49d5f40a3440c",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/WindowsDrivers/t214/Hoag/drivers/SwitchWifi/core/rx_metadata.h": {
+    "mtime": 1796132179.9979558,
+    "seen": 1798734474.31487,
+    "ast_hash": "fbda4765242327590015a7deaca545f6",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/WindowsDrivers/t214/Hoag/drivers/SwitchWifi/core/station_frame.c": {
+    "mtime": 1796132179.9979558,
+    "seen": 1798734474.3148713,
+    "ast_hash": "666ba427684f8d102e924e4997243e4c",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/WindowsDrivers/t214/Hoag/drivers/SwitchWifi/core/station_frame.h": {
+    "mtime": 1796132179.9979558,
+    "seen": 1798734474.3148727,
+    "ast_hash": "d2685b5a4a12a6621dbc0a55aeae49f7",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/WindowsDrivers/t214/Hoag/drivers/SwitchWifi/core/station_security.c": {
+    "mtime": 1796132179.9979558,
+    "seen": 1798734474.3148742,
+    "ast_hash": "6a6ac24cc98eed580f9efa2e0ed02cdd",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/WindowsDrivers/t214/Hoag/drivers/SwitchWifi/core/station_security.h": {
+    "mtime": 1796132179.9979558,
+    "seen": 1798734474.3148751,
+    "ast_hash": "4f5ea600af70edca4035a1cc807e2aac",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/WindowsDrivers/t214/Hoag/drivers/SwitchWifi/platform/tegra_resources.h": {
+    "mtime": 1796132179.9987934,
+    "seen": 1798734474.3148763,
+    "ast_hash": "28fa94566ae3a63c9d6eba5755376017",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/WindowsDrivers/t214/Hoag/drivers/SwitchWifi/tests/test_control.c": {
+    "mtime": 1796132179.9987934,
+    "seen": 1798734474.3148777,
+    "ast_hash": "3d4c01d32341229fe57dc8ada0b8da3a",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/WindowsDrivers/t214/Hoag/drivers/SwitchWifi/tests/test_data.c": {
+    "mtime": 1796132179.998954,
+    "seen": 1798734474.314879,
+    "ast_hash": "3852dc9aa070c249dbae4e28f78b7074",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/WindowsDrivers/t214/Hoag/drivers/SwitchWifi/tests/test_erom.c": {
+    "mtime": 1796132179.9989557,
+    "seen": 1798734474.3148804,
+    "ast_hash": "82d408ad3bdb2649ed99d74bf2ff8aba",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/WindowsDrivers/t214/Hoag/drivers/SwitchWifi/tests/test_escan.c": {
+    "mtime": 1796132179.9989557,
+    "seen": 1798734474.3148818,
+    "ast_hash": "e5a870dfc8bf0e7e6c7b934c616785cc",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/WindowsDrivers/t214/Hoag/drivers/SwitchWifi/tests/test_filter.c": {
+    "mtime": 1796132179.9989557,
+    "seen": 1798734474.314883,
+    "ast_hash": "5e4668fbb3da8336d367caf004feabfd",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/WindowsDrivers/t214/Hoag/drivers/SwitchWifi/tests/test_frame.c": {
+    "mtime": 1796132179.9989557,
+    "seen": 1798734474.3148844,
+    "ast_hash": "8afceeb351996ce1618805f6050f888d",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/WindowsDrivers/t214/Hoag/drivers/SwitchWifi/tests/test_intx.c": {
+    "mtime": 1796132179.9989557,
+    "seen": 1798734474.3148854,
+    "ast_hash": "26c869dbdb6e14dc189c6507b9f4a7db",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/WindowsDrivers/t214/Hoag/drivers/SwitchWifi/tests/test_metadata.c": {
+    "mtime": 1796132179.9989557,
+    "seen": 1798734474.3148868,
+    "ast_hash": "b0b652a339be636f5e881f1f1c718d49",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/WindowsDrivers/t214/Hoag/drivers/SwitchWifi/tests/test_nvram.c": {
+    "mtime": 1796132179.9989557,
+    "seen": 1798734474.3148882,
+    "ast_hash": "fc68060fbd8071c78d62e6a1c1603acf",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/WindowsDrivers/t214/Hoag/drivers/SwitchWifi/tests/test_rates.c": {
+    "mtime": 1796132179.9989557,
+    "seen": 1798734474.3148894,
+    "ast_hash": "1a9dd064baaf98b2be28a4ce0f4fb0c3",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/WindowsDrivers/t214/Hoag/drivers/SwitchWifi/tests/test_ring.c": {
+    "mtime": 1796132179.9989557,
+    "seen": 1798734474.3148909,
+    "ast_hash": "48b7d63c72697c554ac985f00f14e2a5",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/WindowsDrivers/t214/Hoag/drivers/SwitchWifi/tests/test_security.c": {
+    "mtime": 1796132179.9989557,
+    "seen": 1798734474.3148923,
+    "ast_hash": "96e0376f0cb4c38b616659614c20445b",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/WindowsDrivers/t214/Hoag/drivers/SwitchWifi/tools/check-core.py": {
+    "mtime": 1796132179.9989557,
+    "seen": 1798734474.3148935,
+    "ast_hash": "7c40a137a296f765b7df277267d25741",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/WindowsDrivers/t214/Hoag/drivers/SwitchWifi/tools/link-driver.py": {
+    "mtime": 1796132179.9995098,
+    "seen": 1798734474.314895,
+    "ast_hash": "f52effc00bcc8a0dbb25fd5aa2ce989b",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/WindowsDrivers/t214/Hoag/drivers/SwitchWifi/windows/adapter.c": {
+    "mtime": 1796132179.9995098,
+    "seen": 1798734474.3148959,
+    "ast_hash": "27400d30e68966e35e31f488f6329127",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/WindowsDrivers/t214/Hoag/drivers/SwitchWifi/windows/capabilities.c": {
+    "mtime": 1796132179.9996188,
+    "seen": 1798734474.314897,
+    "ast_hash": "559dd542d6d2e6a9871763901bcf4307",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/WindowsDrivers/t214/Hoag/drivers/SwitchWifi/windows/capabilities.h": {
+    "mtime": 1796132179.9996188,
+    "seen": 1798734474.3148985,
+    "ast_hash": "3cb6a88b7d9ecc94ebd158c69fce988a",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/WindowsDrivers/t214/Hoag/drivers/SwitchWifi/windows/chip.c": {
+    "mtime": 1796132179.9996188,
+    "seen": 1798734474.3148997,
+    "ast_hash": "89fa582c5ef78052d192329c53fa6451",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/WindowsDrivers/t214/Hoag/drivers/SwitchWifi/windows/chip.h": {
+    "mtime": 1796132179.9996188,
+    "seen": 1798734474.3149009,
+    "ast_hash": "c9f08b0ad9229e05b0fb97bcb0f972df",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/WindowsDrivers/t214/Hoag/drivers/SwitchWifi/windows/control.c": {
+    "mtime": 1796132179.9996188,
+    "seen": 1798734474.3149025,
+    "ast_hash": "aa1dd0b2278bd61354f0fb215f957a66",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/WindowsDrivers/t214/Hoag/drivers/SwitchWifi/windows/control.h": {
+    "mtime": 1796132179.9996188,
+    "seen": 1798734474.3149037,
+    "ast_hash": "3bfd95caa66683dfd25ba5133ccacdce",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/WindowsDrivers/t214/Hoag/drivers/SwitchWifi/windows/device.c": {
+    "mtime": 1796132179.9996188,
+    "seen": 1798734474.3149054,
+    "ast_hash": "5093a29a60598300a048d6c9c290ee10",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/WindowsDrivers/t214/Hoag/drivers/SwitchWifi/windows/firmware.c": {
+    "mtime": 1796132179.999956,
+    "seen": 1798734474.3149066,
+    "ast_hash": "feccb41f1ec9a8e1f6137176b6e94daf",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/WindowsDrivers/t214/Hoag/drivers/SwitchWifi/windows/firmware.h": {
+    "mtime": 1796132179.999956,
+    "seen": 1798734474.3149078,
+    "ast_hash": "fb3500a9679d53958bb60c2674fd3a19",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/WindowsDrivers/t214/Hoag/drivers/SwitchWifi/windows/firmware_events.h": {
+    "mtime": 1796132179.999956,
+    "seen": 1798734474.3149095,
+    "ast_hash": "53bdbb51ce18de74cf1b365a61b2142d",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/WindowsDrivers/t214/Hoag/drivers/SwitchWifi/windows/join.c": {
+    "mtime": 1796132179.999956,
+    "seen": 1798734474.3149107,
+    "ast_hash": "d6c74f598126190a471a8ae72e4d501a",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/WindowsDrivers/t214/Hoag/drivers/SwitchWifi/windows/join.h": {
+    "mtime": 1796132179.999956,
+    "seen": 1798734474.314912,
+    "ast_hash": "95694572bfc8ab896d3c17563422de93",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/WindowsDrivers/t214/Hoag/drivers/SwitchWifi/windows/join_firmware.c": {
+    "mtime": 1796132179.999956,
+    "seen": 1798734474.3149133,
+    "ast_hash": "07ed906632498a8fb8dec05a604ab464",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/WindowsDrivers/t214/Hoag/drivers/SwitchWifi/windows/join_firmware.h": {
+    "mtime": 1796132179.999956,
+    "seen": 1798734474.3149145,
+    "ast_hash": "e7aeb19874dc42996b4ee5253315e40d",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/WindowsDrivers/t214/Hoag/drivers/SwitchWifi/windows/lifecycle.c": {
+    "mtime": 1796132179.999956,
+    "seen": 1798734474.314916,
+    "ast_hash": "f51de9144e5996886e9a7661bd881b99",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/WindowsDrivers/t214/Hoag/drivers/SwitchWifi/windows/lifecycle.h": {
+    "mtime": 1796132179.999956,
+    "seen": 1798734474.314917,
+    "ast_hash": "24942c2d7a9dadc61a11e5d1ca1d8e01",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/WindowsDrivers/t214/Hoag/drivers/SwitchWifi/windows/report.c": {
+    "mtime": 1796132179.999956,
+    "seen": 1798734474.3149185,
+    "ast_hash": "11d31ec46038e2ac3f688db21cce4321",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/WindowsDrivers/t214/Hoag/drivers/SwitchWifi/windows/report.h": {
+    "mtime": 1796132179.999956,
+    "seen": 1798734474.3149197,
+    "ast_hash": "eae9868772646d591cb11e193a284eb9",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/WindowsDrivers/t214/Hoag/drivers/SwitchWifi/windows/requests.c": {
+    "mtime": 1796132179.999956,
+    "seen": 1798734474.314927,
+    "ast_hash": "e3f473ebe3af5a0d253ccca4235bf278",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/WindowsDrivers/t214/Hoag/drivers/SwitchWifi/windows/requests.h": {
+    "mtime": 1796132179.999956,
+    "seen": 1798734474.3149283,
+    "ast_hash": "a853cd3e94cccccc272202761205559a",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/WindowsDrivers/t214/Hoag/drivers/SwitchWifi/windows/resources.c": {
+    "mtime": 1796132179.999956,
+    "seen": 1798734474.3149295,
+    "ast_hash": "ffe51d00fd10c1dff7f417a63379c594",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/WindowsDrivers/t214/Hoag/drivers/SwitchWifi/windows/resources.h": {
+    "mtime": 1796132179.999956,
+    "seen": 1798734474.314931,
+    "ast_hash": "a7f6396ac2c1c2004b1ea092d6909f01",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/WindowsDrivers/t214/Hoag/drivers/SwitchWifi/windows/scan.c": {
+    "mtime": 1796132179.999956,
+    "seen": 1798734474.314932,
+    "ast_hash": "4c7e7b097450df203307567f29ed9449",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/WindowsDrivers/t214/Hoag/drivers/SwitchWifi/windows/scan.h": {
+    "mtime": 1796132179.999956,
+    "seen": 1798734474.3149335,
+    "ast_hash": "78a8011032d6eaf964c11b177347e855",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/WindowsDrivers/t214/Hoag/drivers/SwitchWifi/windows/scan_firmware.c": {
+    "mtime": 1796132179.999956,
+    "seen": 1798734474.3149347,
+    "ast_hash": "e4d148288d9352780c2558f0a02aa864",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/WindowsDrivers/t214/Hoag/drivers/SwitchWifi/windows/scan_firmware.h": {
+    "mtime": 1796132179.999956,
+    "seen": 1798734474.3149362,
+    "ast_hash": "61dfb9bfd0ca80bebfda2593c2fe0fb7",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/WindowsDrivers/t214/Hoag/drivers/SwitchWifi/windows/shared.c": {
+    "mtime": 1796132180.0009558,
+    "seen": 1798734474.3149374,
+    "ast_hash": "27d0680e6ec946bb373ae4925bec66b6",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/WindowsDrivers/t214/Hoag/drivers/SwitchWifi/windows/shared.h": {
+    "mtime": 1796132180.0009558,
+    "seen": 1798734474.3149385,
+    "ast_hash": "1dcc387b78e25d2ec11687db4d2682e2",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/WindowsDrivers/t214/Hoag/drivers/SwitchWifi/windows/station_data.c": {
+    "mtime": 1796132180.0009558,
+    "seen": 1798734474.31494,
+    "ast_hash": "65b90995fae7ff10c1c17be60b9ddb5d",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/WindowsDrivers/t214/Hoag/drivers/SwitchWifi/windows/station_data.h": {
+    "mtime": 1796132180.0009558,
+    "seen": 1798734474.3149412,
+    "ast_hash": "25939fb84b5946e4ebfe1521ecd7a774",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/WindowsDrivers/t214/Hoag/drivers/SwitchWifi/windows/station_filter.c": {
+    "mtime": 1796132180.0009558,
+    "seen": 1798734474.3149424,
+    "ast_hash": "4714f46a9e9e0f544f61e348ad5496d8",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/WindowsDrivers/t214/Hoag/drivers/SwitchWifi/windows/station_filter.h": {
+    "mtime": 1796132180.0009558,
+    "seen": 1798734474.314944,
+    "ast_hash": "3e00d257791a26417541914e7b7ae81d",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/WindowsDrivers/t214/Hoag/drivers/SwitchWifi/windows/station_keys.c": {
+    "mtime": 1796132180.0009558,
+    "seen": 1798734474.3149455,
+    "ast_hash": "18d187707d9cace66ebf9133ee353e19",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/WindowsDrivers/t214/Hoag/drivers/SwitchWifi/windows/station_keys.h": {
+    "mtime": 1796132180.0009558,
+    "seen": 1798734474.314947,
+    "ast_hash": "9b7e58381ca30c201c9a33f610d8db10",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/WindowsDrivers/t214/Hoag/drivers/SwitchWifi/windows/tlv_memory.cpp": {
+    "mtime": 1796132180.0009558,
+    "seen": 1798734474.314948,
+    "ast_hash": "043a12453e993ae0fc7e98d369385ffc",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/WindowsDrivers/t214/Hoag/drivers/SwitchWifi/windows/transport.c": {
+    "mtime": 1796132180.0009558,
+    "seen": 1798734474.314949,
+    "ast_hash": "c67f800b9f87ced140613a10c6d2e2da",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/WindowsDrivers/t214/Hoag/drivers/SwitchWifi/windows/transport.h": {
+    "mtime": 1796132180.0009558,
+    "seen": 1798734474.3149505,
+    "ast_hash": "86f4d03a6525b06ab21247ca0a07613b",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/WindowsDrivers/t214/Hoag/kits/Switch-Audio/Audio.ps1": {
+    "mtime": 1796132180.0122368,
+    "seen": 1798734474.314952,
+    "ast_hash": "c017b6ca1ff7c38a923f7001a0897272",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/WindowsDrivers/t214/Hoag/kits/Switch-Battery/Battery.ps1": {
+    "mtime": 1796132180.0122886,
+    "seen": 1798734474.3149533,
+    "ast_hash": "3749a69286dcfca5b43e0db02a15c7fc",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/WindowsDrivers/t214/Hoag/kits/Switch-Bluetooth/Bluetooth.ps1": {
+    "mtime": 1796132180.0123432,
+    "seen": 1798734474.3149548,
+    "ast_hash": "84ef14f76e1dd7e624a80107a6eb8fd9",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/WindowsDrivers/t214/Hoag/kits/Switch-CpuClock/CpuClock.ps1": {
+    "mtime": 1796132180.0124912,
+    "seen": 1798734474.314956,
+    "ast_hash": "ca3eaed306b7eb7c25ffca5ca5989e96",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/WindowsDrivers/t214/Hoag/kits/Switch-Fan/Fan.ps1": {
+    "mtime": 1796132180.012768,
+    "seen": 1798734474.3149576,
+    "ast_hash": "44500cfb59341b3a3d331034e74d8ce8",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/WindowsDrivers/t214/Hoag/kits/Switch-PowerButton/PowerButton.ps1": {
+    "mtime": 1796132180.0129561,
+    "seen": 1798734474.3149588,
+    "ast_hash": "a47b9dfc85e6c387593075ff56d15749",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/WindowsDrivers/t214/Hoag/kits/Switch-Rtc/Rtc.ps1": {
+    "mtime": 1796132180.0132122,
+    "seen": 1798734474.3149605,
+    "ast_hash": "4b1229a52ea08cf439c2272de764c212",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/WindowsDrivers/t214/Hoag/kits/Switch-Sensor/Sensor.ps1": {
+    "mtime": 1796132180.013371,
+    "seen": 1798734474.314962,
+    "ast_hash": "58132a4f636aa37759f9197a2aaac88f",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/WindowsDrivers/t214/Hoag/kits/Switch-Stage0/Set-SwitchTestSigning.ps1": {
+    "mtime": 1796132180.0134766,
+    "seen": 1798734474.314963,
+    "ast_hash": "1d226a1a71be4b3c617cb36cbd2d07bb",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/WindowsDrivers/t214/Hoag/kits/Switch-Stage0/Stage0-SwitchSetup.ps1": {
+    "mtime": 1796132180.0134766,
+    "seen": 1798734474.3149648,
+    "ast_hash": "0de977a875c7b343a58c3ce2632543d5",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/WindowsDrivers/t214/Hoag/kits/Switch-Stage1/Stage1-Gpio.ps1": {
+    "mtime": 1796132180.0136445,
+    "seen": 1798734474.314966,
+    "ast_hash": "0c1cc2c5238af9d075bde1ed362a7154",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/WindowsDrivers/t214/Hoag/kits/Switch-Stage3/Stage3-I2c.ps1": {
+    "mtime": 1796132180.013755,
+    "seen": 1798734474.3149674,
+    "ast_hash": "ee4abab4ca967f9fde8161258803339e",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/WindowsDrivers/t214/Hoag/kits/Switch-Touch/Touch.ps1": {
+    "mtime": 1796132180.0138571,
+    "seen": 1798734474.3149686,
+    "ast_hash": "29b5916eee9dada8dc286b94ce68a584",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/WindowsDrivers/t214/Hoag/kits/Switch-UsbDiag/UsbDiag.ps1": {
+    "mtime": 1796132180.0139556,
+    "seen": 1798734474.3149698,
+    "ast_hash": "3a0dda0c284cbd5cb3774ee004f1f94c",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/WindowsDrivers/t214/Hoag/release/Make-Release.ps1": {
+    "mtime": 1796132180.013956,
+    "seen": 1798734474.3149712,
+    "ast_hash": "e858d72b0710352a11892db170cbbb7e",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/WindowsDrivers/t214/Hoag/tools/Build-Driver.ps1": {
+    "mtime": 1796132180.013956,
+    "seen": 1798734474.3149724,
+    "ast_hash": "6f0e8809c5085ebf6633b96fd3d52c66",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/WindowsDrivers/t214/Hoag/tools/kmdf_support.c": {
+    "mtime": 1796132180.0141249,
+    "seen": 1798734474.3149743,
+    "ast_hash": "c2a2b98148b44f251a80217ed503da88",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/contingency/TegraEhciFix.c": {
+    "mtime": 1796132180.0246584,
+    "seen": 1798734474.3149755,
+    "ast_hash": "90d4cf91472d848afe8aebeda473043a",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/patches/atf/tests/pmic-gpio-wire.h": {
+    "mtime": 1796132180.0369565,
+    "seen": 1798734474.314977,
+    "ast_hash": "22b9fdf289157038bd0b854e01898352",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/patches/atf/tests/shim/drivers/delay_timer.h": {
+    "mtime": 1796132180.0372913,
+    "seen": 1798734474.3149784,
+    "ast_hash": "d426ce22f6b2267b3eef81d04f120a91",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/patches/atf/tests/shim/lib/mmio.h": {
+    "mtime": 1796132180.0372913,
+    "seen": 1798734474.3149798,
+    "ast_hash": "a46e9f4d331bdbbbd056208bf4c5566d",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/patches/atf/tests/test-pmic.c": {
+    "mtime": 1796132180.0372913,
+    "seen": 1798734474.3149812,
+    "ast_hash": "ef5d60210cd0e65df3405ebe40d6d8bb",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/patches/atf/tests/test-power-trace.c": {
+    "mtime": 1796132180.0372913,
+    "seen": 1798734474.3149824,
+    "ast_hash": "2f67a14b26516802aafd0aec65371ae9",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/winx-display/build-landscape.sh": {
+    "mtime": 1796132180.0449564,
+    "seen": 1798734474.3149838,
+    "ast_hash": "a02fbb240fef23c2c2cd81f610c82d48",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/winx-display/display-smoke.c": {
+    "mtime": 1796132180.0449564,
+    "seen": 1798734474.3149853,
+    "ast_hash": "b95212b59124341de9852396bc8598c4",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/winx-display/landscape.c": {
+    "mtime": 1796132180.0449564,
+    "seen": 1798734474.3149867,
+    "ast_hash": "f6347e8cee5bda212e808e73451fe552",
+    "semantic_hash": ""
+  },
+  "tools/host-wdk/batclass.h": {
+    "mtime": 1798653715.0265794,
+    "seen": 1798734474.3149881,
+    "ast_hash": "cbf5e407d79667dcaa0bc8f4ae42d4d0",
+    "semantic_hash": ""
+  },
+  "tools/host-wdk/bthxddi.h": {
+    "mtime": 1798719728.7722845,
+    "seen": 1798734474.3149896,
+    "ast_hash": "3ab72a0b4659f14b21948da87c2eb117",
+    "semantic_hash": ""
+  },
+  "tools/host-wdk/gpio.h": {
+    "mtime": 1798654396.3100214,
+    "seen": 1798734474.3149908,
+    "ast_hash": "cbf5e407d79667dcaa0bc8f4ae42d4d0",
+    "semantic_hash": ""
+  },
+  "tools/host-wdk/hidport.h": {
+    "mtime": 1798653715.0265794,
+    "seen": 1798734474.3149924,
+    "ast_hash": "cbf5e407d79667dcaa0bc8f4ae42d4d0",
+    "semantic_hash": ""
+  },
+  "tools/host-wdk/initguid.h": {
+    "mtime": 1798657601.6783292,
+    "seen": 1798734474.3149939,
+    "ast_hash": "cbf5e407d79667dcaa0bc8f4ae42d4d0",
+    "semantic_hash": ""
+  },
+  "tools/host-wdk/ntddk.h": {
+    "mtime": 1798724816.0899618,
+    "seen": 1798734474.3149955,
+    "ast_hash": "f4532d5f4ed24ffd68cf27731b8f46db",
+    "semantic_hash": ""
+  },
+  "tools/host-wdk/ntddser.h": {
+    "mtime": 1798654396.3100753,
+    "seen": 1798734474.314997,
+    "ast_hash": "cbf5e407d79667dcaa0bc8f4ae42d4d0",
+    "semantic_hash": ""
+  },
+  "tools/host-wdk/reshub.h": {
+    "mtime": 1798653715.0265794,
+    "seen": 1798734474.3149986,
+    "ast_hash": "cbf5e407d79667dcaa0bc8f4ae42d4d0",
+    "semantic_hash": ""
+  },
+  "tools/host-wdk/sercx.h": {
+    "mtime": 1798719340.4695003,
+    "seen": 1798734474.3149998,
+    "ast_hash": "f6f8e2d87c6d341f2eece4aa6ef9cf9c",
+    "semantic_hash": ""
+  },
+  "tools/host-wdk/spb.h": {
+    "mtime": 1798653715.0265794,
+    "seen": 1798734474.315001,
+    "ast_hash": "cbf5e407d79667dcaa0bc8f4ae42d4d0",
+    "semantic_hash": ""
+  },
+  "tools/host-wdk/vhf.h": {
+    "mtime": 1798653715.0265794,
+    "seen": 1798734474.3150024,
+    "ast_hash": "cbf5e407d79667dcaa0bc8f4ae42d4d0",
+    "semantic_hash": ""
+  },
+  "tools/host-wdk/wdf.h": {
+    "mtime": 1798653715.0258079,
+    "seen": 1798734474.3150036,
+    "ast_hash": "cbf5e407d79667dcaa0bc8f4ae42d4d0",
+    "semantic_hash": ""
+  },
+  "tools/test_all.sh": {
+    "mtime": 1798733054.4996562,
+    "seen": 1798734474.3150089,
+    "ast_hash": "ed207bc8c40e392f7b532d2783c87d3e",
+    "semantic_hash": ""
+  },
+  "tools/test_battery_driver.c": {
+    "mtime": 1798653935.6623185,
+    "seen": 1798734474.3150103,
+    "ast_hash": "5957f7cc5a45a423ca18fcc06c071971",
+    "semantic_hash": ""
+  },
+  "tools/test_bt_driver.c": {
+    "mtime": 1798657692.8680243,
+    "seen": 1798734474.3150115,
+    "ast_hash": "ce1be8703fb1377bfe9ae8d18cb4d0b0",
+    "semantic_hash": ""
+  },
+  "tools/test_drivers.c": {
+    "mtime": 1798724827.035479,
+    "seen": 1798734474.315013,
+    "ast_hash": "322328301b469655b6654ec6a760b62c",
+    "semantic_hash": ""
+  },
+  "tools/test_first_boot.py": {
+    "mtime": 1798292693.5458932,
+    "seen": 1798734474.3150141,
+    "ast_hash": "44d37173a2d240c7f3da582251752964",
+    "semantic_hash": ""
+  },
+  "tools/test_joycon_driver.c": {
+    "mtime": 1798733027.423803,
+    "seen": 1798734474.315016,
+    "ast_hash": "01df36b239242d2926758173f642bebf",
+    "semantic_hash": ""
+  },
+  "tools/test_joycon_pads.sh": {
+    "mtime": 1798733070.26505,
+    "seen": 1798734474.3150172,
+    "ast_hash": "d5916a7af9b3b0ad36a5c5665793be03",
+    "semantic_hash": ""
+  },
+  "tools/test_media_disk.ps1": {
+    "mtime": 1798660122.054124,
+    "seen": 1798734474.3150184,
+    "ast_hash": "a62d960eaff89446ee051ba1ac820c3e",
+    "semantic_hash": ""
+  },
+  "tools/test_media_preflight.sh": {
+    "mtime": 1798659966.2827573,
+    "seen": 1798734474.3150198,
+    "ast_hash": "b65bde17b74db817b95edf5d7c7df093",
+    "semantic_hash": ""
+  },
+  "tools/test_rotated_blt.sh": {
+    "mtime": 1798288042.5033941,
+    "seen": 1798734474.315021,
+    "ast_hash": "42b84522e7dba4df5e2e9496e3291c75",
+    "semantic_hash": ""
+  },
+  "tools/test_touch.c": {
+    "mtime": 1798653785.4501314,
+    "seen": 1798734474.3150222,
+    "ast_hash": "7997f2c3632f750cd363b7303292447f",
+    "semantic_hash": ""
+  },
+  "tools/test_touch_driver.c": {
+    "mtime": 1798657553.6955485,
+    "seen": 1798734474.315024,
+    "ast_hash": "ec7e97bf65b9a439f430c42bf961852e",
+    "semantic_hash": ""
+  },
+  "tools/test_uart_driver.c": {
+    "mtime": 1798724866.2319036,
+    "seen": 1798734474.315025,
+    "ast_hash": "bc5ec55f3a1335a9bc6aeb0ce3308116",
+    "semantic_hash": ""
+  },
+  "tools/test_usb_clocks.c": {
+    "mtime": 1798369245.5070796,
+    "seen": 1798734474.3150265,
+    "ast_hash": "242ee42935d30a7fabeaf2b1871eb886",
+    "semantic_hash": ""
+  },
+  "tools/test_usb_clocks.sh": {
+    "mtime": 1798658093.850795,
+    "seen": 1798734474.3150282,
+    "ast_hash": "a94580253822e41430af19787dbe9199",
+    "semantic_hash": ""
+  },
+  "tools/test_usb_power.c": {
+    "mtime": 1798370431.752365,
+    "seen": 1798734474.3150296,
+    "ast_hash": "e51c04d4f7b5c115f3abe74e6b5e3fb4",
+    "semantic_hash": ""
+  },
+  "tools/test_wifi_prepare.c": {
+    "mtime": 1798714944.7060483,
+    "seen": 1798734474.3150308,
+    "ast_hash": "e1103ca36e79bbf01045f6c5f9feb9ff",
+    "semantic_hash": ""
+  },
+  "tools/winpe/battery-info.c": {
+    "mtime": 1798733893.2429104,
+    "seen": 1798734474.315032,
+    "ast_hash": "0172f37ade704746e78e63ab02d7aaea",
+    "semantic_hash": ""
+  },
+  "tools/winpe/check_log.py": {
+    "mtime": 1798733874.3366294,
+    "seen": 1798734474.3150337,
+    "ast_hash": "d5376c86d5b032901fc01f4a0e20ae13",
+    "semantic_hash": ""
+  },
+  "tools/winpe/console/check_kit.sh": {
+    "mtime": 1798715076.9944959,
+    "seen": 1798734474.3150349,
+    "ast_hash": "a1e6bc7389d17efb7d4260427c639f4a",
+    "semantic_hash": ""
+  },
+  "tools/winpe/console/check_sd_protection.py": {
+    "mtime": 1798715076.9921477,
+    "seen": 1798734474.315036,
+    "ast_hash": "80bf4acc8922de0c4d9585ac7f21b711",
+    "semantic_hash": ""
+  },
+  "tools/winpe/console/check_wifi.py": {
+    "mtime": 1798715076.8897662,
+    "seen": 1798734474.3150375,
+    "ast_hash": "8e35485558507f8fbe36cb1d0de2d867",
+    "semantic_hash": ""
+  },
+  "tools/winpe/console/common.sh": {
+    "mtime": 1798715076.9929137,
+    "seen": 1798734474.3150387,
+    "ast_hash": "42c3dceef47e52b2a2076cbf0f4860b6",
+    "semantic_hash": ""
+  },
+  "tools/winpe/console/make_test_bcd.py": {
+    "mtime": 1798575523.4027903,
+    "seen": 1798734474.31504,
+    "ast_hash": "8ce1f0a59234c95049362b33f1b9db2d",
+    "semantic_hash": ""
+  },
+  "tools/winpe/console/perestore.sh": {
+    "mtime": 1798715300.2273045,
+    "seen": 1798734474.3150413,
+    "ast_hash": "df1ecae0adb52e99f06f6b8daa7fdbf9",
+    "semantic_hash": ""
+  },
+  "tools/winpe/console/petest.sh": {
+    "mtime": 1798715300.2286153,
+    "seen": 1798734474.3150425,
+    "ast_hash": "bdf128b4ff35f350303e205614fa6279",
+    "semantic_hash": ""
+  },
+  "tools/winpe/console/stage.sh": {
+    "mtime": 1798724080.6785338,
+    "seen": 1798734474.3150442,
+    "ast_hash": "5dc914adedf57845b6a8b83ff9586034",
+    "semantic_hash": ""
+  },
+  "tools/winpe/console/test_mock.py": {
+    "mtime": 1798724140.843473,
+    "seen": 1798734474.3150454,
+    "ast_hash": "420453ecb2d0c8f4a621ea94e38c7cdc",
+    "semantic_hash": ""
+  },
+  "tools/winpe/console/test_sd_protection.py": {
+    "mtime": 1798659419.2085223,
+    "seen": 1798734474.3150465,
+    "ast_hash": "bf285cc8a1b013f9a822d2068d34852c",
+    "semantic_hash": ""
+  },
+  "tools/winpe/console/verify_backups.py": {
+    "mtime": 1798622986.1566951,
+    "seen": 1798734474.315048,
+    "ast_hash": "33105175fad49507004305c7d1c255e5",
+    "semantic_hash": ""
+  },
+  "tools/winpe/console/verify_firmware.py": {
+    "mtime": 1798652172.5737176,
+    "seen": 1798734474.3150492,
+    "ast_hash": "078af0ef0b25a85de7df9ca75032c5d3",
+    "semantic_hash": ""
+  },
+  "tools/winpe/crash-log.c": {
+    "mtime": 1798717941.840953,
+    "seen": 1798734474.3150506,
+    "ast_hash": "11574cc2b026947bbf4807668502305f",
+    "semantic_hash": ""
+  },
+  "tools/winpe/crash-log.h": {
+    "mtime": 1798385355.7813556,
+    "seen": 1798734474.315052,
+    "ast_hash": "17bcb95fe11039180f6dc3a9b504d5de",
+    "semantic_hash": ""
+  },
+  "tools/winpe/iowa-info.c": {
+    "mtime": 1798358841.0423222,
+    "seen": 1798734474.3150532,
+    "ast_hash": "faf3bb049398712e8f0e236a44df733d",
+    "semantic_hash": ""
+  },
+  "tools/winpe/joycon-info.c": {
+    "mtime": 1798388353.9688025,
+    "seen": 1798734474.3150547,
+    "ast_hash": "3d9f19a8491e015a729031e55b8da08a",
+    "semantic_hash": ""
+  },
+  "tools/winpe/log.c": {
+    "mtime": 1798724866.2323976,
+    "seen": 1798734474.3150558,
+    "ast_hash": "85eae36ef769b478d935f37bf1d4c3b1",
+    "semantic_hash": ""
+  },
+  "tools/winpe/make_regression.py": {
+    "mtime": 1798734550.5763984,
+    "seen": 1798734562.1249313,
+    "ast_hash": "09c2a5e574dcf7aa7652bf2dab563969",
+    "semantic_hash": ""
+  },
+  "tools/winpe/sensor-log.h": {
+    "mtime": 1798717941.841457,
+    "seen": 1798734474.315059,
+    "ast_hash": "201455470e9d813a66868dc37848cdd5",
+    "semantic_hash": ""
+  },
+  "tools/winpe/test_dry_run.py": {
+    "mtime": 1798659526.8666465,
+    "seen": 1798734474.3150601,
+    "ast_hash": "83baed9dae30e5c2ea088057730b9544",
+    "semantic_hash": ""
+  },
+  "tools/winpe/touch-keys.c": {
+    "mtime": 1798379142.7446542,
+    "seen": 1798734474.3150618,
+    "ast_hash": "9a73b8d80743d4df204c9b48adbd9c6b",
+    "semantic_hash": ""
+  },
+  ".agent/skills/deep-repo-auditor/SKILL.md": {
+    "mtime": 1796117512.51281,
+    "seen": 1798734474.3150628,
+    "ast_hash": "30732dfa3b409ad1e651826c7c5edcfd",
+    "semantic_hash": ""
+  },
+  ".agent/skills/tegra-t210b01-hardware-reference/SKILL.md": {
+    "mtime": 1796117509.9628599,
+    "seen": 1798734474.315064,
+    "ast_hash": "2d392e60b6827861ec03b5fbfc8755c2",
+    "semantic_hash": ""
+  },
+  ".agent/skills/woa-edk2-acpi-porting/SKILL.md": {
+    "mtime": 1796117511.282834,
+    "seen": 1798734474.3150654,
+    "ast_hash": "1f017be18f1b155b826474395a72d874",
+    "semantic_hash": ""
+  },
+  "AGENTS.md": {
+    "mtime": 1798734550.5757105,
+    "seen": 1798734562.1249447,
+    "ast_hash": "d04b5aaa6878d92dcdd3215d3bf5d094",
+    "semantic_hash": ""
+  },
+  "CLAUDE.md": {
+    "mtime": 1798734550.5757105,
+    "seen": 1798734562.124946,
+    "ast_hash": "d04b5aaa6878d92dcdd3215d3bf5d094",
+    "semantic_hash": ""
+  },
+  "CONTRIBUTING.md": {
+    "mtime": 1798717941.8448033,
+    "seen": 1798734474.3150692,
+    "ast_hash": "613a33682460cf35fa87307ce0c979d2",
+    "semantic_hash": ""
+  },
+  "NOTICE.md": {
+    "mtime": 1798725025.894107,
+    "seen": 1798734474.3150702,
+    "ast_hash": "1a33224e3f0097cef74984c23c07bc43",
+    "semantic_hash": ""
+  },
+  "README.md": {
+    "mtime": 1798734449.3311143,
+    "seen": 1798734474.3150716,
+    "ast_hash": "2642e3939c06b6f195de67a7c830f882",
+    "semantic_hash": ""
+  },
+  "drivers-iowa/SwitchFan/SPEC.md": {
+    "mtime": 1798733900.7738993,
+    "seen": 1798734474.3150783,
+    "ast_hash": "92f4bb5854a853841d79d00479071acc",
+    "semantic_hash": ""
+  },
+  "drivers-iowa/TegraGpio/SPEC.md": {
+    "mtime": 1798734430.4823575,
+    "seen": 1798734474.3150845,
+    "ast_hash": "68be96215d2d51c72ad1443b760dfb4f",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/CHANGES-usually-2026-11-13.md": {
     "mtime": 1796132179.937002,
-    "seen": 1796155889.7477725,
-    "ast_hash": "81f1d08a796ff9bd1d1975ec43873caf",
-    "semantic_hash": "81f1d08a796ff9bd1d1975ec43873caf"
+    "seen": 1798734474.3150911,
+    "ast_hash": "5d986045c25dae833014faf4eaf0f9a0",
+    "semantic_hash": ""
   },
-  "edk2-switch-iowa/NintendoSwitchPkg/AcpiTables/Gtdt.aslc": {
-    "mtime": 1796132179.937002,
-    "seen": 1796155889.7477734,
-    "ast_hash": "b4ca434373801406d074a4d7eb7a7b22",
-    "semantic_hash": "b4ca434373801406d074a4d7eb7a7b22"
+  "edk2-switch-iowa/NintendoSwitchPkg/Firmware/README.md": {
+    "mtime": 1796132179.9505832,
+    "seen": 1798734474.3150928,
+    "ast_hash": "c0b7f81d790b20a8e7bc838ff62f9c36",
+    "semantic_hash": ""
   },
-  "edk2-switch-iowa/NintendoSwitchPkg/AcpiTables/Madt.aslc": {
-    "mtime": 1796132179.937002,
-    "seen": 1796155889.7477744,
-    "ast_hash": "4381a7535d688f4b34fb09d505f39185",
-    "semantic_hash": "4381a7535d688f4b34fb09d505f39185"
+  "edk2-switch-iowa/NintendoSwitchPkg/INTEGRATION-MAP-ja.md": {
+    "mtime": 1796132179.9505832,
+    "seen": 1798734474.315094,
+    "ast_hash": "d721a707dee42ad8da6c1037ab20cd48",
+    "semantic_hash": ""
   },
-  "edk2-switch-iowa/NintendoSwitchPkg/AcpiTables/Pptt.aslc": {
-    "mtime": 1796132179.937002,
-    "seen": 1796155889.7477756,
-    "ast_hash": "1eb3564f03ec536d7a3a3f3a6b59f5ca",
-    "semantic_hash": "1eb3564f03ec536d7a3a3f3a6b59f5ca"
+  "edk2-switch-iowa/NintendoSwitchPkg/LICENSES/BSD-2-Clause-Patent.txt": {
+    "mtime": 1796132179.954955,
+    "seen": 1798734474.3150952,
+    "ast_hash": "2b415520383f7964e96700ae12b4570a",
+    "semantic_hash": ""
   },
-  "edk2-switch-iowa/NintendoSwitchPkg/AcpiTables/Dsdt/Dsdt.asl": {
-    "mtime": 1796151314.5589535,
-    "seen": 1796155889.7477765,
-    "ast_hash": "c405cb6be51a7b08021cdda0022a04f9",
-    "semantic_hash": "c405cb6be51a7b08021cdda0022a04f9"
+  "edk2-switch-iowa/NintendoSwitchPkg/LiteTouch/README.md": {
+    "mtime": 1796132179.9609551,
+    "seen": 1798734474.3150969,
+    "ast_hash": "751275b7d4ab3aeae8d5e33773327823",
+    "semantic_hash": ""
   },
-  "edk2-switch-iowa/NintendoSwitchPkg/AcpiTables/Dsdt/t214/Sio.asl": {
-    "mtime": 1796132179.937002,
-    "seen": 1796155889.7477775,
-    "ast_hash": "6f9b7ff71313a2351414aa555e88b643",
-    "semantic_hash": "6f9b7ff71313a2351414aa555e88b643"
+  "edk2-switch-iowa/NintendoSwitchPkg/NOTICE.winx.md": {
+    "mtime": 1798719775.8692963,
+    "seen": 1798734474.3150983,
+    "ast_hash": "f3f46e27b8dd10912d5844b5e4a62630",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/OperatingSystems/Linux/README.md": {
+    "mtime": 1796132179.9623077,
+    "seen": 1798734474.3150995,
+    "ast_hash": "dfdf8e1fc307b44d334ea6cf399e387b",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/OperatingSystems/Windows/README.md": {
+    "mtime": 1796132179.962568,
+    "seen": 1798734474.315101,
+    "ast_hash": "3f80908cf026f2500f5500010e0c9465",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/OperatingSystems/iPadOS/Boot/README.md": {
+    "mtime": 1796132179.9628696,
+    "seen": 1798734474.315102,
+    "ast_hash": "1313b9c8c84706386ab249268ef96b41",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/OperatingSystems/iPadOS/Platforms/t210/Icosa/README.md": {
+    "mtime": 1796132179.9629836,
+    "seen": 1798734474.3151035,
+    "ast_hash": "e07f142c5e1fa91ad9d676a4963acfa6",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/OperatingSystems/iPadOS/Platforms/t214/Aula/README.md": {
+    "mtime": 1796132179.963121,
+    "seen": 1798734474.315105,
+    "ast_hash": "42facfd7ee010f70014fd35cfaf6ffdd",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/OperatingSystems/iPadOS/Platforms/t214/Hoag/README.md": {
+    "mtime": 1796132179.963121,
+    "seen": 1798734474.3151064,
+    "ast_hash": "1afe2f24f7d688866134902d027c6b41",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/OperatingSystems/iPadOS/Platforms/t214/Iowa/README.md": {
+    "mtime": 1796132179.963121,
+    "seen": 1798734474.3151076,
+    "ast_hash": "0b71394e8a0b81dacbc48b103e31b4b3",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/Platforms/Switch/README.md": {
+    "mtime": 1796132179.9634383,
+    "seen": 1798734474.3151088,
+    "ast_hash": "200b5ac91956f257ee92391561a880a8",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/README.md": {
+    "mtime": 1796132179.9642496,
+    "seen": 1798734474.3151104,
+    "ast_hash": "2fa93e89d48e90d8b344183721d6c3d7",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/README.txt": {
+    "mtime": 1798719775.869547,
+    "seen": 1798734474.3151116,
+    "ast_hash": "9b7993425741553e091c9605bdf119a4",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/README.winx.md": {
+    "mtime": 1796132179.9649553,
+    "seen": 1798734474.315113,
+    "ast_hash": "b57fddc9858224756e4c03023cf8063d",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/TEST_PLAN.md": {
+    "mtime": 1796132179.9649553,
+    "seen": 1798734474.3151143,
+    "ast_hash": "ad09647febfabd84ce5be87ecf0869ea",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/WindowsDrivers/README.md": {
+    "mtime": 1796132179.971413,
+    "seen": 1798734474.3151157,
+    "ast_hash": "d2051aa55f78b40c4095e2a260e8ba9b",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/WindowsDrivers/t214/Hoag/README.md": {
+    "mtime": 1796132179.992473,
+    "seen": 1798734474.3151171,
+    "ast_hash": "2356ab73bd8fb269e22dfe0891dfb7ff",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/WindowsDrivers/t214/Hoag/docs/Design-CPU-Clock-ja.md": {
+    "mtime": 1796132179.9939559,
+    "seen": 1798734474.3151183,
+    "ast_hash": "fd105d4a619c4787a82962c0b3ac2219",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/WindowsDrivers/t214/Hoag/docs/Design-ControlCenter-ja.md": {
+    "mtime": 1796132179.9942753,
+    "seen": 1798734474.31512,
+    "ast_hash": "91367bb4170998c938fc21dae846e440",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/WindowsDrivers/t214/Hoag/docs/Design-DriverRepo-OTA-ja.md": {
+    "mtime": 1796132179.9942753,
+    "seen": 1798734474.3151212,
+    "ast_hash": "5d451f1a6acd9e0967f87ccbcf21f471",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/WindowsDrivers/t214/Hoag/docs/Design-GPIO-Buttons-ja.md": {
+    "mtime": 1796132179.9942753,
+    "seen": 1798734474.3151226,
+    "ast_hash": "f48ac7bdce6ec953a890c59635ff429b",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/WindowsDrivers/t214/Hoag/docs/Design-SwitchPatcher-ja.md": {
+    "mtime": 1796132179.9942753,
+    "seen": 1798734474.315124,
+    "ast_hash": "b663fce641782537763b1ed7095996b4",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/WindowsDrivers/t214/Hoag/docs/hdh001/README.md": {
+    "mtime": 1798719775.8698685,
+    "seen": 1798734474.3151252,
+    "ast_hash": "f698e79ff4bd88ad1eca377e684f6c73",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/WindowsDrivers/t214/Hoag/drivers/SwitchWifi/README.md": {
+    "mtime": 1796132179.9975219,
+    "seen": 1798734474.315127,
+    "ast_hash": "726fb712c9e024923572726e50886991",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/WindowsDrivers/t214/Hoag/kits/Switch-Audio/README-ja.md": {
+    "mtime": 1796132180.0122886,
+    "seen": 1798734474.315128,
+    "ast_hash": "b4553c14e573022ee50b515ea482a4ce",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/WindowsDrivers/t214/Hoag/kits/Switch-Battery/README-ja.md": {
+    "mtime": 1796132180.0123432,
+    "seen": 1798734474.3151293,
+    "ast_hash": "7c65201a11e1dab7f482c2fded86fadd",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/WindowsDrivers/t214/Hoag/kits/Switch-Bluetooth/README-ja.md": {
+    "mtime": 1796132180.0124912,
+    "seen": 1798734474.3151307,
+    "ast_hash": "ca2560ecff0520e0ff8330a14e4b5edc",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/WindowsDrivers/t214/Hoag/kits/Switch-Center/README-ja.md": {
+    "mtime": 1796132180.0124912,
+    "seen": 1798734474.3151321,
+    "ast_hash": "b22e3472c21343467d314c3fccedaa8d",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/WindowsDrivers/t214/Hoag/kits/Switch-CpuClock/README-ja.md": {
+    "mtime": 1796132180.012768,
+    "seen": 1798734474.3151333,
+    "ast_hash": "fd685e91eca9f691c870da0dc53d5a01",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/WindowsDrivers/t214/Hoag/kits/Switch-Fan/README-ja.md": {
+    "mtime": 1796132180.0129058,
+    "seen": 1798734474.3151348,
+    "ast_hash": "3e70eac4b190b4eefbddf2bdd8efd0b0",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/WindowsDrivers/t214/Hoag/kits/Switch-Patcher/README-ja.md": {
+    "mtime": 1796132180.0129561,
+    "seen": 1798734474.315136,
+    "ast_hash": "17459ad0eb4f31dbe3dbf91a30feb391",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/WindowsDrivers/t214/Hoag/kits/Switch-PowerButton/README-ja.md": {
+    "mtime": 1796132180.0131052,
+    "seen": 1798734474.3151376,
+    "ast_hash": "a8aa21f64f945e99edd0fe81f10d645b",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/WindowsDrivers/t214/Hoag/kits/Switch-Rtc/README-ja.md": {
+    "mtime": 1796132180.0131052,
+    "seen": 1798734474.3151388,
+    "ast_hash": "60612d381fd031f671b29221871cae33",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/WindowsDrivers/t214/Hoag/kits/Switch-Sd/README-ja.md": {
+    "mtime": 1796132180.0132122,
+    "seen": 1798734474.3151398,
+    "ast_hash": "20ad646c2deb71f409e8afd3d84e4580",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/WindowsDrivers/t214/Hoag/kits/Switch-Sensor/README-ja.md": {
+    "mtime": 1796132180.0132122,
+    "seen": 1798734474.3151414,
+    "ast_hash": "bda9313a87007d66cab0798cbfdded1f",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/WindowsDrivers/t214/Hoag/kits/Switch-Stage0/README-ja.md": {
+    "mtime": 1796132180.013371,
+    "seen": 1798734474.3151426,
+    "ast_hash": "85d2476d12eb13d2cb01b02b9f1a83d3",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/WindowsDrivers/t214/Hoag/kits/Switch-Stage1/README-ja.md": {
+    "mtime": 1796132180.0134766,
+    "seen": 1798734474.3151438,
+    "ast_hash": "f63ea38bb103bbb68b5f00c9ad681c9e",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/WindowsDrivers/t214/Hoag/kits/Switch-Stage3/README-ja.md": {
+    "mtime": 1796132180.0136445,
+    "seen": 1798734474.3151453,
+    "ast_hash": "88ec62e674b35d428f3e61a4d33c7943",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/WindowsDrivers/t214/Hoag/kits/Switch-Touch/README-ja.md": {
+    "mtime": 1796132180.013755,
+    "seen": 1798734474.3151464,
+    "ast_hash": "a365be0659f44defcb8035b64beec20a",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/WindowsDrivers/t214/Hoag/kits/Switch-UsbDiag/README-ja.md": {
+    "mtime": 1796132180.0138571,
+    "seen": 1798734474.3151479,
+    "ast_hash": "f330dc028574d989b061ea8ccc0c5ca8",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/bl33/SHA256SUMS.txt": {
+    "mtime": 1796132180.019956,
+    "seen": 1798734474.3151493,
+    "ast_hash": "12f0e82f5d1c30bac6680db031c17ac4",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/contingency/BUILD_AND_USE.md": {
+    "mtime": 1796132180.0239563,
+    "seen": 1798734474.3151505,
+    "ast_hash": "639217855f24bb8c302c533c5b628199",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/patches/README.txt": {
+    "mtime": 1796132180.0359564,
+    "seen": 1798734474.315152,
+    "ast_hash": "e1a0dcb2b008a8c9b0d78c0e63fd0c62",
+    "semantic_hash": ""
+  },
+  "edk2-switch-iowa/NintendoSwitchPkg/patches/atf/README.md": {
+    "mtime": 1796132180.0369565,
+    "seen": 1798734474.3151531,
+    "ast_hash": "57a56541700564659f288b907b7f940d",
+    "semantic_hash": ""
+  },
+  "tools/USB_INSTALL.md": {
+    "mtime": 1798720176.6437109,
+    "seen": 1798734474.3151548,
+    "ast_hash": "82071caf4e043c52cf8f769cf9957bf6",
+    "semantic_hash": ""
+  },
+  "tools/winpe/console/NEXT_SESSION.md": {
+    "mtime": 1798734461.1587486,
+    "seen": 1798734474.3151557,
+    "ast_hash": "dcc9be14f55d14ea192534454823f249",
+    "semantic_hash": ""
+  },
+  "tools/winpe/console/README.md": {
+    "mtime": 1798734449.3320026,
+    "seen": 1798734474.315157,
+    "ast_hash": "740f1bd9bf45cce1eb6a162890a026f6",
+    "semantic_hash": ""
+  },
+  "tools/winpe/testdata/regression.txt": {
+    "mtime": 1798573799.030694,
+    "seen": 1798734474.3151586,
+    "ast_hash": "7c9b1d06810dbfba1981cc5e68a237ea",
+    "semantic_hash": ""
+  },
+  "tools/winpe/testdata/temperature.txt": {
+    "mtime": 1798572746.438728,
+    "seen": 1798734474.3151598,
+    "ast_hash": "8bd5b6cf17468064e9ea122983ca58d1",
+    "semantic_hash": ""
   }
 }

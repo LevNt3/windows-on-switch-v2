@@ -25,16 +25,13 @@
 
 ---
 
-## 2. Workspace Directory Map & Knowledge Graph
+## 2. Workspace Directory Map & Code Graph
 
-### Query the Knowledge Graph First (`./graphify-out/`)
-Before scanning raw files across the repository, query the persistent knowledge graph (`464` nodes, `873` edges, `25` communities built from `43` project files, `~25.7x` fewer query tokens than naive reads):
-- [graphify-out/GRAPH_REPORT.md](graphify-out/GRAPH_REPORT.md) — audit summary, God Nodes, cross-milestone bridges, and community map.
-- [graphify-out/graph.json](graphify-out/graph.json) — GraphRAG-ready JSON (`graphify query "<question>"` or `/graphify query`).
-- [graphify-out/graph.html](graphify-out/graph.html) — offline interactive visualization.
-- [graphify-out/manifest.json](graphify-out/manifest.json) — incremental manifest (`graphify ... --update`).
+### Finding code with graphify (`./graphify-out/`)
 
-*(Note: Step 4.5 health check noted `54` dangling-endpoint edges and `24` undirected / `21` directed collapsed multi-edges where `MultiDiGraph` type/field references collapse into single edges.)*
+- "Where is it" and "who calls it": `graphify explain <name>` and `graphify affected <name> --depth 1` (if it says ambiguous: `<file>::<name>`). Then open the file for the real lines.
+- **An empty or short answer proves nothing.** Direct calls in `drivers-iowa/` are complete, but about 6 % of those in the firmware are missing, and callbacks that are handed to Windows or UEFI by name are not shown at all. Use `grep` before you change or remove a function.
+- After your own code changes run `graphify update .` (no model). A timer on the user's laptop also does it every day at 05:00 and never commits: put changed `graphify-out/` files into your next normal commit, after checking them for private paths such as the home folder. `.graphifyignore` lists what is left out.
 
 ### Repository Layout
 
@@ -205,7 +202,6 @@ sld_type=1
 - **Milestone 1 (`T210b01` EDK2 / BL31):** Decoupled `SWITCH_SOC_T210B01` from `Lite`, configured `MAX77620` + `MAX77812` power/reset support, fixed MPIDR `0x0..0x3` and `CNTVOFF_EL2` zeroing, switched serial console & `DBG2` to `UART-A` (`0x70006000`), and built verified `bl31.bin` + `bl33.bin`.
 - **Milestones 2 & 3 (ACPI / GOP / XUSB / Media Scripts):** Hardened `MADT`, `GTDT`, `FADT`, `DBG2`, `PPTT`, and `DSDT` (`SDM1` microSD and `SDM4` eMMC hidden, `XHC0` `XSTA` Falcon safety gate, `PWRB` `_DEP { I2C5 }`); verified `720×1280` linear GOP (`0xF5A00000`) handoff; built `UsbPrepare.efi`; authored `tools/prepare_win11_23h2_iowa.{sh,ps1}`.
 - **Milestones 4A & 4B (Drivers & WDK Pipeline):** Audited GPL-2.0 references (`./refs/` untouched); scaffolded all 8 driver modules + specs under `drivers-iowa/`, enabled `UAR2..UAR4`, `SDM3`, `JCNL`, `JCNR`, `BTH0`, and `AUD0` in `Dsdt.asl` / `SwitchExtensions.asl`, rebuilt & verified `bl33.bin` (`iasl -d` confirmed), generated `SwitchIowaDrivers.sln` + 8 `.vcxproj` files + `.ps1` build/injection scripts, and passed `gcc -std=c11 -Wall -Wextra -Werror` tests on all 7 headers + XML/SLN checks.
-- **Knowledge Graph (`/graphify`):** Built & labeled `graphify-out/` (`464` nodes, `873` edges, `25` communities).
 
 ### Immediate Next Tasks (Windows WDK Laptop & Console Hardware)
 1. **Compile & Test-Sign Drivers on Windows 10/11 WDK:** Run `drivers-iowa\build_drivers_arm64.ps1`, fix any MSVC/WDK ARM64 SAL or header compatibility issues across the 10 `.sys` targets. On Linux `drivers-iowa/build_drivers_linux.sh` builds and test-signs all 10 including their `.cat`, `tools/test_drivers.c` checks the hardware-independent parts, and `tools/test_touch_driver.c`, `tools/test_battery_driver.c`, `tools/test_joycon_driver.c`, `tools/test_uart_driver.c` and `tools/test_bt_driver.c` run those five driver files unchanged on a pretend Windows (`tools/host-wdk/`), with sleep and failed reads. `tools/test_all.sh` runs every offline check. `TegraI2cSpb`, `SwitchTouchFtm4`, `SwitchBattery` (99.96 % at 4185 mV while Horizon showed 100 %), `SwitchFan`, `TegraGpio` and `TegraUartSerCx` have run on `HAD-001` (WinPE, `drvload`). On 2026-12-31 `SwitchAudio` started silently (run 4, playback untested), and `SwitchJoyConRail` got input reports from both Joy-Cons (run 6; needs firmware from `ffbb206` or later; button mapping untested, its `SPEC.md`). `SwitchBtHci` and `SwitchWifiNet` (no radio code) have only been compiled, and no driver has run in an installed Windows. `SwitchAudio` stays silent by default and needs firmware built with `-D SWITCH_LITE_AUDIO=1`. No further run is approved (`tools/winpe/console/NEXT_SESSION.md`). `JCNL`/`JCNR`, `BTH0` and `AUD0` need `TegraGpio`. `SwitchJoyConRail` switches its 5 V itself; `SwitchBtHci` switches its chip on itself, and its 32 kHz clock was already on when read (`SwitchWireless/SPEC.md`). Running `SwitchJoyConRail` on the console switches real 5 V and needs the user's approval first. Keep the WDK/SDK files outside the repository.

@@ -1,0 +1,10 @@
+# Read by graphify after .gitignore. Left out of the graph: other people's code and documents that Iowa does not use.
+# Windows drivers for other models, two of them based on a Microsoft sample. The Wi-Fi driver is used here.
+edk2-switch-iowa/NintendoSwitchPkg/WindowsDrivers/t210/
+edk2-switch-iowa/NintendoSwitchPkg/WindowsDrivers/t214/Hoag/drivers/*
+!edk2-switch-iowa/NintendoSwitchPkg/WindowsDrivers/t214/Hoag/drivers/SwitchWifi/
+edk2-switch-iowa/NintendoSwitchPkg/WindowsSetup/
+edk2-switch-iowa/NintendoSwitchPkg/archive/
+edk2-switch-iowa/NintendoSwitchPkg/docs/
+edk2-switch-iowa/NintendoSwitchPkg/efi_drivers/
+edk2-switch-iowa/NintendoSwitchPkg/release/
