@@ -4,6 +4,13 @@ Copyright (c) 2026 Windows-on-Switch-V2 Contributors
 
 Project-owned code and documentation use GPL-2.0-only. Third-party notices and terms remain in effect. See [the import rules](CONTRIBUTING.md#licensing).
 
+## Switchroot Linux: Bluetooth and headphone pins
+
+- **Source:** https://github.com/CTCaer/switch-l4t-platform-t210-nx, commit `cf785c4`, `kernel-dts/nx-platforms/tegra210b01-modin-pinmux.dtsi`, `tegra210b01-modin-gpio.dtsi`
+- **License:** GPL-2.0-only. Copyright (c) 2022-2023 CTCaer
+- **Used in:** `edk2-switch-iowa/NintendoSwitchPkg/Include/Device/PinMux.h`, eight lines and their GPIO settings
+- **Changes, 2026-12-31:** the settings rewritten in U-Boot's format
+
 ## Hekate: Joy-Con rail sequence
 
 - **Source:** https://github.com/CTCaer/hekate, commit `8e1392df4569ac501a115867056b13c361429e9e`, `bdk/input/joycon.c`, `bdk/soc/uart.c`

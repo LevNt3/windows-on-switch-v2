@@ -40,6 +40,12 @@ static const struct tegra_gpio_config nintendo_switch_gpio_inits[] = {
 	GPIO_INIT(CC,   3,   OUT0), // Joy-Con 5 V off until Windows asks for it
 	GPIO_INIT(K,    3,   OUT0),
 
+	// Bluetooth chip off (PH4 low) until Windows asks for it, PH3 low = no sleep request, PH5 = its wake signal
+	GPIO_INIT(H,    3,   OUT0),
+	GPIO_INIT(H,    4,   OUT0),
+	GPIO_INIT(H,    5,   IN),
+	GPIO_INIT(V,    6,   IN), // Headphones plugged in (act low). Never an output: the switch in the jack pulls it low
+
 	// LCD something
 	// GPIO_INIT(I,    0,   OUT0),
 	// GPIO_INIT(I,    1,   OUT0),
@@ -65,9 +71,6 @@ static const struct tegra_gpio_config nintendo_switch_gpio_inits[] = {
 	GPIO_INIT(H,    0,   OUT0),
 	GPIO_INIT(H,    1,   OUT0),
 	GPIO_INIT(H,    2,   IN),
-	GPIO_INIT(H,    3,   OUT0),
-	GPIO_INIT(H,    4,   OUT0),
-	GPIO_INIT(H,    5,   IN),
 	GPIO_INIT(H,    6,   IN),
 	GPIO_INIT(H,    7,   IN),
 	GPIO_INIT(I,    2,   OUT0),
@@ -87,7 +90,6 @@ static const struct tegra_gpio_config nintendo_switch_gpio_inits[] = {
 	GPIO_INIT(V,    2,   OUT0),
 	GPIO_INIT(V,    3,   IN),
 	GPIO_INIT(V,    5,   OUT0),
-	GPIO_INIT(V,    6,   OUT0),
 	GPIO_INIT(X,    0,   IN),
 	GPIO_INIT(X,    1,   IN),
 	GPIO_INIT(X,    2,   IN),
@@ -136,6 +138,16 @@ static const struct pmux_pingrp_config nintendo_switch_pingrps[] = {
 	// Joy-Con 5 V switches, left and right, like Hekate
 	PINCFG(SPDIF_IN_PCC3,        RSVD1,      DOWN,   NORMAL,   OUTPUT,  DISABLE, DEFAULT),
 	PINCFG(PK3,                  RSVD2,      DOWN,   NORMAL,   OUTPUT,  DISABLE, DEFAULT),
+
+	// Bluetooth and headphone detect, like Switchroot's Linux for this model (tegra210b01-modin-pinmux.dtsi)
+	PINCFG(UART4_TX_PI4,         UARTD,      NORMAL, NORMAL,   OUTPUT,  DISABLE, DEFAULT),
+	PINCFG(UART4_RX_PI5,         UARTD,      DOWN,   TRISTATE, INPUT,   DISABLE, DEFAULT),
+	PINCFG(UART4_RTS_PI6,        UARTD,      NORMAL, NORMAL,   OUTPUT,  DISABLE, DEFAULT),
+	PINCFG(UART4_CTS_PI7,        UARTD,      DOWN,   TRISTATE, INPUT,   DISABLE, DEFAULT),
+	PINCFG(AP_WAKE_BT_PH3,       RSVD0,      DOWN,   NORMAL,   OUTPUT,  DISABLE, DEFAULT),
+	PINCFG(BT_RST_PH4,           RSVD0,      DOWN,   NORMAL,   OUTPUT,  DISABLE, DEFAULT),
+	PINCFG(BT_WAKE_AP_PH5,       RSVD0,      NORMAL, TRISTATE, INPUT,   DISABLE, DEFAULT),
+	PINCFG(TOUCH_RST_PV6,        RSVD0,      NORMAL, TRISTATE, INPUT,   DISABLE, DEFAULT),
 
 	// SDMMC1
 	PINCFG(SDMMC1_CLK_PM0,       SDMMC1,     NORMAL, NORMAL,   INPUT,   DISABLE, DEFAULT),
@@ -214,17 +226,10 @@ static const struct pmux_pingrp_config nintendo_switch_pingrps[] = {
 	PINCFG(WIFI_EN_PH0,          DEFAULT,    NORMAL, NORMAL,   OUTPUT,  DISABLE, DEFAULT),
 	PINCFG(WIFI_RST_PH1,         DEFAULT,    NORMAL, NORMAL,   OUTPUT,  DISABLE, DEFAULT),
 	PINCFG(WIFI_WAKE_AP_PH2,     DEFAULT,    UP,     NORMAL,   INPUT,   DISABLE, DEFAULT),
-	PINCFG(AP_WAKE_BT_PH3,       DEFAULT,    NORMAL, NORMAL,   OUTPUT,  DISABLE, DEFAULT),
-	PINCFG(BT_RST_PH4,           DEFAULT,    NORMAL, NORMAL,   OUTPUT,  DISABLE, DEFAULT),
-	PINCFG(BT_WAKE_AP_PH5,       DEFAULT,    UP,     NORMAL,   INPUT,   DISABLE, DEFAULT),
 	PINCFG(PH6,                  DEFAULT,    UP,     NORMAL,   INPUT,   DISABLE, DEFAULT),
 	PINCFG(AP_WAKE_NFC_PH7,      DEFAULT,    DOWN,   NORMAL,   INPUT,   DISABLE, DEFAULT),
 	PINCFG(GPS_EN_PI2,           DEFAULT,    NORMAL, NORMAL,   OUTPUT,  DISABLE, DEFAULT),
 	PINCFG(GPS_RST_PI3,          RSVD0,      DOWN,   TRISTATE, OUTPUT,  DISABLE, DEFAULT),
-	PINCFG(UART4_TX_PI4,         UARTD,      NORMAL, NORMAL,   OUTPUT,  DISABLE, DEFAULT),
-	PINCFG(UART4_RX_PI5,         UARTD,      NORMAL, NORMAL,   INPUT,   DISABLE, DEFAULT),
-	PINCFG(UART4_RTS_PI6,        UARTD,      NORMAL, NORMAL,   OUTPUT,  DISABLE, DEFAULT),
-	PINCFG(UART4_CTS_PI7,        UARTD,      NORMAL, NORMAL,   INPUT,   DISABLE, DEFAULT),
 	PINCFG(DAP4_FS_PJ4,          I2S4B,      NORMAL, NORMAL,   INPUT,   DISABLE, DEFAULT),
 	PINCFG(DAP4_DIN_PJ5,         I2S4B,      NORMAL, NORMAL,   INPUT,   DISABLE, DEFAULT),
 	PINCFG(DAP4_DOUT_PJ6,        I2S4B,      NORMAL, NORMAL,   INPUT,   DISABLE, DEFAULT),
@@ -262,7 +267,6 @@ static const struct pmux_pingrp_config nintendo_switch_pingrps[] = {
 	PINCFG(LCD_GPIO1_PV3,        DEFAULT,    NORMAL, NORMAL,   INPUT,   DISABLE, DEFAULT),
 	PINCFG(LCD_GPIO2_PV4,        PWM1,       NORMAL, NORMAL,   OUTPUT,  DISABLE, DEFAULT),
 	PINCFG(AP_READY_PV5,         DEFAULT,    NORMAL, NORMAL,   OUTPUT,  DISABLE, DEFAULT),
-	PINCFG(TOUCH_RST_PV6,        DEFAULT,    NORMAL, NORMAL,   INPUT,   DISABLE, DEFAULT),
 	PINCFG(TOUCH_CLK_PV7,        TOUCH,      NORMAL, NORMAL,   OUTPUT,  DISABLE, DEFAULT),
 	PINCFG(MODEM_WAKE_AP_PX0,    DEFAULT,    DOWN,   NORMAL,   INPUT,   DISABLE, DEFAULT),
 	PINCFG(TOUCH_INT_PX1,        DEFAULT,    UP,     NORMAL,   INPUT,   DISABLE, DEFAULT),

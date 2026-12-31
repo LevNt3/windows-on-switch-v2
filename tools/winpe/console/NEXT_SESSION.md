@@ -11,9 +11,8 @@
 Nothing is planned in detail. Useful with the firmware and image of run 6:
 
 - **Somebody presses every button and moves both sticks** while the driver logs what it passes to Windows. That needs a person at the console and a small addition to the test log.
-- **Faster input:** the driver gets about 27 reports per second and side.
-
-Bluetooth would first need its pins in `Include/Device/PinMux.h`; they are still commented out there, like the left Joy-Con's before run 6.
+- **Faster input:** the new driver should give about 60 reports per second and side instead of 27, without rejected answers ([details](../../../drivers-iowa/SwitchJoyConRail/SPEC.md#unattended-winpe-run)). Works with the firmware of run 6.
+- **Bluetooth and headphone pins:** switched on in the source, needs new firmware ([risk of each pin](../../../drivers-iowa/TegraGpio/SPEC.md#pads-that-uefi-sets)). The Bluetooth chip itself stays off.
 
 ### What only the owner can approve
 

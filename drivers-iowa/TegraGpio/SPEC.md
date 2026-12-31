@@ -57,10 +57,39 @@ The touch interrupt (`PX1`) and the volume buttons (`PX6`, `PX7`) would be safe 
 3. `PA5` cannot be switched off, because that would stop the fan. Opening it switches it on. It stays on until the restart.
 4. Opening another output keeps the level that is already in its output register. Closing any pin leaves it as it is.
 5. At the start the driver turns off all GPIO interrupts that the firmware left on, for every pin. This does not change any pin's direction or level.
-6. Pull resistors are not changed. UEFI sets the pads (`Include/Device/PinMux.h`), but only those above the comment that covers the second half of that table. The fixes of 27 December 2026 for `PCC3`, `PV6` and `PE6` were made inside it and never had an effect. `PCC3` and `PK3` are now above it, driven and low, which needs a new `bl33.bin`. `PE6` read `0x50` on the console, a correct input. `PV6` (headphones) and the Bluetooth pins `PH3`, `PH4`, `PH5` are still inside the comment.
+6. Pull resistors are not changed. UEFI sets the pads (`Include/Device/PinMux.h`), but only those above the comment that covers the second half of that table. The fixes of 27 December 2026 for `PCC3`, `PV6` and `PE6` were made inside it and never had an effect. `PCC3` and `PK3` are now above it, driven and low, which needs a new `bl33.bin`. `PE6` read `0x50` on the console, a correct input. `PV6` and the Bluetooth pins are now above it too, see [below](#pads-that-uefi-sets).
 
 ## 4. Side effects of having a GPIO driver
 
 - Windows can start devices that waited for `GPI0`. `SDM3` is one: the inbox `sdbus.sys` matches it, and its controller has no clock, so its `_STA` is now 0.
 - The Joy-Con and Bluetooth drivers open their output pins when they start. The audio driver does not yet.
 - `PE6` and `PH6` share a line with the UART-C and UART-B transmit pins. Hekate turns those pins into inputs before it reads them (`bdk/input/joycon.c:514-529`), so a reading is only reliable while the UART does not drive the line.
+
+## Pads that UEFI sets
+
+`Include/Device/PinMux.h`. The Bluetooth and headphone pads are set like Switchroot's Linux for this model (`switch-l4t-platform-t210-nx` `cf785c4`, `tegra210b01-modin-{pinmux,gpio}.dtsi`). Hekate never uses these pins; its general UART settings agree. `tools/test_joycon_pads.sh` runs the real pin code and compares the result. **Not on the console yet.**
+
+| Pin | Use | Set to | Electrical risk |
+|---|---|---|---|
+| `PH4` | Bluetooth chip on | Output, low = off | Very low. Its pull-down already asks for off |
+| `PH3` | Wakes the chip (low) | Output, low | Very low. 1.8 V pin at 0 V, chip off |
+| `PH5` | Chip wakes Windows | Input, no pull | None expected, it drives nothing. It may float while the chip is off, nothing listens |
+| `UART4_TX` `PI4`, `UART4_RTS` `PI6` | Data and flow control to the chip | Output of the serial port | Low. Idle is 1.8 V into a chip that is off, so a tiny current can flow through its input protection. Linux does the same |
+| `UART4_RX` `PI5`, `UART4_CTS` `PI7` | From the chip | Input, pull-down | None expected |
+| `PV6` | Headphones plugged in (low) | Input, no pull | None expected. The old line in the comment made it an **output**, which would work against the switch in the jack |
+
+**Still open: the other 120 pads in the comment.** They keep what Hekate and the reset left. Do not switch the comment off as a whole, since many lines are from another board. Known traps:
+
+| Pads | Why not |
+|---|---|
+| `PK0`, `PK1`, `PK2`, `PH7` | More Bluetooth lines. Linux makes the first three inputs and `PH7` a low output, with the comment "What's this?" |
+| `PJ5`, `PL0` | Current selection of the charger. The line for `PJ5` would turn it into an audio pin |
+| `PV5` | Reset of the USB-C chip |
+| `PCC4` | USB 5 V of the first Switch, not used here |
+| `PA5` | Fan and Joy-Con 5 V. The line would turn it into a disk light |
+| `PH0`, `PH1`, `PH2`, `PA0` to `PA4` | Wi-Fi. `-D SWITCH_WIFI_IOWA=TRUE` sets what it needs itself |
+| `PB0` to `PB3`, `PBB0`, `PBB4`, `PZ4` | Speaker and headphones. The audio start-up sets what it needs itself |
+| `PP0` to `PP5` | Not Wi-Fi on this model |
+| `PX1`, `PE6`, `PH6` | Touch interrupt and Joy-Con attach signal. They work as they are, or are not used |
+| Power, clock and reset pads (`CORE_PWR_REQ` to `SHUTDOWN`) | Set by the boot chip and Hekate. A wrong value could switch the console off |
+| All others | Buttons, camera, display, modem and test pins. Nothing in Windows uses them yet, or they are not connected |
