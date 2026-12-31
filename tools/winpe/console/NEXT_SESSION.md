@@ -1,6 +1,6 @@
 # Next session on the console: one run, Joy-Cons and then audio
 
-**Proposed, not approved.** It needs the owner's approval and a turn on the console.
+**Approved by the owner on 31 December 2026**, for one run with everything in the table below. The captain's agent passed the approval on. It still needs a turn on the console.
 
 **Fixed rule: no firmware goes on the Switch unless that exact file has passed `check_sd_protection.py`** ([what it covers and what not](README.md#the-sd-card-must-be-protected)). `petest.sh` refuses it otherwise, also when the file is approved. The only exception is [putting the original `bl33.bin` back](README.md#the-one-exception), never to start a Windows test.
 
@@ -43,10 +43,10 @@ Not part of it: Bluetooth, sound from the speaker, a Wi-Fi connection, and the c
 
 **No, if both Joy-Cons are attached before it starts.** No button has to be pressed. Somebody has to be able to reach the console later, in case it hangs. Button mapping is not tested, that would need a person.
 
-### What the owner decides
+### What the owner approved
 
-1. Whether this run may happen, with everything in the table above.
-2. Whether the approval of the run 3 firmware also covers this run. The list from then names exactly these two files, but it was given for run 3. Nobody else may fill in or change the list ([why](README.md#the-approved-firmware-list)).
+1. This run, with everything in the table above. Speaker and Bluetooth stay off.
+2. Using the run 3 firmware again. `approved-run3.txt` covers run 4 too, for exactly that `bl31.bin` and `bl33.bin`, with the same `WifiPrepare.efi`. The list itself is unchanged, and nobody else may fill it in or change it ([why](README.md#the-approved-firmware-list)).
 
 ### Procedure
 
