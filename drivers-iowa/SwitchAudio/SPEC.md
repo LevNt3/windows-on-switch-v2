@@ -7,7 +7,8 @@ The unattended WinPE package `SwitchAudioWinPE` always builds with the speaker d
 - Known from the log and the code: the driver got past the clock checks, its ACPI resources, both codec IDs, muting and mapping the registers, because each of those fails with another code.
 - Known from Microsoft's file: in `portcls.sys` 10.0.22621.1 the code occurs once, in the function that reads the filter description. That function, run in an emulator on the compiled drivers, returns `0xC000028C` for the old one and success for the fixed one.
 - `refs/steck0714-...` has the same data range on this pin. `refs/windows-switch` reports sound from a build of that driver family on its consoles.
-- Not known: whether the device starts now. Registering it with Windows (`PcRegisterSubdevice`) comes after the point that failed and has never run. The driver above also registers a topology filter, which ours lacks. Windows may need one to offer a playback device.
+- **Fixed (run 4, 2026-12-31):** the device starts, and Windows lists one enabled audio interface, `WaveSpeaker`.
+- Not known: whether Windows offers a playback device, and whether anything plays. The driver above also registers a topology filter, which ours lacks and Windows may need.
 
 **Hardware:** Realtek `ALC5639` (`rt5640`-compatible, `I2C1` slave `0x1C`) + NVIDIA Tegra210b01 `AHUB` / `ADMAIF1` / `XBAR` / `I2S1` (`0x702D0000`) + `ADMA` (`0x702E2000`)  
 **ACPI Binding:** `\_SB.AUD0` (`_HID "IOWA0C01"`, `_CID "SWOA0C01"`, `_DEP { \_SB.I2C1, \_SB.GPI0 }`)
@@ -60,7 +61,7 @@ The unattended WinPE package `SwitchAudioWinPE` always builds with the speaker d
 
 ## 4. Speaker protection
 
-**State:** compiled and tested in simulation (`audio()` in `tools/test_drivers.c`). Nothing here has run on an Iowa console.
+**State:** compiled and tested in simulation (`audio()` in `tools/test_drivers.c`). The start, silent, has worked on an Iowa console (WinPE). Playback, sleep and the speaker have not run there.
 
 What could hurt a speaker is too much power for too long, or a constant signal that holds the cone to one side. No public rating of the Switch's speakers was found, so the limit does not rely on one.
 

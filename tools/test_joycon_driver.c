@@ -8,6 +8,18 @@ static int ms, left, wake_at, wakes;
 #define LONGLONG int64_t
 #define KeDelayExecutionThread(mode,alertable,t) (ms -= (int)((t)->QuadPart / 10000))
 #define KeQueryInterruptTime() ((int64_t)ms * 10000)
+// Registers: only the attach check may write, and only the TX pin of its own side, while the port is quiet.
+typedef union { int64_t QuadPart; } PHYSICAL_ADDRESS;
+#define PAGE_READWRITE 4
+#define PAGE_NOCACHE 0x200
+#define C_ASSERT(e) _Static_assert(e, #e)
+#define MmMapIoSpaceEx(phys, bytes, how) ((void *)(uintptr_t)(phys).QuadPart)
+#define MmUnmapIoSpace(p, bytes) ((void)(p))
+#define READ_REGISTER_ULONG(p) host_reg((ULONG)(uintptr_t)(p))
+#define WRITE_REGISTER_ULONG(p, v) host_reg_write((ULONG)(uintptr_t)(p), v)
+#define KeStallExecutionProcessor(us) ((void)(us))
+static ULONG host_reg(ULONG address);
+static void host_reg_write(ULONG address, ULONG value);
 // Several strings, and wcsstr() sees only the first one.
 #define WdfDeviceQueryProperty(d,p,size,ids,used) ((void)(used), left ? \
     memcpy(ids, L"ACPI\\VEN_IOWA&DEV_0A01\0ACPI\\IOWA0A01\0", 76) : memcpy(ids, L"ACPI\\VEN_IOWA&DEV_0A02\0ACPI\\IOWA0A02\0", 76), STATUS_SUCCESS)
@@ -21,13 +33,26 @@ static WCHAR *host_match(WCHAR *ids, const WCHAR *pattern) {
 #include "../drivers-iowa/SwitchJoyConRail/SwitchJoyConRail.c"
 
 // The Joy-Con. Without 5 V, off the rail, or after 2 s without a packet (Hekate's joycon.c names that time), it starts over.
-static struct { int side, on_rail, steps, heard; ULONG baud, buttons; int x, y; } pad;
+// After the change to 3 Mbaud it misses "deaf" packets, or all of them; it takes the HID commands at 1 Mbaud too (not seen on hardware).
+static struct { int side, on_rail, steps, heard, deaf; ULONG baud, buttons; int x, y; } pad;
 // The rail: its pins and speed, and what goes wrong with the next answers.
 static struct { int power, regulator, loop, loops, may_send; ULONG baud, timeout; UCHAR rx[256]; ULONG count; } rail;
-static struct { int lose, damage, cut, late, ioctl, step; } fault; // with "step": only at this step of the connection
+static struct { int lose, damage, cut, late, ioctl, step, no_high; } fault; // with "step": only at this step of the connection
 static UCHAR held_back[64];
 static ULONG held_bytes;
 
+
+static ULONG tx_pin, tx_writes;
+static ULONG host_reg(ULONG address) {
+    if (address == (left ? 0x70003104 : 0x700030F4)) return tx_pin;
+    // PE6 or PH6: the Joy-Con pulls it low, but only while the port has let go of the line.
+    if (address == (left ? 0x6000D130 : 0x6000D13C)) return tx_pin == 0x50 && !pad.on_rail ? 0x40 : 0;
+    return address; // recognizable
+}
+static void host_reg_write(ULONG address, ULONG value) {
+    assert(address == (left ? 0x70003104 : 0x700030F4) && !host_timer_on);
+    tx_pin = value; tx_writes++;
+}
 
 static int bad;
 #define CHECK(what) do { if (!(what)) printf("line %d: %s\n", __LINE__, #what), bad++; } while (0)
@@ -54,13 +79,14 @@ static NTSTATUS host_write(const UCHAR *tx, ULONG bytes) {
     static const UCHAR order[] = { NWCP_SUBCMD_GET_INFO, NWCP_SUBCMD_SET_BRATE, NWCP_SUBCMD_HID_DISC, NWCP_SUBCMD_HID_CONN, NWCP_SUBCMD_SET_HIDRATE };
     UCHAR status[49] = { 0x30 }, side[8] = { (UCHAR)pad.side };
     if (rail.loop) { // nothing leaves the port
-        assert(bytes <= 32 && rail.baud == 1000000);
+        assert(bytes <= 32 && rail.baud == (rail.loops ? 3000000 : 1000000));
         memcpy(rail.rx, tx, bytes); rail.count = bytes; rail.loops++;
         return STATUS_SUCCESS;
     }
     if (!rail.power || !rail.regulator || !pad.on_rail) { start_over(); return STATUS_SUCCESS; }
     if (ms - pad.heard > 2000) start_over();
     if (rail.baud != pad.baud) return STATUS_SUCCESS; // it hears only noise
+    if (pad.baud == 3000000 && (fault.no_high || pad.deaf)) { pad.deaf -= pad.deaf > 0; return STATUS_SUCCESS; }
     pad.heard = ms;
     if (bytes == 4) {
         assert(!memcmp(tx, "\xa1\xa2\xa3\xa4", 4));
@@ -73,10 +99,12 @@ static NTSTATUS host_write(const UCHAR *tx, ULONG bytes) {
         wake_at = -1; pad.steps = 1; answer(NWCP_CMD_HANDSHAKE, 2, NULL, 0); return STATUS_SUCCESS; }
     assert(bytes >= 12 && tx[0] == 0x19 && tx[1] == 1);
     if (tx[5] == NWCP_CMD_WIRED && pad.steps >= 1 && pad.steps <= 5) {
+        if (pad.steps == 2 && tx[6] == NWCP_SUBCMD_HID_DISC) pad.steps = 3; // stays at 1 Mbaud
+        if (pad.steps == 4 && tx[6] == NWCP_SUBCMD_HID_DISC) pad.steps = 3; // asked again, the answer was lost
         if (tx[6] != order[pad.steps - 1]) return STATUS_SUCCESS;
         pad.steps++;
         answer(NWCP_CMD_REPLY, tx[6], side, pad.steps == 2 ? sizeof side : 0);
-        if (pad.steps == 3) pad.baud = 3000000;
+        if (pad.steps == 3) { pad.baud = 3000000; pad.deaf = 1; }
     } else if (tx[5] == NWCP_CMD_HID && pad.steps == 6) {
         status[3] = (UCHAR)pad.buttons; status[4] = (UCHAR)(pad.buttons >> 8); status[5] = (UCHAR)(pad.buttons >> 16);
         UCHAR *stick = status + (pad.side == NWCP_SIDE_LEFT ? 6 : 9);
@@ -137,7 +165,7 @@ static void fresh(int side) {
     if (host_target_open) { host_sleep(); host_release(); }
     memset(&pad, 0, sizeof pad); memset(&rail, 0, sizeof rail); memset(&fault, 0, sizeof fault); held_bytes = 0;
     pad.side = side; pad.on_rail = 1; start_over(); pad.x = pad.y = 2048;
-    host_timer_on = 0;
+    host_timer_on = 0; tx_pin = 0x80; tx_writes = 0;
     left = side == NWCP_SIDE_LEFT;
     host_add();
     assert(host_context.Left == left);
@@ -147,7 +175,8 @@ static void fresh(int side) {
 static void run(int side) {
     fresh(side);
     host_registry = 0;
-    pad.on_rail = 0; polls(4); CHECK(!host_context.Reports && host_context.Attempts == 4 && rail.loops == 1 && !rail.loop);
+    pad.on_rail = 0; polls(4); CHECK(!host_context.Reports && host_context.Attempts == 4 && rail.loops == 2 && !rail.loop);
+    CHECK(host_context.Traces == 1 && host_context.Trace[0].Count == 40 && host_context.Trace[0].Cmd == NWCP_CMD_HANDSHAKE && !host_context.Trace[0].Got);
     pad.on_rail = 1; polls(33); CHECK(host_registry == 32);
     fresh(side); wakes = 0; fault.lose = 2; polls(1);
     CHECK(wakes == 3 && host_context.Handshaked);
@@ -155,6 +184,25 @@ static void run(int side) {
     CHECK(held());
     pad.buttons = 0; pad.x = pad.y = 2048; polls(1);
     CHECK(untouched());
+
+    // What the log says about a normal connection: the first packet at 3 Mbaud was missed. No serial number in it.
+    fresh(side); polls(1);
+    static const UCHAR sent[] = { NWCP_CMD_HANDSHAKE, NWCP_SUBCMD_GET_INFO, NWCP_SUBCMD_SET_BRATE, NWCP_SUBCMD_HID_DISC, NWCP_SUBCMD_HID_DISC,
+                                  NWCP_SUBCMD_HID_CONN, NWCP_SUBCMD_SET_HIDRATE };
+    CHECK(host_context.Traces == 7 && tx_writes == 4 && tx_pin == 0x80);
+    for (int i = 0; i < 7; i++) {
+        JC_TRACE *t = &host_context.Trace[i];
+        CHECK((i ? t->SubCmd : t->Cmd) == sent[i] && t->Mbaud == (i < 3 ? 1 : 3) && t->Got == (i == 1 ? 20 : i == 3 ? 0 : 12) && t->Modem == 0x10);
+    }
+    CHECK(host_context.Trace[1].Rx[12] == side && !host_context.Trace[1].Spare);
+    host_timer_on = 0; pad.on_rail = 0; CHECK(JcAttachLevel(&host_context) == 1); pad.on_rail = 1; CHECK(JcAttachLevel(&host_context) == 0); host_timer_on = 1;
+
+    // It never answers at 3 Mbaud: the test build then stays at 1 Mbaud.
+    fresh(side); fault.no_high = 1; hold();
+    int start = ms;
+    while (!win.reports && ms - start < 15000) polls(1);
+    CHECK(held() && host_context.HighFails == JC_HIGH_TRIES && rail.baud == 1000000 && ms - start < 12000);
+    printf("connected at 1 Mbaud after %d ms\n", ms - start);
 
     // Pulled off with a button held: Windows must see it released, once, within 1.5 s.
     hold(); polls(1); CHECK(held());

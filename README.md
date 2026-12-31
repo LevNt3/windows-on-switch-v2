@@ -2,7 +2,7 @@
 
 Bare-metal **Windows 11 ARM64** firmware, ACPI tables, Windows drivers, and media provisioning tools for the **Nintendo Switch V2** (`HAD-001`, mainboard `HAD-CPU-10`, Switchroot codename **Iowa**, NVIDIA Tegra X1+ `T210b01` "Mariko").
 
-> **Project Status:** An Iowa test build boots ARM64 WinPE 10.0.22621.1 from a RAM disk on retail hardware, with four logical CPUs, 3787 MiB usable RAM and a 720×1280 desktop. Fan, battery, touch panel, USB host and the Wi-Fi chip's start-up work there. Joy-Cons and sound do not work yet: both have fixes that have not run on the console. Windows cannot see the SD card or eMMC, and UEFI does not write to the SD card. No installed Windows has started yet.
+> **Project Status:** An Iowa test build boots ARM64 WinPE 10.0.22621.1 from a RAM disk on retail hardware, with four logical CPUs, 3787 MiB usable RAM and a 720×1280 desktop. Fan, battery, touch panel, USB host and the Wi-Fi chip's start-up work there. The right Joy-Con answers but sends no input yet, the left one is silent. The silent audio driver starts, but no sound has been played. Windows cannot see the SD card or eMMC, and UEFI does not write to the SD card. No installed Windows has started yet.
 
 ---
 
@@ -27,11 +27,11 @@ Bare-metal **Windows 11 ARM64** firmware, ACPI tables, Windows drivers, and medi
 | Display | WinPE output confirmed | Linear framebuffer at `0xF5A00000`. GPU acceleration unverified. |
 | XUSB | Host controller running in WinPE | `UsbPrepare.efi` switches on MAX77620 LDO1, starts the PLLs and the Falcon, then BL33 unhides `XHC0`. WinPE loaded the inbox USB 3 root hub driver with no error. `UsbPrepare.efi` can also power a device that is plugged in before boot, but this has only run against simulated chips. Real devices and USB3 speed remain unverified. |
 | Drivers ([`drivers-iowa/`](drivers-iowa/)) | All 10 compile and are test-signed; 8 have run in WinPE | Rows below. `BT HCI` and `SwitchWifiNet` (unfinished, wrong bus) have not run. No driver has run in an installed Windows. |
-| Fan and temperature | Working in WinPE, 2026-12-31 | Three runs: 6,550, 6,580 and 6,669 RPM at duty 102, assuming two pulses per turn. SoC 33 to 34 °C, board 34 to 35 °C. The driver then stopped the fan, as intended below 40 °C. Behaviour when hot is untested. |
+| Fan and temperature | Working in WinPE, 2026-12-31 | Four runs: 6,521 to 6,669 RPM at duty 102, assuming two pulses per turn. SoC 33 to 34 °C, board 34 to 35 °C. The driver then stopped the fan, as intended below 40 °C. Behaviour when hot is untested. |
 | Battery | Working in WinPE, 2026-12-31 | Six readings, 4,201 to 4,205 mV, no errors |
 | Touch | Working in WinPE | Typing with a finger worked in an earlier run. On 2026-12-31 only the start was checked. |
-| Joy-Cons on the rails | Not working yet, fix untested | 2026-12-31: serial ports and rail drivers started, no valid report from either side. Probable cause: `RTS` had the wrong polarity, which tells a Joy-Con not to send. Fixed since, [details](drivers-iowa/SwitchJoyConRail/SPEC.md#unattended-winpe-run) |
-| Audio | Not working yet, fix untested | 2026-12-31: the firmware part and the codec answered, the driver stopped with code 10 (`0xC000028C`). Cause found in the driver and fixed since, [details](drivers-iowa/SwitchAudio/SPEC.md). The speaker has never been switched on in Windows. |
+| Joy-Cons on the rails | Right answers, no input yet; left silent | 2026-12-31: the right one completed the connection at 1 Mbaud 12 times and then stopped, right after the change to 3 Mbaud. The left one sent nothing, cause unknown. A fix for the right side and a detailed log are ready, [details](drivers-iowa/SwitchJoyConRail/SPEC.md#unattended-winpe-run) |
+| Audio | Driver starts, sound untested | 2026-12-31: Windows started the driver and lists one audio interface, `WaveSpeaker`. Playback and a playback device are untested, and the speaker has never been switched on in Windows, [details](drivers-iowa/SwitchAudio/SPEC.md) |
 | Media Provisioning ([`tools/`](tools/)) | Ready | Offline Windows 11 23H2 ARM64 partition/BCD/SYSTEM scripts for Linux & Windows |
 | Retail Wi-Fi (PCIe) | Chip starts, no connection yet | 2026-12-31: with `-D SWITCH_WIFI_IOWA=TRUE` (off by default) the PCIe link came up, the chip identified itself as `BCM4356` rev 3, and Windows saw the device. USB still started after it. The driver needs an installed Windows: [plan](drivers-iowa/SwitchWireless/SPEC.md#2-wi-fi-pcie) |
 

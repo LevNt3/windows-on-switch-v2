@@ -23,7 +23,7 @@ The driver does the same as Hekate's menu (Nyx) when it starts (`bdk/input/joyco
 - The Iowa firmware does not start the fan by default, so the regulator is not known to be on before this driver switches it on. The fan may start then.
 - UEFI leaves both rail pins low, and opening them does not change their level, so nothing is powered before `D0Entry`.
 - The rail is powered even without a Joy-Con, as in Hekate. `PE6`/`PH6` cannot tell while the UART uses the shared `TX` line.
-- On the console (2026-12-31) both sides started, so Windows lets them share `PA5`. Whether 5 V reached the Joy-Cons was not measured.
+- On the console (2026-12-31) both sides started, so Windows lets them share `PA5`. Whether 5 V reached the Joy-Cons was not measured. An answer does not prove it either: a Joy-Con has its own battery.
 
 ---
 
@@ -44,7 +44,7 @@ The driver does the same as Hekate's menu (Nyx) when it starts (`bdk/input/joyco
    - Send Handshake (`0xA5`, `0x19 01 03 07 00 A5 02 01 7E 00 00 00`).
    - Send `GET_INFO` (`0x91 0x01`) → read Joy-Con side (`0x01 = Left`, `0x02 = Right`) and 6-byte BT MAC.
    - Send `SET_BRATE` (`0x91 0x20`, 8 bytes: `3,000,000` as `C0 C6 2D 00` and four zeros) → after the reply, switch the local UART to `3,000,000` (with 2 stop bits).
-   - Send `HID_DISC` (`0x91 0x11`), `HID_CONN` (`0x91 0x10`) and `SET_HIDRATE` (`0x91 0x12`, `15 ms`). Stick calibration is not read yet, so the sticks use default values.
+   - Send `HID_DISC` (`0x91 0x11`) up to 10 times until it is answered, as Hekate does, then `HID_CONN` (`0x91 0x10`) and `SET_HIDRATE` (`0x91 0x12`, `15 ms`). Stick calibration is not read yet, so the sticks use default values.
    - If an answer is missing, start over after 100 ms. `JcHandshake` in `JoyConNwcp.h` does this; `tools/test_drivers.c` compares every byte with a captured console ([dekuNukem's notes](https://github.com/dekuNukem/Nintendo_Switch_Reverse_Engineering)).
    - Poll standard HID status (`0x92 0x00`, `1` byte `0x1F`) every ~15 ms to receive `0x30` input reports.
 3. **Loss of the Joy-Con:** after 20 polls without an answer (about 1.3 s) or a sleep, the driver tells Windows once that nothing is pressed, and starts over at `1,000,000 baud`. Shorter gaps keep the last report. `tools/test_joycon_driver.c` runs the driver through this on a pretend Windows. Its Joy-Con forgets the connection after 2 s of silence, the time named in Hekate's `joycon.c`; not measured here.
@@ -72,16 +72,43 @@ Probable cause: the serial driver did not invert `RTS`. It kept `RTS` active, wh
 - Switchroot's device tree (`switch-l4t-platform-t210-nx` `cf785c4`, `tegra210-odin-common.dtsi`) has `nvidia,invert-txd` and `nvidia,invert-rts` for both ports, and its driver turns on flow control.
 - The iOS port (below) inverts both and uses `RTS_EN` from the first byte.
 
-The test build now writes these values for each side (`Left...`, `Right...`):
+**Second run (run 4, 2026-12-31, with the right polarity):**
+
+- **Right:** 528 bytes in 35 attempts, all undamaged, `CTS` active, no input report. Every count was a multiple of 44, which is exactly the answers to the handshake, `GET_INFO` and `SET_BRATE`. So 12 connections got as far as the change to 3 Mbaud, and nothing was received after it. About every third attempt worked, which fits a Joy-Con that did change its speed and needs 2 s of silence to go back.
+- **Fix for it, not run yet:** the driver sent `HID_DISC` once at the new speed, Hekate sends it up to 10 times. Clock, divisor and stop bits are the same as Hekate's, so a missed first packet is the likely cause, not a proven one.
+- **Left:** nothing received in 30 attempts, `CTS` never active. Cause unknown. HOME showed both Joy-Cons attached before and after.
+- `LoopSame` was 0 on both sides although the right port works. Probably the loopback passes the inverted `TXD` to a receiver that expects a plain one; the test build now switches the inversion off for it.
+
+**Left and right compared with Hekate, in the source:** no difference that explains the silent side.
+
+| | Left | Right | Same as Hekate? |
+|---|---|---|---|
+| Port, clock bit, interrupt | `UART-C`, `H` 23, GSI 78 | `UART-B`, `L` 7, GSI 69 | Yes. The loopback received bytes on both, so clock and interrupt work |
+| `TX`, `RTS` | `PD1`, `PD3`: UART, output | `PG0`, `PG2`: UART, output | Yes. Hekate hands `PD1` and `PG0` back to the UART just before it starts our firmware |
+| `RX`, `CTS` | `PD2`, `PD4`: input, pull-up | `PG1`, `PG3`: input, pull-up | Hekate uses no pull-up, on either side |
+| 5 V pin | `PCC3`: driven low by UEFI, high by the driver | `PK3`: left alone by UEFI, high by the driver | Hekate's pad setting is the same for `PCC3`; `PK3` differs, and that is the side that works |
+| 5 V regulator | `PA5` | `PA5` | Yes, and the fan runs from it |
+| Attach pin (same line as `TX`) | `PE6`: input, no pull | `PH6`: input, pull-up | Hekate uses no pull on either |
+| Inversion, `RTS` control | `TXD` and `RTS`, by the port | same | Hekate controls `RTS` by hand during the connection |
+
+So the test build now reads the real registers. An inactive `CTS` on the left fits a Joy-Con without contact, without power or asleep.
+
+The test build writes these values for each side (`Left...`, `Right...`), and `check_log.py` prints them in words:
 
 | Value | Meaning |
 |---|---|
-| `LoopStatus`, `LoopBytes`, `LoopSame` | Once before the first packet: the port sends 24 bytes to itself, with its TX pin idle. `0`, `0x18`, `1` means that the serial driver, its interrupts and its clock work, and that what is left is the rail or the Joy-Con. Not known: whether the inverted `TXD` is inside this loop. If it is, the bytes differ although the driver works. |
+| `Trace` | Every packet sent and its answer: time, speed, command, number of bytes, the first 13 of them, line errors, `CTS`. The same packet with the same result is only counted. Serial numbers are left out. |
+| `AttachOff`, `AttachOn` | Hekate's attach check, before and 100 ms after the 5 V: `0` means that a Joy-Con pulls the line low. It releases the `TX` pin (`PD1`/`PG0`) for 20 microseconds, before the first packet, and only reads `PE6`/`PH6`. |
+| `PowerOff`, `PowerOn` | Pins, GPIO, pad power, clock and serial port registers before and 100 ms after the 5 V, `CTS` among them (`JcRegisters` in the driver) |
+| `Before3M`, `After3M` | The same registers around the first change to 3 Mbaud |
+| `LoopStatus`, `LoopBytes`, `LoopSame`, `LoopErrors` | Once before the first packet: the port sends 24 bytes to itself at 1 and at 3 Mbaud, with its TX pin idle. `0`, `0x30`, `2`, `0` means that the serial driver, its interrupts and its clock work at both speeds. |
 | `RxBytes`, `Rejected` | Bytes received, and answers that were damaged or unexpected |
-| `LineErrors` | All errors so far: 1 break, 2 framing, 4 overrun, 16 parity |
-| `Modem` | Modem status register, `0x10` is CTS. Hekate's comment names CTS as a second sign of an attached Joy-Con; not checked here |
+| `LineErrors` | All errors since the loopback: 1 break, 2 framing, 4 overrun, 16 parity |
+| `Modem` | Modem status register, `0x10` is CTS. Hekate's comment names CTS as a second sign of an attached Joy-Con; in run 4 it was active only on the side that answered |
 | `Attempts`, `Step`, `Status`, `Baud` | How far the connection got. `Step` is the command and subcommand |
 | `Operation` | What `Status` belongs to: 1 timeouts, 2 speed, 3 wake bytes, 4 emptying the buffer, 5 sending, 6 reading, 7 flow control |
+
+After three failed connections at 3 Mbaud the test build stays at 1 Mbaud, to compare. No source shows a Joy-Con doing that, so it may not answer there. `check_log.py` counts a connection at 1 Mbaud as failed even if reports arrive.
 
 ### Working wired Joy-Cons elsewhere
 
@@ -95,4 +122,4 @@ The test build now writes these values for each side (`Left...`, `Right...`):
 | `refs/steck0714-...` | None. Its `switchsio` reads the Lite's built-in controls in Windows over the same `UART-C`, seen working on a Lite, but with another protocol and its own register access |
 | `refs/windows-switch` | None. Its README mentions two Joy-Cons over Bluetooth |
 
-`PK3` (right side): Hekate selects pin function 2 with a stronger driver and a pull-down; this firmware leaves function `I2S5B` without a pull. A GPIO output does not depend on the function, and the left side was silent as well, so this was left alone. Changing it needs new firmware.
+`PK3` (right side): Hekate selects pin function 2 with a stronger driver and a pull-down; this firmware leaves function `I2S5B` without a pull. A GPIO output does not depend on the function, and the right side is the one that answers, so this was left alone. Changing it needs new firmware.

@@ -7,10 +7,49 @@ The first step in the log names the test: "battery test", "regression test" (bat
 --self-check uses testdata/: logs from the console (b5fc6a2 of 2026-12-29 and f1ee144 of 2026-12-28), without most firmware lines and with
 the numbers in the VHF device names set to 0.
 """
-import pathlib, re, sys
+import pathlib, re, struct, sys
 
 
-RAIL_DETAILS = "LoopStatus LoopBytes LoopSame RxBytes Rejected LineErrors Modem Attempts Step Operation Status".split()
+RAIL_DETAILS = "AttachOff AttachOn LoopStatus LoopBytes LoopSame LoopErrors RxBytes Rejected LineErrors Modem Attempts Step Operation Status".split()
+
+
+# What JcRegisters in SwitchJoyConRail.c reads; for a register shared by many pins, the bit of this side (left, right).
+RAIL_REGISTERS = [(f"{pin} pinmux", None) for pin in ("TX", "RX", "RTS", "CTS", "5V", "attach", "PA5")] + [
+    (f"{pin} {reg}", bits) for pin, bits in (("TX", (1, 0)), ("attach", (6, 6)), ("5V", (3, 3)), ("PA5", (5, 5)))
+    for reg in ("cnf", "oe", "out", "in")] + [
+    ("NO_IOPOWER", None), ("PWR_DET", None), ("DPD", None), ("DPD2", None), ("clock source", None), ("clock on", (23, 7)),
+    ("in reset", (23, 7)), ("LCR", None), ("MCR", None), ("MSR", None), ("IRDA_CSR", None)]
+
+
+def rail_bytes(log, name):
+    found = re.findall(rf"^ +{name} +REG_BINARY +([0-9a-fA-F]+)\s*$", log, re.M)
+    return bytes.fromhex(found[-1]) if found else b""
+
+
+def rail_registers(log, name, right):
+    values = rail_bytes(log, name)
+    return {} if len(values) != 4 * len(RAIL_REGISTERS) else {
+        key: value if bits is None else value >> bits[right] & 1
+        for (key, bits), (value,) in zip(RAIL_REGISTERS, struct.iter_unpack("<I", values))}
+
+
+def show_rails(log):
+    """Everything the Joy-Con driver recorded, for people."""
+    def differences(what, a, b):
+        if a and b:
+            print(f"      {what}:", ", ".join(f"{k} {a[k]:#x} -> {b[k]:#x}" for k in a if a[k] != b[k]) or "the same")
+    sides = [{when: rail_registers(log, side + when, right) for when in ("PowerOff", "PowerOn", "Before3M", "After3M")}
+             for right, side in enumerate(("Left", "Right"))]
+    for side, taken in zip(("Left", "Right"), sides):
+        if taken["PowerOn"]:
+            print(f"      {side} with 5 V requested:", ", ".join(f"{k} {v:#x}" for k, v in taken["PowerOn"].items()))
+        differences(f"{side}, 5 V off -> on", taken["PowerOff"], taken["PowerOn"])
+        differences(f"{side}, 1 -> 3 Mbaud", taken["Before3M"], taken["After3M"])
+    differences("Left -> Right, 5 V on", sides[0]["PowerOn"], sides[1]["PowerOn"])
+    for side in ("Left", "Right"):
+        for ms, count, mbaud, cmd, sub, got, errors, modem, rx in struct.iter_unpack("<HH6B13sx", rail_bytes(log, side + "Trace")):
+            print(f"      {side} {ms:5} ms {mbaud} Mbaud sent {cmd:02x} {sub:02x} x{count}: {got} bytes {rx[:got].hex(' ')}"
+                  f" errors {errors:#x} CTS {modem >> 4 & 1}")
 
 
 def section(log, start, end):
@@ -103,12 +142,15 @@ def judge(log, version=None):
             r"Instance ID: +ACPI\\IOWA0C01\\0\n(?:.+\n)*?Status: +Started", log))))
     if name == "rails":
         rails, _, later = log.partition("\n[4] The Joy-Con result")  # audio must not change this result
+        show_rails(rails)
         for side in ("Left", "Right"):
             def readings(field, part=rails):
                 return [int(v, 16) for v in re.findall(rf"^ +{side}{field} +REG_DWORD +0x([0-9a-fA-F]+)\s*$", part, re.M)]
             if any(map(readings, RAIL_DETAILS)):  # what they mean: drivers-iowa/SwitchJoyConRail/SPEC.md
                 print(f"      {side}:", ", ".join(f"{f} {readings(f)[-1]:#x}" if readings(f) else f"{f} -" for f in RAIL_DETAILS))
             counts, battery_raw = readings("Reports"), readings("BatteryRaw")
+            if counts and readings("Baud"):  # at 1 Mbaud only the test build works, to compare
+                checks.append((f"{side} connected at 3 Mbaud ({readings('Baud')[-1]})", readings("Baud")[-1] == 3000000))
             checks.append((f"{side} reports {counts or 'missing or unresponsive'}", len(counts) == 2 and 0 < counts[0] < counts[1]))
             checks.append((f"{side} raw battery {battery_raw}", len(battery_raw) == 2 and max(battery_raw) <= 15))
             if both:
@@ -168,6 +210,14 @@ def self_check():
         f"    {side}Reports    REG_DWORD    0x{count}\n    {side}BatteryRaw    REG_DWORD    0x8\n"
         for count in ("20", "60") for side in ("Left", "Right"))
     assert not failed(rails) and failed(rails.replace("Left", "Right")) and failed(rails.replace("0x60", "0x20"))
+    baud = rails + "".join(f"    {side}Baud    REG_DWORD    0x2dc6c0\n" for side in ("Left", "Right"))
+    assert not failed(baud)
+    assert failed(baud.replace("LeftBaud    REG_DWORD    0x2dc6c0", "LeftBaud    REG_DWORD    0xf4240")) == ["Left connected at 3 Mbaud (1000000)"]
+    # The records of the driver. Bit 23 is the clock of the left port, bit 7 the right one.
+    registers = "".join(struct.pack("<I", 1 << 23 if key == "clock on" else 0).hex() for key, _ in RAIL_REGISTERS)
+    recorded = f"    LeftPowerOn    REG_BINARY    {registers}\n    RightPowerOn    REG_BINARY    {registers}\n"
+    assert [rail_registers(recorded, f"{side}PowerOn", right)["clock on"] for right, side in enumerate(("Left", "Right"))] == [1, 0]
+    assert rail_registers(recorded[:-3] + "\n", "RightPowerOn", 1) == {} == rail_registers("", "RightPowerOn", 1)
     # In run 4 neither half may hide the other one.
     more = "".join(f"    {side}Reports    REG_DWORD    0x80\n" for side in ("Left", "Right"))
     run4 = "build abc run4 \n" + rails.replace("[4] done\n", "") + "[4] The Joy-Con result is complete\n" + more + silent[silent.index("Wi-Fi for"):].replace(

@@ -25,6 +25,18 @@
 #define JC_RETRY_MS                     100     /* no Joy-Con on this rail; the console uses the same interval */
 #define JC_MAX_MISSES                   20
 
+#ifdef IOWA_RAIL_TEST
+#define JC_HIGH_TRIES                   3       /* then stay at 1 Mbaud, to compare */
+
+/* One packet to the Joy-Con and the start of its answer. The same packet with the same result only raises Count.
+ * Rx ends before the serial number in the answer to GET_INFO. tools/winpe/check_log.py reads this. */
+typedef struct _JC_TRACE {
+    USHORT Ms, Count;
+    UCHAR  Mbaud, Cmd, SubCmd, Got, Errors, Modem, Rx[13], Spare;
+} JC_TRACE;
+C_ASSERT(sizeof(JC_TRACE) == 24);
+#endif
+
 typedef struct _JC_RAIL_DEVICE {
     WDFDEVICE           Device;
     WDFIOTARGET         UartTarget;
@@ -34,7 +46,8 @@ typedef struct _JC_RAIL_DEVICE {
     BOOLEAN             Handshaked;
     BOOLEAN             Polling;
 #ifdef IOWA_RAIL_TEST
-    ULONG               Reports, Attempts, Bytes, Rejected, Baud, Step, Operation, LineErrors;
+    ULONG               Reports, Attempts, Bytes, Rejected, Baud, Step, Operation, LineErrors, HighFails, Traces;
+    JC_TRACE            Trace[64];
     NTSTATUS            LastStatus;
     BOOLEAN             Left;
 #endif
@@ -61,6 +74,9 @@ EVT_WDF_TIMER                   JcRailEvtPollTimer;
     (VOID)RtlWriteRegistryValue(RTL_REGISTRY_DEVICEMAP, L"IowaRails", \
         (d)->Left ? L"Left" field : L"Right" field, REG_DWORD, &v, sizeof(v)); \
 } while (0)
+#define JC_LOG_BYTES(d, field, data, bytes) \
+    (VOID)RtlWriteRegistryValue(RTL_REGISTRY_DEVICEMAP, L"IowaRails", \
+        (d)->Left ? L"Left" field : L"Right" field, REG_BINARY, data, bytes)
 #define JC_IO(d, op, call) ((d)->Operation = (op), (d)->LastStatus = (call))
 #else
 #define JC_IO(d, op, call) (call)
@@ -104,6 +120,60 @@ static NTSTATUS JcUartRead(WDFIOTARGET Target, UCHAR *Buf, ULONG Len, PULONG Byt
     return status;
 }
 
+#ifdef IOWA_RAIL_TEST
+/* Everything that decides whether this side can work, { left, right }. check_log.py has the names in the same order.
+ * GPIO ports are CNF, OE, OUT, IN; the last four are LCR, MCR, MSR and IRDA_CSR of the serial port. */
+static const ULONG JcRegisters[][2] = {
+    { 0x70003104, 0x700030F4 }, { 0x70003108, 0x700030F8 }, { 0x7000310C, 0x700030FC }, { 0x70003110, 0x70003100 },
+    { 0x700031A4, 0x70003260 }, { 0x70003248, 0x70003250 }, { 0x7000304C, 0x7000304C },
+    { 0x6000D00C, 0x6000D108 }, { 0x6000D01C, 0x6000D118 }, { 0x6000D02C, 0x6000D128 }, { 0x6000D03C, 0x6000D138 },
+    { 0x6000D100, 0x6000D10C }, { 0x6000D110, 0x6000D11C }, { 0x6000D120, 0x6000D12C }, { 0x6000D130, 0x6000D13C },
+    { 0x6000D700, 0x6000D208 }, { 0x6000D710, 0x6000D218 }, { 0x6000D720, 0x6000D228 }, { 0x6000D730, 0x6000D238 },
+    { 0x6000D000, 0x6000D000 }, { 0x6000D010, 0x6000D010 }, { 0x6000D020, 0x6000D020 }, { 0x6000D030, 0x6000D030 },
+    { 0x7000E444, 0x7000E444 }, { 0x7000E4E4, 0x7000E4E4 }, { 0x7000E5BC, 0x7000E5BC }, { 0x7000E5C4, 0x7000E5C4 },
+    { 0x600061A0, 0x6000617C }, { 0x60006014, 0x60006010 }, { 0x60006008, 0x60006004 },
+    { 0x7000620C, 0x7000604C }, { 0x70006210, 0x70006050 }, { 0x70006218, 0x70006058 }, { 0x70006220, 0x70006060 },
+};
+#define JC_REGISTERS (sizeof(JcRegisters) / sizeof(JcRegisters[0]))
+
+/* Reads one register, and writes it first if there is something to write. */
+static ULONG JcRegister(ULONG Address, const ULONG *Write)
+{
+    PHYSICAL_ADDRESS phys;
+    PULONG reg;
+    ULONG value;
+    phys.QuadPart = Address;
+    reg = (PULONG)MmMapIoSpaceEx(phys, sizeof(ULONG), PAGE_READWRITE | PAGE_NOCACHE);
+    if (reg == NULL) return 0xDEADBEEF;
+    if (Write != NULL) WRITE_REGISTER_ULONG(reg, *Write);
+    value = READ_REGISTER_ULONG(reg);
+    MmUnmapIoSpace(reg, sizeof(ULONG));
+    return value;
+}
+
+/* Is a Joy-Con on the rail? It pulls TX low, and PE6/PH6 sees that line, but only while the port does not drive it.
+ * Only before the first packet. Hekate does the same all the time (_jc_rail_detect). Returns the level, 0 = attached. */
+static ULONG JcAttachLevel(PJC_RAIL_DEVICE Dev)
+{
+    const ULONG released = 0x50; /* input enabled, tristate */
+    ULONG side = Dev->Left ? 0 : 1, tx = JcRegister(JcRegisters[0][side], NULL), level;
+    if (tx == 0xDEADBEEF) return tx;
+    (VOID)JcRegister(JcRegisters[0][side], &released);
+    KeStallExecutionProcessor(20);
+    (VOID)JcRegister(JcRegisters[14][side], NULL); /* the first read can be old */
+    level = JcRegister(JcRegisters[14][side], NULL) >> 6 & 1;
+    (VOID)JcRegister(JcRegisters[0][side], &tx);
+    KeStallExecutionProcessor(20);
+    return level;
+}
+
+static VOID JcSnapshot(PJC_RAIL_DEVICE Dev, ULONG Values[JC_REGISTERS])
+{
+    ULONG i;
+    for (i = 0; i < JC_REGISTERS; ++i) Values[i] = JcRegister(JcRegisters[i][Dev->Left ? 0 : 1], NULL);
+}
+#endif
+
 int JcSetBaud(void *Ctx, u32_t Baud)
 {
     PJC_RAIL_DEVICE Dev = Ctx;
@@ -112,10 +182,21 @@ int JcSetBaud(void *Ctx, u32_t Baud)
     br.BaudRate = Baud;
     WDF_MEMORY_DESCRIPTOR_INIT_BUFFER(&desc, &br, sizeof(br));
 #ifdef IOWA_RAIL_TEST
+    ULONG before[JC_REGISTERS], after[JC_REGISTERS];
+    BOOLEAN first = Baud == NWCP_BAUD_HIGHSPEED && Dev->HighFails == 0 && Dev->Attempts != 0;
+    if (first) JcSnapshot(Dev, before);
     Dev->Baud = Baud;
 #endif
-    return NT_SUCCESS(JC_IO(Dev, 2, WdfIoTargetSendIoctlSynchronously(Dev->UartTarget, NULL, IOCTL_SERIAL_SET_BAUD_RATE,
-                                                        &desc, NULL, NULL, NULL)));
+    if (!NT_SUCCESS(JC_IO(Dev, 2, WdfIoTargetSendIoctlSynchronously(Dev->UartTarget, NULL, IOCTL_SERIAL_SET_BAUD_RATE,
+                                                        &desc, NULL, NULL, NULL)))) return 0;
+#ifdef IOWA_RAIL_TEST
+    if (first) {
+        JcSnapshot(Dev, after);
+        JC_LOG_BYTES(Dev, L"Before3M", before, sizeof(before));
+        JC_LOG_BYTES(Dev, L"After3M", after, sizeof(after));
+    }
+#endif
+    return 1;
 }
 
 static VOID JcDelay(ULONG milliseconds)
@@ -133,21 +214,48 @@ static NTSTATUS JcUartGet(PJC_RAIL_DEVICE Dev, ULONG Code, PVOID Out, ULONG Size
     return WdfIoTargetSendIoctlSynchronously(Dev->UartTarget, NULL, Code, NULL, &desc, NULL, NULL);
 }
 
+static ULONG JcTakeErrors(PJC_RAIL_DEVICE Dev)
+{
+    SERIAL_STATUS line;
+    if (!NT_SUCCESS(JcUartGet(Dev, IOCTL_SERIAL_GET_COMMSTATUS, &line, sizeof(line)))) return 0;
+    Dev->LineErrors |= line.Errors;
+    return line.Errors;
+}
+
+static VOID JcTracePacket(PJC_RAIL_DEVICE Dev, const UCHAR *Tx, const UCHAR *Rx, ULONG Got)
+{
+    JC_TRACE now = { 0 }, *last = &Dev->Trace[Dev->Traces ? Dev->Traces - 1 : 0];
+    ULONG modem = 0;
+    (VOID)JcUartGet(Dev, IOCTL_SERIAL_GET_MODEMSTATUS, &modem, sizeof(modem));
+    now.Ms     = (USHORT)(KeQueryInterruptTime() / 10000);
+    now.Count  = 1;
+    now.Mbaud  = (UCHAR)(Dev->Baud / 1000000);
+    now.Cmd    = Tx[5];
+    now.SubCmd = Tx[6];
+    now.Got    = (UCHAR)Got;
+    now.Errors = (UCHAR)JcTakeErrors(Dev);
+    now.Modem  = (UCHAR)(modem & 0xF0u); /* the levels, not the changes */
+    RtlCopyMemory(now.Rx, Rx, min(Got, sizeof(now.Rx)));
+    if (Dev->Traces && last->Count != 0xFFFF && last->Mbaud == now.Mbaud && last->Cmd == now.Cmd && last->SubCmd == now.SubCmd &&
+        last->Got == now.Got && last->Errors == now.Errors && last->Modem == now.Modem) last->Count++;
+    else if (Dev->Traces < sizeof(Dev->Trace) / sizeof(Dev->Trace[0])) Dev->Trace[Dev->Traces++] = now;
+}
+
 /* What the line itself says, also when no valid byte arrives. */
 static VOID JcLogLine(PJC_RAIL_DEVICE Dev)
 {
-    SERIAL_STATUS line;
     ULONG modem;
-    if (NT_SUCCESS(JcUartGet(Dev, IOCTL_SERIAL_GET_COMMSTATUS, &line, sizeof(line)))) Dev->LineErrors |= line.Errors;
+    (VOID)JcTakeErrors(Dev);
     JC_LOG(Dev, L"LineErrors", Dev->LineErrors);
+    if (Dev->Traces) JC_LOG_BYTES(Dev, L"Trace", Dev->Trace, Dev->Traces * sizeof(Dev->Trace[0]));
     if (NT_SUCCESS(JcUartGet(Dev, IOCTL_SERIAL_GET_MODEMSTATUS, &modem, sizeof(modem)))) JC_LOG(Dev, L"Modem", modem);
 }
 
-/* Once, before the first packet: the port sends to itself, with its TX pin idle. Tells a broken serial driver from a
- * silent Joy-Con. 24 bytes need the transmit interrupt and still fit into the receive FIFO. */
+/* Once, before the first packet: the port sends to itself at both speeds, with its TX pin idle. Tells a broken serial
+ * driver from a silent Joy-Con. 24 bytes need the transmit interrupt and still fit into the receive FIFO. */
 static VOID JcLoopback(PJC_RAIL_DEVICE Dev)
 {
-    ULONG mcr = SERIAL_IOC_MCR_LOOP, got = 0, i;
+    ULONG mcr = SERIAL_IOC_MCR_LOOP, got, i, baud, total = 0, same = 0;
     UCHAR tx[24], rx[sizeof(tx)] = { 0 };
     WDF_MEMORY_DESCRIPTOR desc;
     NTSTATUS status, off;
@@ -155,16 +263,21 @@ static VOID JcLoopback(PJC_RAIL_DEVICE Dev)
     for (i = 0; i < sizeof(tx); ++i) tx[i] = (UCHAR)(i * 37 + 1);
     WDF_MEMORY_DESCRIPTOR_INIT_BUFFER(&desc, &mcr, sizeof(mcr));
     status = WdfIoTargetSendIoctlSynchronously(Dev->UartTarget, NULL, IOCTL_SERIAL_SET_MODEM_CONTROL, &desc, NULL, NULL, NULL);
-    if (NT_SUCCESS(status)) {
-        if (!JcSetBaud(Dev, NWCP_BAUD_INITIAL)) status = Dev->LastStatus; /* empties the FIFOs too */
+    for (baud = NWCP_BAUD_INITIAL; NT_SUCCESS(status) && baud <= NWCP_BAUD_HIGHSPEED; baud += NWCP_BAUD_HIGHSPEED - NWCP_BAUD_INITIAL) {
+        got = 0;
+        if (!JcSetBaud(Dev, baud)) status = Dev->LastStatus; /* empties the FIFOs too */
         if (NT_SUCCESS(status)) status = JcUartWrite(Dev->UartTarget, tx, sizeof(tx));
         if (NT_SUCCESS(status)) status = JcUartRead(Dev->UartTarget, rx, sizeof(rx), &got);
+        total += got;
+        same += got == sizeof(tx) && RtlEqualMemory(tx, rx, sizeof(tx));
     }
     mcr = 0;
     off = WdfIoTargetSendIoctlSynchronously(Dev->UartTarget, NULL, IOCTL_SERIAL_SET_MODEM_CONTROL, &desc, NULL, NULL, NULL);
     JC_LOG(Dev, L"LoopStatus", NT_SUCCESS(status) ? off : status);
-    JC_LOG(Dev, L"LoopBytes", got);
-    JC_LOG(Dev, L"LoopSame", got == sizeof(tx) && RtlEqualMemory(tx, rx, sizeof(tx)));
+    JC_LOG(Dev, L"LoopBytes", total);
+    JC_LOG(Dev, L"LoopSame", same);
+    JC_LOG(Dev, L"LoopErrors", JcTakeErrors(Dev));
+    Dev->LineErrors = 0;
 }
 #endif
 
@@ -204,6 +317,9 @@ u32_t JcExchange(void *Ctx, const u8_t *Tx, u32_t TxLen, u8_t *Rx, u32_t RxSize)
 #endif
     while (tries--) {
         ULONG n = JcTransfer(Dev, Tx, TxLen, Rx, RxSize);
+#ifdef IOWA_RAIL_TEST
+        JcTracePacket(Dev, Tx, Rx, n);
+#endif
         if (Tx[5] != NWCP_CMD_HANDSHAKE) {
 #ifdef IOWA_RAIL_TEST
             if (n && !NwcpGetPayload(Rx, n, 0)) Dev->Rejected++;
@@ -320,13 +436,18 @@ VOID JcRailEvtPollTimer(_In_ WDFTIMER Timer)
         JcPollOnce(Dev);
     } else {
         NTSTATUS ready = JC_IO(Dev, 1, JcUartSetTimeouts(Dev->UartTarget));
+        u32_t baud = NWCP_BAUD_HIGHSPEED;
 #ifdef IOWA_RAIL_TEST
         if (NT_SUCCESS(ready) && Dev->Attempts == 0) JcLoopback(Dev);
 #endif
         if (NT_SUCCESS(ready)) ready = JC_IO(Dev, 7, JcUartSetFlow(Dev->UartTarget));
-        Dev->Side = NT_SUCCESS(ready) ? JcHandshake(Dev) : 0;
 #ifdef IOWA_RAIL_TEST
         Dev->Attempts++;
+        if (Dev->HighFails >= JC_HIGH_TRIES) baud = NWCP_BAUD_INITIAL;
+#endif
+        Dev->Side = NT_SUCCESS(ready) ? JcHandshake(Dev, baud) : 0;
+#ifdef IOWA_RAIL_TEST
+        if (Dev->Side == 0 && Dev->Baud == NWCP_BAUD_HIGHSPEED) Dev->HighFails++;
         JC_LOG(Dev, L"Attempts", Dev->Attempts);
         JC_LOG(Dev, L"Side", Dev->Side);
 #endif
@@ -434,9 +555,19 @@ NTSTATUS JcRailEvtD0Entry(_In_ WDFDEVICE Device, _In_ WDF_POWER_DEVICE_STATE Pre
     Dev->CalX.Center = 2048u; Dev->CalX.MinDelta = 1200u; Dev->CalX.MaxDelta = 1200u;
     Dev->CalY.Center = 2048u; Dev->CalY.MinDelta = 1200u; Dev->CalY.MaxDelta = 1200u;
     Dev->Handshaked = FALSE;
+#ifdef IOWA_RAIL_TEST
+    ULONG regs[JC_REGISTERS];
+    JC_LOG(Dev, L"AttachOff", JcAttachLevel(Dev));
+    JcSnapshot(Dev, regs);
+    JC_LOG_BYTES(Dev, L"PowerOff", regs, sizeof(regs));
+#endif
     BOOLEAN powered = JcRailPower(Dev, 1) != 0;
 #ifdef IOWA_RAIL_TEST
     JC_LOG(Dev, L"PowerRequested", powered);
+    JcDelay(100);
+    JC_LOG(Dev, L"AttachOn", JcAttachLevel(Dev));
+    JcSnapshot(Dev, regs);
+    JC_LOG_BYTES(Dev, L"PowerOn", regs, sizeof(regs));
 #endif
     if (!powered) return STATUS_IO_DEVICE_ERROR;
     Dev->Polling = TRUE;

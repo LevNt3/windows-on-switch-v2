@@ -101,7 +101,7 @@ static void bluetooth(void) {
 }
 
 // Joy-Con that answers like the captured one in dekuNukem's Nintendo_Switch_Reverse_Engineering notes.
-struct pad { u32_t baud; int silent, step; };
+struct pad { u32_t baud; int silent, misses, high, step, sent; }; // "misses": packets it does not hear after the speed change
 #define PKT(s) { sizeof(s) - 1, s }
 static const struct { u32_t len; const char *data; } console[] = {
     PKT("\x19\x01\x03\x07\x00\xa5\x02\x01\x7e\x00\x00\x00"),
@@ -123,10 +123,13 @@ int JcSetBaud(void *ctx, u32_t baud) { return ((struct pad *)ctx)->baud = baud, 
 
 u32_t JcExchange(void *ctx, const u8_t *tx, u32_t len, u8_t *rx, u32_t size) {
     struct pad *j = ctx;
-    int i = j->step++;
+    if (j->step == 2 && !j->high) j->step = 3; // it was not asked to change the speed
+    int i = j->step;
+    j->sent++;
     assert(i < 6 && len == console[i].len && !memcmp(tx, console[i].data, len) && answers[i].len <= size);
-    assert(j->baud == (i < 3 ? 1000000u : 3000000u));
-    if (i == j->silent) return 0;
+    assert(j->baud == (i < 3 || !j->high ? 1000000u : 3000000u));
+    if (i == j->silent || (i == 3 && j->misses-- > 0)) return 0;
+    j->step++;
     memcpy(rx, answers[i].data, answers[i].len);
     return answers[i].len;
 }
@@ -146,11 +149,19 @@ static void joycon(void) {
     assert(x == 0x765 && y == 0x81f);
     for (int i = 5; i < 61; i++) { st[i] ^= 4; assert(!NwcpGetPayload(st, 61, 12)); st[i] ^= 4; }
     for (int step = 0; step <= 6; step++) {
-        struct pad j = { 0, step, 0 };
-        assert(JcHandshake(&j) == (step < 6 ? 0 : NWCP_SIDE_LEFT));
+        struct pad j = { 0, step, 0, 1, 0, 0 };
+        assert(JcHandshake(&j, NWCP_BAUD_HIGHSPEED) == (step < 6 ? 0 : NWCP_SIDE_LEFT));
         // An unanswered packet ends the handshake; the speed changes only after the Joy-Con agreed to it.
-        assert(j.step == (step < 6 ? step + 1 : 6) && j.baud == (step < 3 ? 1000000u : 3000000u));
+        assert(j.step == step && j.baud == (step < 3 ? 1000000u : 3000000u));
+        // Only the first packet at the new speed is repeated.
+        assert(j.sent == (step == 3 ? 3 + 10 : step < 6 ? step + 1 : 6));
     }
+    for (int misses = 0; misses <= 10; misses++) {
+        struct pad j = { 0, 6, misses, 1, 0, 0 };
+        assert(JcHandshake(&j, NWCP_BAUD_HIGHSPEED) == (misses < 10 ? NWCP_SIDE_LEFT : 0));
+    }
+    struct pad slow = { 0, 6, 0, 0, 0, 0 };
+    assert(JcHandshake(&slow, NWCP_BAUD_INITIAL) == NWCP_SIDE_LEFT && slow.sent == 5 && slow.baud == 1000000);
     NWCP_CALIB_AXIS cal = { 2048, 1200, 1200 };
     assert(NwcpNormalizeAxis(2048, &cal, 0) == 0 && NwcpNormalizeAxis(4095, &cal, 0) == 32767);
     assert(NwcpNormalizeAxis(0, &cal, 0) == -32767 && NwcpNormalizeAxis(4095, &cal, 1) == -32767);

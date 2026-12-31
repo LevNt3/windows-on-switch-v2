@@ -5,9 +5,9 @@
   heat.wim     temperature.cmd: only the temperature log (it uses the same I2C controller as the drivers)
 
 With --fan build only run1.wim (fan, battery, touch) under $IOWA_WDK/session/<commit>.
-With --joycon build run2.wim (fan and both Joy-Cons, no Bluetooth).
+With --joycon build run5.wim (fan and both Joy-Cons, no Bluetooth; run 2 used an older one).
 With --silent build run3.wim (fan and silent audio, Wi-Fi starts in UEFI).
-With --both build run4.wim (run2.wim, then silent audio; uses the firmware of run 3).
+With --both build run4.wim (the same, then silent audio; uses the firmware of run 3).
 The default images contain only drivers that have already run on the console. IOWA_WDK is the folder that
 build_drivers_linux.sh uses, plus wimlib in tools/ and hivex/ there; WINPE is the unchanged boot.wim.
 The result is a new folder $IOWA_WDK/regress/<commit>; an existing one is never overwritten. It is called
@@ -242,7 +242,7 @@ def main(mode=None):
     if mode in ("--joycon", "--silent", "--both"):
         programs = {"log.exe": TOOLS["log.exe"]}
         packages = ["TegraI2cSpb", "SwitchFan", "TegraGpio"]
-        name, script = {"--joycon": ("run2", "rails.cmd"), "--silent": ("run3", "silent.cmd"), "--both": ("run4", "rails.cmd")}[mode]
+        name, script = {"--joycon": ("run5", "rails.cmd"), "--silent": ("run3", "silent.cmd"), "--both": ("run4", "rails.cmd")}[mode]
         if mode != "--silent":
             packages += ["TegraUartSerCxWinPE", "SwitchJoyConRailWinPE"]
         if mode != "--joycon":

@@ -2,7 +2,7 @@
 
 **ACPI binding:** `\_SB.FAN0`, `_HID "IOWA0401"`, `_DEP { \_SB.I2C1 }`
 **Hardware:** `TMP451` temperature sensor (`I2C1` `0x4C`), fan speed `PWM1` (`0x7000A010`, pad `PV4`), 5 V regulator `PA5`
-**State:** compiled, signed and tested in simulation. On `HAD-001` (WinPE, 2026-12-31, three runs) the fan turned at 6,550 to 6,669 RPM at duty 102 (assuming two pulses per turn), and the driver stopped it at an SoC temperature of 34 C, as intended. Not tested there: speeding up when warm, and the 85 C shutdown.
+**State:** compiled, signed and tested in simulation. On `HAD-001` (WinPE, 2026-12-31, four runs) the fan turned at 6,521 to 6,669 RPM at duty 102 (assuming two pulses per turn), and the driver stopped it at an SoC temperature of 34 C, as intended. Not tested there: speeding up when warm, and the 85 C shutdown.
 
 ## 1. What protects the console from heat without this
 

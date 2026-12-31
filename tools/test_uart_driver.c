@@ -224,11 +224,11 @@ static void data(ULONG base) {
     ULONG loop = SERIAL_IOC_MCR_LOOP, off = 0;
 #ifdef IOWA_RAIL_TEST
     // The self-test of the Joy-Con driver: on, a speed change, 24 bytes to itself, off.
-    CHECK(control(IOCTL_SERIAL_SET_MODEM_CONTROL, &loop, 4) == STATUS_SUCCESS && speed(1000000) == STATUS_SUCCESS && port.mcr == UART_MCR_LOOP);
+    CHECK(control(IOCTL_SERIAL_SET_MODEM_CONTROL, &loop, 4) == STATUS_SUCCESS && speed(1000000) == STATUS_SUCCESS && port.mcr == UART_MCR_LOOP && !port.invert);
     sent_bytes = 0; memset(in, 0, sizeof in);
     start_write(out, 24); interrupts(); drain(); start_read(in, 24); quiet();
     CHECK(w.done == 24 && r.done == 24 && !memcmp(in, out, 24) && !sent_bytes);
-    CHECK(control(IOCTL_SERIAL_SET_MODEM_CONTROL, &off, 4) == STATUS_SUCCESS && !port.mcr);
+    CHECK(control(IOCTL_SERIAL_SET_MODEM_CONTROL, &off, 4) == STATUS_SUCCESS && !port.mcr && port.invert == TEGRA_UART_INVERT_RAIL);
     loop = 3; CHECK(control(IOCTL_SERIAL_SET_MODEM_CONTROL, &loop, 4) == STATUS_INVALID_PARAMETER && !port.mcr);
 #else
     CHECK(control(IOCTL_SERIAL_SET_MODEM_CONTROL, &loop, 4) == STATUS_NOT_SUPPORTED && !(port.mcr & UART_MCR_LOOP)); (void)off;

@@ -79,7 +79,7 @@ For firmware with Wi-Fi (runs 3 and 4), check that the destination is unused and
 
 `check_wifi.py` checks the finished app separately from BL33. It rejects possible controller accesses, known UEFI storage and shell protocol identifiers, and any digest other than the reviewed build. The PCIe app omits SDIO, file logging and shell code. The reviewed binary's indirect calls cover pool allocation and release, formatting, CPU protocol lookup and console output. These scans alone cannot certify a new binary. Review the code and disassembly again before changing the pin. The app is separate from the owner's two-line list.
 
-Staging checks a private copy before any transfer and reads back `/SwitchWOA/Wifi/WifiPrepare.efi`. For a BL33 with WSTA, the test checks it again before swapping BCD. Always include `--wifi` when restoring this run, including retries. Restore refuses to delete different bytes and requires a directory listing proving absence.
+Staging checks a private copy before any transfer and reads back `/SwitchWOA/Wifi/WifiPrepare.efi`. For a BL33 with WSTA, the test checks it again before swapping BCD. Always include `--wifi` when restoring this run, including retries. Restore refuses to delete different bytes and requires a directory listing proving absence. Staging creates `/SwitchWOA/Wifi` when it is missing; restore leaves the empty folder.
 
 ### The approved firmware list
 

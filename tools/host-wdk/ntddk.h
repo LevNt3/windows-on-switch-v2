@@ -59,9 +59,10 @@ typedef struct { ULONG Errors, HoldReasons, AmountInInQueue, AmountInOutQueue; U
 /* The registry: only what the driver wrote last. */
 static __attribute__((unused)) ULONG host_registry;
 #define RTL_REGISTRY_DEVICEMAP 4
+#define REG_BINARY 3
 #define REG_DWORD 4
 #define RtlCreateRegistryKey(where, key) ((void)(key), STATUS_SUCCESS)
-#define RtlWriteRegistryValue(where, key, name, type, data, bytes) ((void)(name), memcpy(&host_registry, data, bytes), STATUS_SUCCESS)
+#define RtlWriteRegistryValue(where, key, name, type, data, bytes) ((void)(name), memcpy(&host_registry, data, min(bytes, sizeof host_registry)), STATUS_SUCCESS)
 
 /* Driver and device */
 typedef NTSTATUS DRIVER_INITIALIZE(PDRIVER_OBJECT, PUNICODE_STRING);

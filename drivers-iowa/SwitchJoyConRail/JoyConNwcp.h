@@ -159,14 +159,15 @@ static __inline int JcCommand(void *Ctx, u8_t SubCmd, const u8_t *Payload, u16_t
     return NwcpGetPayload(Rx, got, MinReply) != 0 && Rx[5] == NWCP_CMD_REPLY && Rx[6] == SubCmd;
 }
 
-/* Connects to the Joy-Con with the same packets as the console. Returns NWCP_SIDE_LEFT or NWCP_SIDE_RIGHT, or 0. */
-static __inline u8_t JcHandshake(void *Ctx)
+/* Connects to the Joy-Con with the same packets as the console, then talks to it at Baud.
+ * Returns NWCP_SIDE_LEFT or NWCP_SIDE_RIGHT, or 0. */
+static __inline u8_t JcHandshake(void *Ctx, u32_t Baud)
 {
     static const u8_t hello[12] = {
         0x19u, 0x01u, 0x03u, 0x07u, 0x00u, NWCP_CMD_HANDSHAKE, 0x02u, 0x01u, 0x7Eu, 0x00u, 0x00u, 0x00u };
     static const u8_t rate[8] = { 0xC0u, 0xC6u, 0x2Du }; /* NWCP_BAUD_HIGHSPEED; the other 5 bytes are zero */
     static const u8_t hidRate[4] = { 15u };              /* ms */
-    u8_t rx[64], side;
+    u8_t rx[64], side, tries = 10;
 
     if (!JcSetBaud(Ctx, NWCP_BAUD_INITIAL)) return 0;
     if (JcExchange(Ctx, hello, sizeof(hello), rx, sizeof(rx)) < sizeof(NWCP_WIRED_HDR)) return 0;
@@ -176,9 +177,12 @@ static __inline u8_t JcHandshake(void *Ctx)
     side = rx[sizeof(NWCP_WIRED_HDR)];
     if (side != NWCP_SIDE_LEFT && side != NWCP_SIDE_RIGHT) return 0;
 
-    if (!JcCommand(Ctx, NWCP_SUBCMD_SET_BRATE, rate, sizeof(rate), rx, 0)) return 0;
-    if (!JcSetBaud(Ctx, NWCP_BAUD_HIGHSPEED)) return 0;
-    if (!JcCommand(Ctx, NWCP_SUBCMD_HID_DISC, 0, 0, rx, 0)) return 0;
+    if (Baud == NWCP_BAUD_HIGHSPEED) {
+        if (!JcCommand(Ctx, NWCP_SUBCMD_SET_BRATE, rate, sizeof(rate), rx, 0)) return 0;
+        if (!JcSetBaud(Ctx, Baud)) return 0;
+    }
+    /* Hekate repeats this up to 10 times too: the Joy-Con can miss the first packets at the new speed. */
+    while (!JcCommand(Ctx, NWCP_SUBCMD_HID_DISC, 0, 0, rx, 0)) if (--tries == 0) return 0;
     if (!JcCommand(Ctx, NWCP_SUBCMD_HID_CONN, 0, 0, rx, 0)) return 0;
     if (!JcCommand(Ctx, NWCP_SUBCMD_SET_HIDRATE, hidRate, sizeof(hidRate), rx, 0)) return 0;
     return side;
