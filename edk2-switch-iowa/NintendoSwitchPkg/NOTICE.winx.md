@@ -44,6 +44,7 @@ distribution as a whole is GPL-2.0-only.
 * **BL31** (Arm Trusted Firmware, BSD-3-Clause, e.g. the one shipped with LineageOS/switchroot) - you supply it.
 * **hekate** itself (GPL-2.0) - you supply it.
 * **Windows / WinPE / drivers** - nothing from Microsoft is included; you need your own licensed media.
+* **The display-only driver sample** (`winx-display/winx-display`, its build script and its compiled driver) - removed on 2026-12-31: it is Microsoft code under the Microsoft Public License (MS-PL), despite the file name `LICENSE.MIT-Microsoft`, and that license is not compatible with the GPL.
 
 ## 4. If you distribute `bl33.bin`
 
