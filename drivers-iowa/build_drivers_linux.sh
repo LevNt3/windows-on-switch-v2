@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Build and test-sign the ARM64 drivers on Linux with Zig (its built-in clang and lld).
 #   build_drivers_linux.sh [driver...]      default: all of them, except the test tools IowaCrashLog and IowaSensorLog,
-#                                           and switchwifi, the GPL driver of the Switch Lite (SwitchWireless/SPEC.md)
+#                                           and two drivers of the Switch Lite: switchwifi (SwitchWireless/SPEC.md)
+#                                           and nvtsdhc, the SD card (tools/WINDOWS_INSTALL.md), also as nvtsdhcReadOnly and nvtsdhcFast
 # IOWA_WDK holds the unpacked NuGet packages (Microsoft licence, never commit them):
 #   wdk/ = Microsoft.Windows.WDK.ARM64 10.0.26100.*   sdk/ = Microsoft.Windows.SDK.CPP 10.0.26100.*
 # The same commit always gives the same files. DriverVer is the date and number of the last commit in this folder,
@@ -56,7 +57,8 @@ fi
 [ $# -gt 0 ] || set -- TegraI2cSpb TegraGpio SwitchTouchFtm4 SwitchBattery SwitchFan TegraUartSerCx SwitchJoyConRail SwitchBtHci SwitchWifiNet SwitchAudio
 for package; do
     name=$package
-    case $package in SwitchFanWinPE|TegraUartSerCxWinPE|SwitchJoyConRailWinPE|SwitchAudioWinPE) name=${package%WinPE} ;; esac
+    case $package in SwitchFanWinPE|TegraUartSerCxWinPE|SwitchJoyConRailWinPE|SwitchAudioWinPE) name=${package%WinPE} ;; nvtsdhcReadOnly|nvtsdhcFast) name=nvtsdhc ;; esac
+    hoag=../edk2-switch-iowa/NintendoSwitchPkg/WindowsDrivers/t214/Hoag
     src=$name/$name.c minor=15 entry=FxDriverEntry flags=() libs=() inf= more=()
     case $name in
         SwitchFan) ;;
@@ -72,13 +74,20 @@ for package; do
                    /DNETADAPTER_VERSION_MAJOR=2 /DNETADAPTER_VERSION_MINOR=0)
             libs=("$lib/netcx/kmdf/adapter/2.0/netadaptercxstub.lib") ;;
         switchwifi)
-            hoag=../edk2-switch-iowa/NintendoSwitchPkg/WindowsDrivers/t214/Hoag
             src=$hoag/drivers/SwitchWifi/windows/tlv_memory.cpp inf=$hoag/drivers/SwitchWifi/package/switchwifi.inf minor=33
             more=("$hoag"/tools/kmdf_support.c "$hoag"/drivers/SwitchWifi/{core,windows}/*.c)
             flags=("/imsvc$inc/km/wificx/1.0" "/imsvc$inc/km/wlan/2.0" "/imsvc$inc/km/netcx/kmdf/adapter/2.2" "/imsvc$shared/netcx/shared/1.0"
                    "/imsvc$(dirname "$zig")/lib/include" /GR- -Wno-invalid-token-paste -Wno-ignored-attributes -Wno-unused-command-line-argument)
             libs=("$lib/wificx/1.0/wificxstub.lib" "$lib/netcx/kmdf/adapter/2.2/netadaptercxstub.lib"
                   "$lib/wlan/2.0/WificxTLVGenParse.lib" "$lib/ndis.lib" "$lib/libcntpr.lib") ;;
+        nvtsdhc)
+            src=$hoag/drivers/Tegra210Sdhc/src/nvtsdhc.c inf=$hoag/drivers/Tegra210Sdhc/nvtsdhc.inf entry=DriverEntry
+            flags=(-Wno-unused-function -Wno-invalid-token-paste -Wno-ignored-attributes)
+            case $package in
+                nvtsdhc) flags+=(/DNV_T210_LITE_SLOT=1) ;;   # no DMA, 25 MHz at most: the settings that ran on the Switch Lite
+                nvtsdhcReadOnly) flags+=(/DNV_T210_LITE_READ_ONLY=1) ;;   # the same, but refuses every write
+            esac   # nvtsdhcFast: DMA and 48 MHz, ran on the first Switch model only
+            libs=("$lib/sdport.lib") ;;
         SwitchAudio)
             src=$name/$name.cpp entry=GsDriverEntry
             if [ "$package" = SwitchAudioWinPE ]; then

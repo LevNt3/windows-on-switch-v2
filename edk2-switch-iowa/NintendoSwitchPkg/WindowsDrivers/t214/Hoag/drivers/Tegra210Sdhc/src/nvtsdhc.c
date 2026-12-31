@@ -47,7 +47,10 @@ Revision History:
 #if NV_T210_LITE_READ_ONLY && NV_T210_LITE_WINARM_WRITE
 #error "Choose one Lite SD profile for this package."
 #endif
+// /DNV_T210_LITE_SLOT=1 alone: the same careful settings, with writes to the whole card.
+#ifndef NV_T210_LITE_SLOT
 #define NV_T210_LITE_SLOT (NV_T210_LITE_READ_ONLY || NV_T210_LITE_WINARM_WRITE)
+#endif
 
 #if NV_T210_LITE_WINARM_WRITE
 #include "winarm-target.h"

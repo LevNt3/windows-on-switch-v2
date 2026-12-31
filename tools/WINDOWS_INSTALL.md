@@ -1,0 +1,87 @@
+# The way to an installed Windows
+
+Everything so far ran in WinPE, a small Windows that lives in memory. This is the plan for a real one that stays installed. It never writes to the internal storage (eMMC). Written on 2026-12-31 from the code and public sources. No step marked "console" has been tried.
+
+## Recommendation: first a second microSD card, later a USB SSD
+
+| Way | For | Against | Verdict |
+|---|---|---|---|
+| **Its own microSD card** | A Switch Lite, which has the same chip, already starts an installed Windows 11 23H2 from microSD, and its driver is in this repository. No NVIDIA firmware needed. The USB port stays free, so the console charges. The card with the games is not in the console at all | Slow at first (12.5 MB/s at most, probably about 5). The user has to swap cards with the console off | **Do this first** |
+| **USB SSD** | Fast, much space | Four things have never been tried here: 5 V on the port, a USB device in Windows, USB drives in UEFI, and the handover between them. Needs NVIDIA's firmware file. The console does not charge meanwhile | Second |
+| Windows next to the games on one card | No swapping. The Lite does this, with a driver that refuses writes outside the Windows partition | One mistake costs the games and saves. Hard Rule 5 in `AGENTS.md` forbids it | No |
+| Everything in memory | Nothing is written | 4 GB is too little for a full Windows, and every restart forgets everything. That is WinPE, which we have | No |
+| Over the network | No drive needed | Needs a network driver in UEFI: Wi-Fi has none there, and a USB adapter needs the same missing USB part | No |
+
+## Way A: its own microSD card
+
+The firmware that shows Windows the card lies on that card only. The card with the games keeps the firmware that hides it, so starting with the wrong card does no harm.
+
+| Step | Where | Passed when | Risk |
+|---|---|---|---|
+| **A1. Driver, firmware and a read-only test image** | Computer. **Done**, see below | They build, and only the microSD slot is visible | None |
+| **A2. Read test** with `card.wim` | Console | `SD CARD TEST PASSED`: 32 MB correct | Low: the driver refuses writes. New for this model: the driver itself |
+| **A3. The card and the installer from Linux.** `prepare_win11_23h2_iowa.sh --media sd` must also put WinPE on the card. A script in WinPE then does on the console what needs Windows tools: drivers (`dism`), certificate (`reg`), boot settings (`bcdboot`, `bcdedit`). WinPE 22621 has all of them, so no Windows PC is needed | Computer | The scripts pass on pretend disks | Wrong disk erased: the script refuses internal disks and always asks |
+| **A4. Write test**: write a file, restart, compare | Console | The file is the same after a restart | Low: at worst that card has to be prepared again |
+| **A5. Install and first start** | Console, 30 to 60 minutes, charger connected | The desktop appears, also after a restart | Heat: the first start takes far longer than our tests. Needs the firmware with the fan (`SWITCH_FAN_DUTY`), which also switches off at 85 °C. That shutdown has never triggered |
+| **A6. Faster**: `nvtsdhcFast` (DMA, 48 MHz), later 1.8 V modes like on the Lite | Console | Same tests as A2 and A4 | Wrong data on the card. 1.8 V changes a regulator voltage, so the owner has to agree first |
+| **A7. Wi-Fi**: [plan](../drivers-iowa/SwitchWireless/SPEC.md) | Console | The console is online | See there |
+
+**The owner has to decide before A2:** `AGENTS.md` says that firmware which shows the card is never used for a test. A2 and A4 need exactly that, on a card without anything to lose.
+
+### What A1 made
+
+- **Driver:** `drivers-iowa/build_drivers_linux.sh nvtsdhc` builds the Lite's SD driver (from Microsoft's MIT-licensed sample) and signs it. All its functions exist in WinPE 22621.
+  - `nvtsdhcReadOnly`: refuses every write. A Lite passed a read test in WinPE with these settings.
+  - `nvtsdhc`: the same careful settings (3.3 V, 25 MHz, no DMA), but writes to the whole card. The Lite only ever wrote inside its Windows partition.
+  - `nvtsdhcFast`: DMA and 48 MHz. Ran on the first Switch model only.
+- **Firmware:** `-D SWITCH_UNPROTECTED_SD=TRUE` now describes the slot for this driver, because Windows' own driver cannot start Windows 11 from it, and as not removable, as on the Lite. The internal storage stays hidden. Without the flag, Windows gets exactly the same hardware table as before.
+- **Test image:** `python3 tools/winpe/make_regression.py --card` makes `card.wim` and `iowa-pattern.bin` for the card.
+
+## Way B: USB SSD
+
+Hekate and our firmware start from the SD card, UEFI loads Windows from the SSD, and Windows keeps using it. The SD card stays hidden.
+
+### What there is and what is missing
+
+| Part | State |
+|---|---|
+| **USB controller** | This chip has only NVIDIA's XUSB (xHCI). The older EHCI controller of the first model does not exist here, so `-D SWITCH_USB=1` is of no use. `UsbPrepare.efi` starts XUSB, and Windows' own driver then starts it with code 0 |
+| **Its firmware** | `tegra210b01_xusb_firmware`, version `0x51`, by NVIDIA. `linux-firmware` has the file for the first model with a licence to pass it on, but **not this one**. So it cannot be in the repository: the user takes it from their own Switchroot Linux ([how](../edk2-switch-iowa/NintendoSwitchPkg/docs/hdh001-home/PORTING.md#usb-c-host-on-hdh-001)) |
+| **USB drives in UEFI** | The drivers for USB storage are in `bl33.bin`, the one for the controller (`XhciDxe`) is not, and nothing tells UEFI that the controller exists. On the first model exactly these parts of EDK2 found USB sticks |
+| **Power on the port** | The code exists but has never powered a device. How much current the port can give is unknown. It is switched once per boot: plugging in later does not work |
+| **Dock or powered hub** | Does not work: if the port already gets power, our code leaves it alone. Charging and using USB together needs the USB-C chip to swap roles. That exists for the first model only |
+| **Handover to Windows** | `XhciDxe` stops the controller when Windows takes over, and the 5 V stays on. Untested |
+| **After the start of Windows** | Windows brings all drivers: `USBXHCI`, `USBHUB3`, `USBSTOR`, `UASPSTOR`. In WinPE they are marked for starting from USB. Nobody answers the controller's messages, which the first model did not need at USB 2 speed. For USB 3 the Lite has a driver, `TegraXusb`, not tested there either |
+
+Code that we may use:
+
+| Project | Licence | What it has |
+|---|---|---|
+| EDK2 | BSD-2-Clause-Patent | `XhciDxe`, USB hubs, storage. Already in our tree. Needs [a patch](../edk2-switch-iowa/NintendoSwitchPkg/patches/edk2/0001-XhciDxe-write-combined-DMA-buffers.patch), which is applied in ours |
+| Linux | GPL-2.0 | Complete XUSB driver. Support for this chip was sent to the kernel in July 2025 but is not in its main branch |
+| Switchroot Linux, Hekate | GPL-2.0 | The same for this console. Our start-up code follows them |
+| FreeBSD | BSD-2-Clause | XUSB driver for the first model's chip |
+| NVIDIA's EDK2 | BSD-2-Clause-Patent | UEFI drivers for newer Tegra chips, useful for reading |
+| U-Boot, coreboot | GPL-2.0 | Nothing for us: both only drive the older EHCI controller |
+
+### Steps
+
+| Step | Where | Passed when | Risk |
+|---|---|---|---|
+| **B1.** Register the controller in UEFI and add `XhciDxe`, off by default | Computer | It builds, and the normal firmware does not change | None |
+| **B2.** A USB stick in WinPE | Console | Windows shows the stick | 5 V on the port for the first time. The owner has to agree |
+| **B3.** The stick in UEFI | Console | The boot menu shows it | UEFI may hang: hold POWER |
+| **B4.** WinPE from the stick | Console | It starts and still sees the stick | As B3 |
+| **B5.** Windows on the SSD | Console | As A5 | As A5, and the battery empties: no charging meanwhile |
+
+## Both ways
+
+- **First setup:** Windows 11 asks for an internet connection, and Wi-Fi does not work yet. An answer file (`unattend.xml`) has to skip that and create the user. Belongs to A3.
+- **Windows:** only builds 22621 and 22631. The scripts refuse all others.
+
+## What the user has to supply
+
+- **Windows:** their own `install.wim` or `install.esd` of Windows 11 ARM64 22H2 or 23H2, and the ARM64 WinPE files that the tests already use.
+- **Way A:** a microSD card without anything important on it, better 128 GB than 64 GB (64 GB is Microsoft's minimum), class A2 if possible. Everything on it is erased. It also needs the files that the modchip starts, copied from the present card.
+- **Way B:** an external SSD of 128 GB or more that takes its power from the port and needs little of it, with a USB-C plug. The scripts refuse USB sticks and card readers. And NVIDIA's firmware file in `SwitchWOA/Usb/` on the SD card, next to `UsbPrepare.efi`.
+- **For Wi-Fi:** the two Broadcom files named in the [plan](../drivers-iowa/SwitchWireless/SPEC.md).

@@ -277,7 +277,7 @@ DefinitionBlock("DsdtTable.aml", "DSDT", 1, "NVIDIA", "TEGRA210", EFI_ACPI_ARM_O
             Name (_HID, "NVDA0101")
             Name (_CID, "NVD0D40")
             Name (_CCA, Zero)
-#ifdef SWITCH_LITE_BOOT_SD
+#if defined(SWITCH_LITE_BOOT_SD) || defined(SWITCH_UNPROTECTED_SD)
             Name (_RMV, Zero)
 #else
             Name (_RMV, One)
@@ -308,9 +308,9 @@ DefinitionBlock("DsdtTable.aml", "DSDT", 1, "NVIDIA", "TEGRA210", EFI_ACPI_ARM_O
                 Return (0x0F)
 #endif
             }
-#ifdef SWITCH_LITE_BOOT_SD
+#if defined(SWITCH_LITE_BOOT_SD) || defined(SWITCH_UNPROTECTED_SD)
             // SDPORT evaluates the slot child, not just the controller _RMV.
-            // Home's boot card stays installed for the entire Windows session.
+            // The boot card stays installed for the entire Windows session.
             // Slot 0 / memory function 0. Physical removal is shutdown-only.
             Device (CARD)
             {

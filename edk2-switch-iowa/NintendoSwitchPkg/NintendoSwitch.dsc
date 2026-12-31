@@ -60,6 +60,8 @@
 !if $(SWITCH_UNPROTECTED_SD) == TRUE
   # Windows and UEFI can write to the SD card, and damage the games and saves on it. make-bl33.py then needs --unprotected-sd.
   DEFINE UNPROTECTED_SD_FLAGS  = -DSWITCH_UNPROTECTED_SD=1
+  # Windows' own driver cannot start Windows 11 from this slot, nvtsdhc can.
+  DEFINE SWITCH_ACPI_SD_NVTSDHC = 1
 !else
 !ifdef SWITCH_ACPI_EMMC
     !error "SWITCH_ACPI_EMMC shows Windows the internal storage: it needs -D SWITCH_UNPROTECTED_SD=TRUE"

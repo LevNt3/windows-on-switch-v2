@@ -145,7 +145,7 @@ On a matching Iowa board with console output, photograph the diagnostics during 
 
 Skip provisioning for a UEFI Shell test. **Both installers erase the whole target disk**, including any existing emuMMC. Keep the image, firmware, and drivers on another disk. Both scripts accept only ARM64 builds 22621 and 22631.
 
-**Windows cannot start from a USB drive yet:** [what is missing and what you need](tools/USB_INSTALL.md).
+**An installed Windows does not start yet**, from no drive: [the plan, what is missing and what you need](tools/WINDOWS_INSTALL.md).
 
 Both scripts show the name and size of the disk, refuse internal disks, card readers and USB sticks (for `SD`: everything but a card), and always ask before erasing. `-WhatIf` on Windows and `--dry-run` on Linux only check. Unmount all target filesystems before actual deployment. After Linux deployment run `apply_bcd_on_windows.cmd` from the ESP on Windows or WinPE to create the BCD store.
 

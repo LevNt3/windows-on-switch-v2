@@ -8,6 +8,7 @@ With --fan build only run1.wim (fan, battery, touch) under $IOWA_WDK/session/<co
 With --joycon build run6.wim (fan and both Joy-Cons, no Bluetooth; run 2 used an older one).
 With --buttons build run7.wim (the same drivers, and a screen that asks for one Joy-Con button at a time).
 With --silent build run3.wim (fan and silent audio, Wi-Fi starts in UEFI).
+With --card build card.wim (reads the SD card, for a card of its own: tools/WINDOWS_INSTALL.md).
 With --both build run4.wim (the same, then silent audio; uses the firmware of run 3).
 The default images contain only drivers that have already run on the console. IOWA_WDK is the folder that
 build_drivers_linux.sh uses, plus wimlib in tools/ and hivex/ there; WINPE is the unchanged boot.wim.
@@ -16,7 +17,7 @@ The result is a new folder $IOWA_WDK/regress/<commit>; an existing one is never 
 the .wim files themselves always differ.
 Judge the logs from the console with check_log.py LOG <folder>/<image>.txt.
 """
-import base64, ctypes, hashlib, os, re, shutil, struct, subprocess, sys
+import array, base64, ctypes, hashlib, os, re, shutil, struct, subprocess, sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -144,7 +145,7 @@ def missing_commands(script, available):
     for line in script.splitlines():
         if line.startswith((":", "rem ")):
             continue
-        for part in re.sub(r"^(if exist \w+\.inf |if %\w+%==0 |for /l %%i in \([\d,]+\) do )", "", line).removeprefix("if errorlevel 1 ").split("|"):
+        for part in re.sub(r"^(if exist \w+\.inf |if (?:not )?%\w+%==0 |for /l %%i in \([\d,]+\) do )", "", line).removeprefix("if errorlevel 1 ").split("|"):
             words = part.replace('start "" /b', "").split()
             word = words[0].lower() if words else "rem"
             word += "" if word in BUILTIN or word.endswith(".exe") else ".exe"
@@ -227,7 +228,7 @@ def main(mode=None):
     commit = run("git", "-C", HERE, "rev-parse", "--short=7", "HEAD").strip()
     if run("git", "-C", HERE, "status", "--porcelain", "--", ":/", ":(top,exclude)graphify-out"):  # the daily graph update
         commit += "-dirty"
-    suffix = {"--joycon": "-rails", "--buttons": "-buttons", "--silent": "-silent", "--both": "-both"}.get(mode, "")
+    suffix = {"--joycon": "-rails", "--buttons": "-buttons", "--silent": "-silent", "--both": "-both", "--card": "-card"}.get(mode, "")
     done = KIT / ("session" if mode else "regress") / (commit + suffix)
     out = done.with_name(commit + ".partial")
     if done.exists():
@@ -237,7 +238,9 @@ def main(mode=None):
     packages = PACKAGES.copy()
     programs = TOOLS
     name, script = "regress", "regression.cmd"
-    if mode:
+    if mode == "--card":
+        packages, programs, name, script = ["nvtsdhcReadOnly"], {"log.exe": TOOLS["log.exe"], "card-check.exe": ""}, "card", "card.cmd"
+    elif mode:
         packages += ["SwitchFan", "TegraGpio"]
         name = "run1"
     if mode in ("--joycon", "--buttons", "--silent", "--both"):
@@ -263,8 +266,11 @@ def main(mode=None):
     files["IowaCrashLog.sys"] = built / "IowaCrashLog/IowaCrashLog.sys"
     for package in packages:
         for ext in ("sys", "cat", "inf"):
-            target = f"{package.removesuffix('WinPE')}.{ext}"
+            target = f"{package.removesuffix('WinPE').removesuffix('ReadOnly')}.{ext}"
             files[target] = built / package / target
+    if mode == "--card":  # to copy onto the card; card-check.c knows what it must contain
+        words = array.array("I", (i * 0x9E3779B1 & 0xFFFFFFFF for i in range(8 << 20)))
+        (out / "iowa-pattern.bin").write_bytes(words.tobytes())
     base = listing(BASE)
     if "SwitchAudio.inf" in files:
         assert "/Windows/INF/wdmaudio.inf" in base and "/Windows/System32/drivers/ks.sys" in base
@@ -285,4 +291,4 @@ def main(mode=None):
 
 
 if __name__ == "__main__":
-    sys.exit(main(*sys.argv[1:]) if sys.argv[1:] in ([], ["--fan"], ["--joycon"], ["--buttons"], ["--silent"], ["--both"]) else __doc__)
+    sys.exit(main(*sys.argv[1:]) if sys.argv[1:] in ([], ["--fan"], ["--joycon"], ["--buttons"], ["--silent"], ["--both"], ["--card"]) else __doc__)
