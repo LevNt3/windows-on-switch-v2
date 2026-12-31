@@ -7,7 +7,7 @@ The first step in the log names the test: "battery test", "regression test" (bat
 --self-check uses testdata/: logs from the console (b5fc6a2 of 2026-12-29 and f1ee144 of 2026-12-28), without most firmware lines and with
 the numbers in the VHF device names set to 0.
 """
-import pathlib, re, struct, sys
+import contextlib, io, pathlib, re, struct, sys
 
 
 RAIL_DETAILS = "AttachOff AttachOn LoopStatus LoopBytes LoopSame LoopErrors RxBytes Rejected LineErrors Modem Attempts Step Operation Status".split()
@@ -28,9 +28,26 @@ def rail_bytes(log, name):
 
 def rail_registers(log, name, right):
     values = rail_bytes(log, name)
-    return {} if len(values) != 4 * len(RAIL_REGISTERS) else {
+    return {} if len(values) < 4 * len(RAIL_REGISTERS) else {
         key: value if bits is None else value >> bits[right] & 1
-        for (key, bits), (value,) in zip(RAIL_REGISTERS, struct.iter_unpack("<I", values))}
+        for (key, bits), (value,) in zip(RAIL_REGISTERS, struct.iter_unpack("<I", values[:len(values) & ~3]))}
+
+
+# Bluetooth and headphone pins: what the firmware sets, see drivers-iowa/TegraGpio/SPEC.md. The driver reads them after the others.
+PADS = {"UART4_TX": 0x00, "UART4_RX": 0x54, "UART4_RTS": 0x00, "UART4_CTS": 0x54, "PH3": 0x04, "PH4": 0x04, "PH5": 0x50, "PV6": 0x50}
+
+
+def new_pins(log):
+    left, right = (rail_bytes(log, f"{side}PowerOn")[4 * len(RAIL_REGISTERS):] for side in ("Left", "Right"))
+    if len(left) != 32 or len(right) != 32:
+        yield "Bluetooth and headphone pins were read", False
+        return
+    values = [v for pair in zip(struct.unpack("<8I", left), struct.unpack("<8I", right)) for v in pair]
+    wrong = {pin: hex(v) for (pin, want), v in zip(PADS.items(), values) if v & 0x5F != want}  # bit 5 may be left over
+    yield f"Bluetooth and headphone pads are set{f', but not {wrong}' if wrong else ''}", not wrong
+    cnf, oe, out, level, v_cnf, v_oe, v_level, _ = values[8:]
+    yield "Bluetooth chip is off, PH3 low, PH5 an input", cnf & 0x38 == 0x38 and oe & 0x38 == 0x18 and not (out | level) & 0x18
+    yield f"PV6 is an input (level {v_level >> 6 & 1}, 0 = headphones)", bool(v_cnf & 0x40) and not v_oe & 0x40
 
 
 def show_rails(log):
@@ -173,7 +190,7 @@ def judge(log, version=None):
                 after = readings("Reports", later)
                 checks.append((f"{side} still reports after audio was loaded {after}", bool(counts and after) and after[-1] > counts[-1]))
         if re.search(r"^build \S+ run7 ", log, re.M):
-            checks += buttons(log)
+            checks += [*buttons(log), *new_pins(log)]
     elif name == "temperature":
         checks += temperature(log)
     elif name != "silent":
@@ -245,7 +262,9 @@ def self_check():
     assert all("Left" in name for name in failed(run4.replace("LeftReports", "Missing"))) and failed(run4.replace("LeftReports", "Missing"))
     assert failed(run4.replace("0x80", "0x60")) == [f"{side} still reports after audio was loaded [96]" for side in ("Left", "Right")]
     asked = re.findall(r'\("(\w+)", "([^"]+)"', (data.parent / "buttons.h").read_text())
+    pins = [struct.pack("<8I", *values).hex() for values in ((0x20, 0, 4, 0x50, 0xFF, 0x40, 0x40, 0x40), (0x54, 0x54, 4, 0x50, 0x58, 0x40, 0, 0x40))]
     pressed = "build abc run7 \n" + rails + "".join(
+        f"    {side}PowerOn    REG_BINARY    {registers}{pins[i]}\n" for i, side in enumerate(("Left", "Right"))) + "".join(
         f"button {side}, {what}: driver yes, gamepad {2 if side == 'Left' else 1}, seen 0200, stick 0 0, after 1.0 s\n" for side, what in asked
     ) + "rate Left: 61 reports per second\nrate Right: 60 reports per second\n"
     assert len(asked) == 26 and not failed(pressed), failed(pressed)
@@ -253,6 +272,8 @@ def self_check():
     assert len(failed(change(pressed, "ZL: driver yes, gamepad 2", "ZL: driver yes, gamepad 0"))) == 1
     assert len(failed(change(pressed, "gamepad 2", "gamepad 1"))) == 1 == len(failed(change(pressed, "Left: 61", "Left: 27")))
     assert failed(change(pressed, "button Right, HOME", "x"))[0].startswith("all 26") and len(failed(pressed[:pressed.index("button")])) == 4
+    assert failed(pressed.replace(registers + pins[1], registers)) == ["Bluetooth and headphone pins were read"]
+    assert "'PH4': '0x74'" in failed(pressed.replace(pins[1], pins[1].replace("04000000", "74000000")))[0]
     fan = good.replace(" regress ", " run1 ") + "IOWA0401\\0\nStatus: Started\n"
     assert failed(fan)
     fan += "SWOA0101\\0\nStatus: Started\n"
@@ -315,7 +336,8 @@ def self_check():
 
 if __name__ == "__main__":
     if sys.argv[1:] == ["--self-check"]:
-        sys.exit(self_check())
+        with contextlib.redirect_stdout(io.StringIO()):
+            sys.exit(self_check())
     if len(sys.argv) not in (2, 3):
         sys.exit(__doc__)
     results = judge(*(open(f, encoding="utf-8", errors="replace").read() for f in sys.argv[1:]))

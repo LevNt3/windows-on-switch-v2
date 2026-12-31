@@ -123,7 +123,8 @@ static NTSTATUS JcUartRead(WDFIOTARGET Target, UCHAR *Buf, ULONG Len, PULONG Byt
 
 #ifdef IOWA_RAIL_TEST
 /* Everything that decides whether this side can work, { left, right }. check_log.py has the names in the same order.
- * GPIO ports are CNF, OE, OUT, IN; the last four are LCR, MCR, MSR and IRDA_CSR of the serial port. */
+ * GPIO ports are CNF, OE, OUT, IN; after the clock come LCR, MCR, MSR and IRDA_CSR of the serial port.
+ * The rest is not about this side: the Bluetooth and headphone pins, only read here because this test has a log. */
 static const ULONG JcRegisters[][2] = {
     { 0x70003104, 0x700030F4 }, { 0x70003108, 0x700030F8 }, { 0x7000310C, 0x700030FC }, { 0x70003110, 0x70003100 },
     { 0x700031A4, 0x70003260 }, { 0x70003248, 0x70003250 }, { 0x7000304C, 0x7000304C },
@@ -134,6 +135,8 @@ static const ULONG JcRegisters[][2] = {
     { 0x7000E444, 0x7000E444 }, { 0x7000E4E4, 0x7000E4E4 }, { 0x7000E5BC, 0x7000E5BC }, { 0x7000E5C4, 0x7000E5C4 },
     { 0x600061A0, 0x6000617C }, { 0x60006014, 0x60006010 }, { 0x60006008, 0x60006004 },
     { 0x7000620C, 0x7000604C }, { 0x70006210, 0x70006050 }, { 0x70006218, 0x70006058 }, { 0x70006220, 0x70006060 },
+    { 0x70003114, 0x70003118 }, { 0x7000311C, 0x70003120 }, { 0x700031C0, 0x700031C4 }, { 0x700031C8, 0x70003214 },
+    { 0x6000D10C, 0x6000D11C }, { 0x6000D12C, 0x6000D13C }, { 0x6000D504, 0x6000D514 }, { 0x6000D534, 0x6000D534 },
 };
 #define JC_REGISTERS (sizeof(JcRegisters) / sizeof(JcRegisters[0]))
 

@@ -61,7 +61,7 @@ The driver does the same as Hekate's menu (Nyx) when it starts (`bdk/input/joyco
 
 ## Unattended WinPE run
 
-Only the WinPE test packages use `IOWA_RAIL_TEST`. The serial driver refuses UART-D before mapping it, since the same INF matches all three ports. UART-B and C invert TXD and RTS. No Bluetooth driver is included. The rail driver publishes the first and every 32nd valid HID report count under `HKLM\HARDWARE\DEVICEMAP\IowaRails`, named by the side. The high nibble of HID byte 2 is logged as raw battery information without a second command. A missing side means absent or unresponsive. A count that stops advancing also fails the test. This cannot verify button mapping.
+Only the WinPE test packages use `IOWA_RAIL_TEST`. The serial driver refuses UART-D before mapping it, since the same INF matches all three ports. UART-B and C invert TXD and RTS. No Bluetooth driver is included. The rail driver publishes the first and every 32nd valid HID report count under `HKLM\HARDWARE\DEVICEMAP\IowaRails`, named by the side. The high nibble of HID byte 2 is logged as raw battery information without a second command. A missing side means absent or unresponsive. A count that stops advancing also fails the test. This cannot verify button mapping; `tools/winpe/buttons.c` does. It asks for one button or stick direction at a time and compares what the driver sent (`LeftReport`, `RightReport`) and what a program reads from the gamepad. Not run on the console yet. `tools/test_joycon_driver.c` checks its list with this driver against Hekate's button bits.
 
 **First run (2026-12-31): both serial ports and both rail drivers started, no valid report from either side.**
 
@@ -120,7 +120,7 @@ The test build writes these values for each side (`Left...`, `Right...`), and `c
 |---|---|
 | `Trace` | Every packet sent and its answer: time, speed, command, number of bytes, the first 13 of them, line errors, `CTS`. The same packet with the same result is only counted. Serial numbers are left out. |
 | `AttachOff`, `AttachOn` | Hekate's attach check, before and 100 ms after the 5 V: `0` means that a Joy-Con pulls the line low. It releases the `TX` pin (`PD1`/`PG0`) for 20 microseconds, before the first packet, and only reads `PE6`/`PH6`. |
-| `PowerOff`, `PowerOn` | Pins, GPIO, pad power, clock and serial port registers before and 100 ms after the 5 V, `CTS` among them (`JcRegisters` in the driver) |
+| `PowerOff`, `PowerOn` | Pins, GPIO, pad power, clock and serial port registers before and 100 ms after the 5 V, `CTS` among them (`JcRegisters` in the driver). At the end the Bluetooth and headphone pins, only read, to check [what the firmware sets](../TegraGpio/SPEC.md#pads-that-uefi-sets) |
 | `Before3M`, `After3M` | The same registers around the first change to 3 Mbaud |
 | `LoopStatus`, `LoopBytes`, `LoopSame`, `LoopErrors` | Once before the first packet: the port sends 24 bytes to itself at 1 and at 3 Mbaud, with its TX pin idle. `0`, `0x30`, `2`, `0` means that the serial driver, its interrupts and its clock work at both speeds. |
 | `RxBytes`, `Rejected` | Bytes received, and answers that were damaged or unexpected |

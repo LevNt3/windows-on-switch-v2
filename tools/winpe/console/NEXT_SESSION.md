@@ -8,10 +8,12 @@
 
 ## What could come next
 
-Nothing is planned in detail. Useful with the firmware and image of run 6:
+Prepared as one run (`make_regression.py --buttons`, image `run7.wim`):
 
-- **Somebody presses every button and moves both sticks** while the driver logs what it passes to Windows. That needs a person at the console and a small addition to the test log.
-- **Faster input:** the new driver should give about 60 reports per second and side instead of 27, without rejected answers ([details](../../../drivers-iowa/SwitchJoyConRail/SPEC.md#unattended-winpe-run)). Works with the firmware of run 6.
+- **Button test:** somebody holds the console with both Joy-Cons attached. About 20 seconds after Windows starts, the screen names 26 buttons and stick directions, one at a time and upright. Press it, let go, and the next one comes. It takes at most 2 minutes and ends by itself. If somebody presses nothing, it goes on. SL and SR cannot be pressed on the rail.
+- **The time is short:** Windows starts the test script an estimated 65 to 80 seconds into the 180, so about 70 seconds remain for the buttons. The program shares the time left between the remaining prompts, and logs the exact time since the reset. Both rails are switched on together, as in runs 2 to 5, to save time.
+- **The log says for each button** what the driver sent and whether a program could read it from the gamepad. The second part has never run in WinPE. If it fails, the first part still gives a result.
+- **Faster input:** the new driver should give about 60 reports per second and side instead of 27, without rejected answers ([details](../../../drivers-iowa/SwitchJoyConRail/SPEC.md#unattended-winpe-run)). The same image measures it. Works with the firmware of run 6.
 - **Bluetooth and headphone pins:** switched on in the source, needs new firmware ([risk of each pin](../../../drivers-iowa/TegraGpio/SPEC.md#pads-that-uefi-sets)). The Bluetooth chip itself stays off.
 
 ### What only the owner can approve
