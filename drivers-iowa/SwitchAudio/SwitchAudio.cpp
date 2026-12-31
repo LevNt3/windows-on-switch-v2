@@ -262,13 +262,23 @@ static KSDATARANGE_AUDIO gSwAudDataRanges[] = {
 
 static PKSDATARANGE gSwAudPinRanges[] = { PKSDATARANGE(&gSwAudDataRanges[0]) };
 
+/* portcls refuses a pin without data ranges, also the one to the speaker (STATUS_RANGE_NOT_FOUND, code 10) */
+static KSDATARANGE gSwAudBridgeRange = {
+    { sizeof(KSDATARANGE), 0, 0, 0,
+      STATICGUIDOF(KSDATAFORMAT_TYPE_AUDIO),
+      STATICGUIDOF(KSDATAFORMAT_SUBTYPE_ANALOG),
+      STATICGUIDOF(KSDATAFORMAT_SPECIFIER_NONE) }
+};
+
+static PKSDATARANGE gSwAudBridgeRanges[] = { &gSwAudBridgeRange };
+
 static PCPIN_DESCRIPTOR gSwAudWavePins[] = {
     { 1, 1, 0, NULL,
       { 0, NULL, 0, NULL, SIZEOF_ARRAY(gSwAudPinRanges), gSwAudPinRanges, KSPIN_DATAFLOW_IN,
         KSPIN_COMMUNICATION_SINK, &KSCATEGORY_AUDIO, NULL, 0 } },
     { 0, 0, 0, NULL,
-      { 0, NULL, 0, NULL, 0, NULL, KSPIN_DATAFLOW_OUT,
-        KSPIN_COMMUNICATION_NONE, &KSDATAFORMAT_TYPE_AUDIO, NULL, 0 } }
+      { 0, NULL, 0, NULL, SIZEOF_ARRAY(gSwAudBridgeRanges), gSwAudBridgeRanges, KSPIN_DATAFLOW_OUT,
+        KSPIN_COMMUNICATION_NONE, &KSNODETYPE_SPEAKER, NULL, 0 } }
 };
 
 static PCCONNECTION_DESCRIPTOR gSwAudConnections[] = {

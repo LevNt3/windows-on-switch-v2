@@ -1,6 +1,12 @@
 # Clean-Room Specification: `SwitchAudio` (`ALC5639` + `AHUB`/`I2S1`/`ADMA` `WaveRT` for `Iowa`)
 
-The unattended WinPE package `SwitchAudioWinPE` always builds with the speaker disabled. WinPE has `ks.sys` but lacks `ks.inf`, so this package keeps only the `wdmaudio.inf` registration for PortCls. Device startup remains unverified. This test cannot demonstrate playback.
+The unattended WinPE package `SwitchAudioWinPE` always builds with the speaker disabled. WinPE has `ks.sys` but lacks `ks.inf`, so this package keeps only the `wdmaudio.inf` registration for PortCls. This test cannot demonstrate playback.
+
+**First run on the console (WinPE, 2026-12-31): code 10, `0xC000028C` (`STATUS_RANGE_NOT_FOUND`).** Cause: the pin to the speaker had no data ranges. `portcls.sys` refuses such a filter when the WaveRT port starts.
+
+- Known from the log and the code: the driver got past the clock checks, its ACPI resources, both codec IDs, muting and mapping the registers, because each of those fails with another code.
+- Known from Microsoft's file: in `portcls.sys` 10.0.22621.1 the code occurs once, in the function that reads the filter description. That function, run in an emulator on the compiled drivers, returns `0xC000028C` for the old one and success for the fixed one.
+- Not known: whether the device starts now. Registering it with Windows (`PcRegisterSubdevice`) comes after the point that failed and has never run.
 
 **Hardware:** Realtek `ALC5639` (`rt5640`-compatible, `I2C1` slave `0x1C`) + NVIDIA Tegra210b01 `AHUB` / `ADMAIF1` / `XBAR` / `I2S1` (`0x702D0000`) + `ADMA` (`0x702E2000`)  
 **ACPI Binding:** `\_SB.AUD0` (`_HID "IOWA0C01"`, `_CID "SWOA0C01"`, `_DEP { \_SB.I2C1, \_SB.GPI0 }`)
