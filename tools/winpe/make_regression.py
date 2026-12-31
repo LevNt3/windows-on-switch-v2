@@ -9,6 +9,7 @@ With --joycon build run6.wim (fan and both Joy-Cons, no Bluetooth; run 2 used an
 With --buttons build run7.wim (the same drivers, and a screen that asks for one Joy-Con button at a time).
 With --silent build run3.wim (fan and silent audio, Wi-Fi starts in UEFI).
 With --card build card.wim (reads the SD card, for a card of its own: tools/WINDOWS_INSTALL.md).
+With --setup build setup.wim (finishes a Windows card on the console) and media/, the folder for --setup-media.
 With --both build run4.wim (the same, then silent audio; uses the firmware of run 3).
 The default images contain only drivers that have already run on the console. IOWA_WDK is the folder that
 build_drivers_linux.sh uses, plus wimlib in tools/ and hivex/ there; WINPE is the unchanged boot.wim.
@@ -22,9 +23,13 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE / "console"))
+import make_test_bcd
 DRIVERS = HERE.parents[1] / "drivers-iowa"
 KIT = Path(os.environ.get("IOWA_WDK", Path.home() / ".cache/iowa-wdk"))
 BASE = Path(os.environ.get("WINPE", Path.home() / "Downloads/WinPE_ARM64_22621/Diagnostics-v2/boot.wim"))
+MEDIA = Path(os.environ.get("WINPE_MEDIA", BASE.parents[1] / "Media"))  # the unchanged WinPE start files
+NO_LANGUAGES = shutil.ignore_patterns("??-*", "*.mui")
 ZIG = os.environ.get("ZIG") or shutil.which("zig") or str(KIT / "tools/cc/ziglang/zig")
 TOOLS = {"touch-keys.exe": "cfgmgr32 user32 gdi32 advapi32", "battery-info.exe": "cfgmgr32 advapi32", "log.exe": "advapi32"}
 PACKAGES = ["TegraI2cSpb", "SwitchBattery", "SwitchTouchFtm4"]
@@ -145,7 +150,8 @@ def missing_commands(script, available):
     for line in script.splitlines():
         if line.startswith((":", "rem ")):
             continue
-        for part in re.sub(r"^(if exist \w+\.inf |if (?:not )?%\w+%==0 |for /l %%i in \([\d,]+\) do )", "", line).removeprefix("if errorlevel 1 ").split("|"):
+        line = re.sub(r"^(if errorlevel 1 |if (not )?(exist|defined) \S+ |if (not )?%\w+%==0 |for (/l )?%%\w in \([^)]*\) do |call :do |%\* .*)+", "", line)
+        for part in line.split("|"):
             words = part.replace('start "" /b', "").split()
             word = words[0].lower() if words else "rem"
             word += "" if word in BUILTIN or word.endswith(".exe") else ".exe"
@@ -228,7 +234,7 @@ def main(mode=None):
     commit = run("git", "-C", HERE, "rev-parse", "--short=7", "HEAD").strip()
     if run("git", "-C", HERE, "status", "--porcelain", "--", ":/", ":(top,exclude)graphify-out"):  # the daily graph update
         commit += "-dirty"
-    suffix = {"--joycon": "-rails", "--buttons": "-buttons", "--silent": "-silent", "--both": "-both", "--card": "-card"}.get(mode, "")
+    suffix = {"--joycon": "-rails", "--buttons": "-buttons", "--silent": "-silent", "--both": "-both", "--card": "-card", "--setup": "-setup"}.get(mode, "")
     done = KIT / ("session" if mode else "regress") / (commit + suffix)
     out = done.with_name(commit + ".partial")
     if done.exists():
@@ -240,6 +246,9 @@ def main(mode=None):
     name, script = "regress", "regression.cmd"
     if mode == "--card":
         packages, programs, name, script = ["nvtsdhcReadOnly"], {"log.exe": TOOLS["log.exe"], "card-check.exe": ""}, "card", "card.cmd"
+    elif mode == "--setup":  # the drivers for the installed Windows. All but nvtsdhc have run on the console
+        packages += ["nvtsdhc", "SwitchFan", "TegraGpio"]
+        programs, name, script = {"log.exe": TOOLS["log.exe"]}, "setup", "setup.cmd"
     elif mode:
         packages += ["SwitchFan", "TegraGpio"]
         name = "run1"
@@ -286,9 +295,19 @@ def main(mode=None):
     (out / "SHA256SUMS").write_text(sums)
     report = "\n".join(f"{job[0]}.wim\n  " + "\n  ".join(n) for job, n in zip(jobs, notes)) + "\n"
     (out / "report.txt").write_text(report + sums)
+    if mode == "--setup":  # everything for prepare_win11_23h2_iowa.sh --setup-media
+        shutil.copytree(MEDIA / "EFI/Boot", out / "media/EFI/BOOT", ignore=NO_LANGUAGES)
+        shutil.copytree(MEDIA / "EFI/Microsoft", out / "media/EFI/Microsoft", ignore=NO_LANGUAGES)
+        (out / "media/Boot").mkdir()
+        shutil.copyfile(MEDIA / "Boot/boot.sdi", out / "media/Boot/boot.sdi")
+        (out / "media/sources").mkdir()
+        os.link(out / "setup.wim", out / "media/sources/boot.wim")
+        store = out / "media/EFI/Microsoft/Boot/BCD"
+        store.unlink()
+        make_test_bcd.main(str(MEDIA / "EFI/Microsoft/Boot/BCD"), str(store), "boot.wim")
     out.rename(done)
     print(f"{done}\n{report}{sums}", end="")
 
 
 if __name__ == "__main__":
-    sys.exit(main(*sys.argv[1:]) if sys.argv[1:] in ([], ["--fan"], ["--joycon"], ["--buttons"], ["--silent"], ["--both"], ["--card"]) else __doc__)
+    sys.exit(main(*sys.argv[1:]) if sys.argv[1:] in ([], ["--fan"], ["--joycon"], ["--buttons"], ["--silent"], ["--both"], ["--card"], ["--setup"]) else __doc__)

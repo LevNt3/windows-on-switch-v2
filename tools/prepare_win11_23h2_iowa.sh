@@ -11,6 +11,7 @@ ESP_SIZE_MB=512
 FIRMWARE_OUT=""
 TARGET_MEDIA="usb"
 DRY_RUN=0
+SETUP_MEDIA=""
 
 usage() {
   cat <<'EOF'
@@ -25,6 +26,8 @@ Options:
   --firmware-out <dir>   Optional path to edk2-switch-iowa/out to stage bl31/bl33/hekate ini
   --media <sd|usb>       Target boot medium (default: usb). usb: an external USB SSD or hard disk,
                          sd: a card in a card reader. Internal disks are always refused.
+  --setup-media <dir>    For --media sd: the folder media/ from "make_regression.py --setup". The card then starts WinPE
+                         on the console, which adds the drivers and the boot settings. No Windows PC needed.
   --dry-run              Check the image and, if given, the firmware and the disk. Writes nothing.
   -h, --help             Show this help message
 EOF
@@ -41,6 +44,7 @@ while [[ $# -gt 0 ]]; do
     --esp-size-mb) ESP_SIZE_MB="${2:-}"; shift 2 ;;
     --firmware-out) FIRMWARE_OUT="${2:-}"; shift 2 ;;
     --media) TARGET_MEDIA="${2:-}"; shift 2 ;;
+    --setup-media) SETUP_MEDIA="${2:-}"; shift 2 ;;
     --dry-run) DRY_RUN=1; shift ;;
     -h|--help) usage; exit 0 ;;
     *) die "Unknown option: $1" ;;
@@ -56,6 +60,13 @@ fi
 [[ "$ESP_SIZE_MB" =~ ^[1-9][0-9]{0,8}$ ]] || die "ESP size must be a positive integer in MiB."
 if [[ "$TARGET_MEDIA" != "sd" && "$TARGET_MEDIA" != "usb" ]]; then
   die "--media must be 'sd' or 'usb'"
+fi
+if [[ -n "$SETUP_MEDIA" ]]; then
+  [[ "$TARGET_MEDIA" == "sd" ]] || die "--setup-media needs --media sd: the console cannot start from USB yet."
+  [[ -n "$FIRMWARE_OUT" ]] || die "--setup-media needs --firmware-out: the card must start the console."
+  for f in sources/boot.wim EFI/Microsoft/Boot/BCD Boot/boot.sdi; do
+    [[ -s "$SETUP_MEDIA/$f" ]] || die "Not a setup folder, $f is missing: $SETUP_MEDIA"
+  done
 fi
 
 resolve_wim_path() {
@@ -167,11 +178,18 @@ ESP_PART="$(part_path "$DISK" 1)"
 WIN_PART="$(part_path "$DISK" 2)"
 ESP_END_MIB=$((1 + ESP_SIZE_MB))
 
-log "Partitioning $DISK as GPT (ESP ${ESP_SIZE_MB} MiB FAT32 + Windows NTFS)..."
-parted -s "$DISK" mklabel gpt
-parted -s "$DISK" mkpart EFI fat32 1MiB "${ESP_END_MIB}MiB"
-parted -s "$DISK" set 1 esp on
-parted -s "$DISK" mkpart WIN11IOWA ntfs "${ESP_END_MIB}MiB" 100%
+log "Partitioning $DISK (${ESP_SIZE_MB} MiB FAT32 for the start files + Windows NTFS)..."
+if [[ "$TARGET_MEDIA" == "sd" ]]; then
+  # MBR: a modchip has to find its files here too, and may not read GPT. Windows on the Switch Lite starts from MBR.
+  parted -s "$DISK" mklabel msdos
+  parted -s "$DISK" mkpart primary fat32 1MiB "${ESP_END_MIB}MiB"
+  parted -s "$DISK" mkpart primary ntfs "${ESP_END_MIB}MiB" 100%
+else
+  parted -s "$DISK" mklabel gpt
+  parted -s "$DISK" mkpart EFI fat32 1MiB "${ESP_END_MIB}MiB"
+  parted -s "$DISK" set 1 esp on
+  parted -s "$DISK" mkpart WIN11IOWA ntfs "${ESP_END_MIB}MiB" 100%
+fi
 partprobe "$DISK"
 sleep 1
 
@@ -258,6 +276,32 @@ cat >"$SCRIPTS_DIR/SetupComplete.cmd" <<'EOF'
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%SystemRoot%\Setup\Scripts\Configure-IowaMemory.ps1"
 EOF
 
+# The first setup asks for the internet, and there is no Wi-Fi yet. Language, keyboard and licence are still asked.
+mkdir -p "$WIN_MNT/Windows/Panther"
+cat >"$WIN_MNT/Windows/Panther/unattend.xml" <<'EOF'
+<?xml version="1.0" encoding="utf-8"?>
+<unattend xmlns="urn:schemas-microsoft-com:unattend">
+  <settings pass="oobeSystem">
+    <component name="Microsoft-Windows-Shell-Setup" processorArchitecture="arm64" publicKeyToken="31bf3856ad364e35" language="neutral" versionScope="nonSxS" xmlns:wcm="http://schemas.microsoft.com/WMIConfig/2002/State">
+      <OOBE>
+        <HideOnlineAccountScreens>true</HideOnlineAccountScreens>
+        <HideWirelessSetupInOOBE>true</HideWirelessSetupInOOBE>
+        <ProtectYourPC>3</ProtectYourPC>
+      </OOBE>
+      <UserAccounts>
+        <LocalAccounts>
+          <LocalAccount wcm:action="add">
+            <Name>Switch</Name>
+            <Group>Administrators</Group>
+            <Password><Value></Value><PlainText>true</PlainText></Password>
+          </LocalAccount>
+        </LocalAccounts>
+      </UserAccounts>
+    </component>
+  </settings>
+</unattend>
+EOF
+
 # Generate Windows-side BCD finalizer (binary BCD hive creation/signing requires bcdboot/bcdedit)
 cat >"$ESP_MNT/apply_bcd_on_windows.cmd" <<'EOF'
 @echo off
@@ -298,6 +342,19 @@ if [[ -n "$FIRMWARE_OUT" ]]; then
     log "NOTE: The console reads switchroot, bootloader and SwitchWOA from its SD card, not from this drive."
     log "      SwitchWOA/Usb there also needs tegra210b01_xusb_firmware."
   fi
+fi
+
+if [[ -n "$SETUP_MEDIA" ]]; then
+  log "Copying the setup for the console..."
+  rm -rf "$ESP_MNT/EFI/Microsoft"
+  cp -r "$SETUP_MEDIA"/. "$ESP_MNT/"
+  cmp "$SETUP_MEDIA/sources/boot.wim" "$ESP_MNT/sources/boot.wim" || die "The card did not keep the setup correctly."
+  echo "Windows card for the Switch V2" | tee "$WIN_MNT/Windows/Panther/iowa-setup.txt" > "$ESP_MNT/iowa-setup.txt"
+  log "Writing everything to the card, this can take minutes..."
+  sync
+  log "Done. Copy the files that your modchip starts (such as payload.bin and the bootloader folder) from your"
+  log "present card to this one, then start 'Windows 11 ARM64' in Hekate with the charger connected."
+  exit 0
 fi
 
 log "Deployment complete."

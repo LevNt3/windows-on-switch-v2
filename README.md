@@ -147,7 +147,7 @@ Skip provisioning for a UEFI Shell test. **Both installers erase the whole targe
 
 **An installed Windows does not start yet**, from no drive: [the plan, what is missing and what you need](tools/WINDOWS_INSTALL.md).
 
-Both scripts show the name and size of the disk, refuse internal disks, card readers and USB sticks (for `SD`: everything but a card), and always ask before erasing. `-WhatIf` on Windows and `--dry-run` on Linux only check. Unmount all target filesystems before actual deployment. After Linux deployment run `apply_bcd_on_windows.cmd` from the ESP on Windows or WinPE to create the BCD store.
+Both scripts show the name and size of the disk, refuse internal disks, card readers and USB sticks (for `SD`: everything but a card), and always ask before erasing. `-WhatIf` on Windows and `--dry-run` on Linux only check. Unmount all target filesystems before actual deployment. After Linux deployment run `apply_bcd_on_windows.cmd` from the ESP on Windows or WinPE to create the BCD store. A microSD card can [do that on the console](tools/WINDOWS_INSTALL.md#what-a3-made) instead.
 
 **Windows (Administrator PowerShell):**
 ```powershell

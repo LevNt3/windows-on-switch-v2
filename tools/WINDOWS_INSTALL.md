@@ -20,7 +20,7 @@ The firmware that shows Windows the card lies on that card only. The card with t
 |---|---|---|---|
 | **A1. Driver, firmware and a read-only test image** | Computer. **Done**, see below | They build, and only the microSD slot is visible | None |
 | **A2. Read test** with `card.wim` | Console | `SD CARD TEST PASSED`: 32 MB correct | Low: the driver refuses writes. New for this model: the driver itself |
-| **A3. The card and the installer from Linux.** `prepare_win11_23h2_iowa.sh --media sd` must also put WinPE on the card. A script in WinPE then does on the console what needs Windows tools: drivers (`dism`), certificate (`reg`), boot settings (`bcdboot`, `bcdedit`). WinPE 22621 has all of them, so no Windows PC is needed | Computer | The scripts pass on pretend disks | Wrong disk erased: the script refuses internal disks and always asks |
+| **A3. The card from Linux, and a setup that finishes it on the console**, so that no Windows PC is needed | Computer. **Written and tested with pretend disks and tools**, see below | The scripts pass | Wrong disk erased: the script refuses internal disks and always asks |
 | **A4. Write test**: write a file, restart, compare | Console | The file is the same after a restart | Low: at worst that card has to be prepared again |
 | **A5. Install and first start** | Console, 30 to 60 minutes, charger connected | The desktop appears, also after a restart | Heat: the first start takes far longer than our tests. Needs the firmware with the fan (`SWITCH_FAN_DUTY`), which also switches off at 85 °C. That shutdown has never triggered |
 | **A6. Faster**: `nvtsdhcFast` (DMA, 48 MHz), later 1.8 V modes like on the Lite | Console | Same tests as A2 and A4 | Wrong data on the card. 1.8 V changes a regulator voltage, so the owner has to agree first |
@@ -36,6 +36,22 @@ The firmware that shows Windows the card lies on that card only. The card with t
   - `nvtsdhcFast`: DMA and 48 MHz. Ran on the first Switch model only.
 - **Firmware:** `-D SWITCH_UNPROTECTED_SD=TRUE` now describes the slot for this driver, because Windows' own driver cannot start Windows 11 from it, and as not removable, as on the Lite. The internal storage stays hidden. Without the flag, Windows gets exactly the same hardware table as before.
 - **Test image:** `python3 tools/winpe/make_regression.py --card` makes `card.wim` and `iowa-pattern.bin` for the card.
+
+### What A3 made
+
+Windows itself is copied to the card on the computer. What needs Windows tools runs on the console in WinPE 22621, which has them all: adding the drivers (`dism`), trusting their certificate (`reg`), boot settings (`bcdboot`, `bcdedit`). Only for a card without games and saves:
+
+```bash
+python3 tools/winpe/make_regression.py --setup     # setup.wim, and media/ with the WinPE start files
+sudo tools/prepare_win11_23h2_iowa.sh --disk /dev/sdX --image install.wim --media sd \
+    --firmware-out <folder with bl31.bin, bl33.bin and the Hekate entry> --setup-media <folder of the image>/media
+```
+
+- The card gets an MBR partition table, because a modchip may not read GPT.
+- On the console, `setup.cmd` ends with `SETUP PASSED` and switches off, or with `SETUP FAILED`. It can run again.
+- It adds the drivers for the card, touch, battery, fan, I2C and GPIO. Joy-Cons, sound, Bluetooth and Wi-Fi come later.
+- An answer file (`unattend.xml`) skips the internet question of the first setup and creates the user `Switch` without a password. Windows still asks for language, keyboard and the licence.
+- **Not tested:** the real `dism`, `bcdboot` and `bcdedit` with a full Windows image (none was available), and the start of Windows from an MBR card on this model. `prepare_win11_23h2_iowa.ps1` still makes a GPT card and does not know this setup.
 
 ## Way B: USB SSD
 
@@ -76,7 +92,6 @@ Code that we may use:
 
 ## Both ways
 
-- **First setup:** Windows 11 asks for an internet connection, and Wi-Fi does not work yet. An answer file (`unattend.xml`) has to skip that and create the user. Belongs to A3.
 - **Windows:** only builds 22621 and 22631. The scripts refuse all others.
 
 ## What the user has to supply
