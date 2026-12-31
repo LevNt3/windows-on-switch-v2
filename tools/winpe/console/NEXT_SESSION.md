@@ -1,53 +1,65 @@
-# Next session on the console: three runs
+# Next session on the console: one run, Joy-Cons and then audio
+
+**Proposed, not approved.** It needs the owner's approval and a turn on the console.
 
 **Fixed rule: no firmware goes on the Switch unless that exact file has passed `check_sd_protection.py`** ([what it covers and what not](README.md#the-sd-card-must-be-protected)). `petest.sh` refuses it otherwise, also when the file is approved. The only exception is [putting the original `bl33.bin` back](README.md#the-one-exception), never to start a Windows test.
 
-**Use the scripts in this folder, not the older copies in the test kit on the laptop.** The kit's `petest.sh` does not make this check.
+**Use the scripts in this folder, not the older copies in the test kit on the laptop.** The kit's `petest.sh` does not make this check, and its `sd-read-only.patch` does not hide the card from Windows.
 
-**Do not build the test firmware from the `README.txt` in the laptop's port-test folder alone.** It recommends `sd-read-only.patch` against writes to the card. That patch only stops UEFI. It does not hide the card from Windows.
+## Run 4
 
-On 31 December 2026 the owner approved the three unattended runs below, including PS7 as a fan tachometer input and both Joy-Con rail switches. Bluetooth, a speaker test and any Wi-Fi wake pin change are excluded. Firmware checksum approval and a console turn are still required.
+| | |
+|---|---|
+| **Question 1** | Do both Joy-Cons answer now that `RTS` has the right polarity? |
+| **Question 2** | Does the audio driver start now that its speaker pin has a data range? |
+| **Firmware** | The pair of run 3, unchanged, with the same `WifiPrepare.efi`. All its parts worked on 31 December. |
+| **New** | Only the Windows image: `python3 tools/winpe/make_regression.py --both` makes `run4.wim` |
+| **Time** | About 10 minutes with copying and restoring, 180 seconds of it in the test |
 
-## Console results, 31 December 2026
+**How the two results stay apart:** the Joy-Cons go first. Their second reading is in the log before the audio driver is loaded, and `check_log.py` judges them only by what comes before that point. If audio then hangs or crashes Windows, the Joy-Con result is already there. If the Joy-Cons stay silent, audio is still tested, because it does not use their ports or pins. After audio has started, the Joy-Cons are read once more, as a check of its own. Only a hang or crash in the Joy-Con part would leave audio untested.
 
-Both runs ended at the 180 s limit, returned automatically to Atmosphère and finished with verified originals, no staged WIM and HOME connected. No repeat attempts. Run 3 remains on hold.
+**If a Joy-Con stays silent**, the log now shows how far it got: whether the port can hear itself, whether any bytes arrived, line errors, `CTS` and the last step ([table](../../../drivers-iowa/SwitchJoyConRail/SPEC.md#unattended-winpe-run)).
 
-- **Run 1, `fbf29b4`, passed.** Startup tachometer estimate 6,550 RPM at duty 102 assuming two pulses per revolution. SoC and board both 34 °C with subsequent duty 0. Both queries read the same stored startup estimate. Six battery readings at 4,201–4,205 mV. Windows enumerated the touchscreen and accepted finger mode. No physical touch was tested.
-- **Run 2, `94e761c`, incomplete.** Startup 6,580 RPM at duty 102 and 34 °C. The later SoC reading of 33 °C proves the driver polled again. Board 34 °C and duty 0. Only the second registry query produced output. The first preceded UART loading, after a nominal four-second wait compared with five seconds plus a device query in run 1. Neither log timestamps individual queries. Capture reached the last step. Early query or lost output remains possible. Continuous polling through reset is unproven.
-- Both UARTs and both rail drivers started. Neither side published a valid report count or battery field. Successful power requests do not measure rail voltage. No attachment reading or handshake trace was recorded.
+### What it switches on
 
-## Procedure
+| Part | Switched on | Switched on before? |
+|---|---|---|
+| Firmware | Fan at 43 % with its 5 V (`PA5`) and speed input (`PS7`), Wi-Fi chip and PCIe, USB controller, sound unit and codec, muted | Yes, run 3 |
+| Joy-Cons | 5 V on both rails (`PCC3`, `PK3`), both serial ports | Yes, run 2 |
+| Joy-Cons, **new** | `RTS` inverted and controlled by the port. Once per side, the port sends 24 bytes to itself. | No |
+| Audio, **new** | The part of the driver after the point where it failed: it registers with Windows. Nothing plays, and the speaker amplifier stays off. | No |
 
-Build run 1 with `python3 tools/winpe/make_regression.py --fan`. Use the resulting `run1.wim` under `$IOWA_WDK/session/<commit>` as `gpio.wim` on the card. Check the captured log against `run1.txt` with `check_log.py`. Firmware uses `SWITCH_FAN_DUTY=102` and `SWITCH_FAN_TACH=TRUE`. Windows records the startup RPM at that duty, the SoC temperature and subsequent temperature-controlled duty. **Stop if RPM is missing, the fan fails to turn or the temperatures look wrong.** A lost tachometer signal is indistinguishable from a stalled fan.
+Not part of it: Bluetooth, sound from the speaker, a Wi-Fi connection, and the check for an attached Joy-Con that would change `PE6`/`PH6`. That check needs its own approval and is only worth it if this run hears nothing at all.
 
-Build run 2 with `python3 tools/winpe/make_regression.py --joycon`. Use the same firmware pair as run 1. Check `run2.txt` against the log with `check_log.py`. Each side must have an increasing report count and raw battery data in both snapshots. Missing or silent controllers produce no reports. UART-D is purposefully refused by this test driver.
+### What could go wrong
 
-Build run 3 with `python3 tools/winpe/make_regression.py --silent`. Use the separate pair with Wi-Fi and silent audio enabled. Start Wi-Fi on PCIe without configuring PH2, then USB, then muted audio at ReadyToBoot. Check the captured log against `run3.txt`. Require all three firmware success messages, the Wi-Fi device and a started audio driver. The speaker stays off.
+- **A Joy-Con still does not answer.** Harmless. The log narrows down why.
+- **The audio driver hangs or crashes Windows.** The restart after 180 seconds should end that, but it has never had to end a real hang. If the console does not come back, hold POWER for about 12 seconds, then start it again through Hekate.
+- **The audio driver starts, but Windows sees no playback device.** Possible, because it has no topology filter. The log lists its audio interfaces.
+- **The time runs out before audio.** Unlikely: by adding up the waits it should end about 40 seconds before the limit. The log now has the time at each step.
+- **The fan stops.** Intended below 40 °C. Above 85 °C Windows should shut down, and then POWER is needed.
 
-For each run, first verify the owner's matching two-line list and use the [locked sequence](README.md#one-at-a-time) with the selected WIM as `gpio.wim` and `BCD.gpio`. For run 3 follow the [extra copy and cleanup steps](README.md#wi-fi-helper). Save the capture folder reported by `petest.sh`. Always restore before deciding whether to continue. Run `python3 ../check_log.py /path/to/log.txt /path/to/runN.txt` from this folder. Require a passing log, automatic return and verified restore for every run. Do not retry a failed run.
+### Does the owner have to be there?
 
-All runs start Windows from memory (WinPE), with a 180-second firmware restart timer. Verify the Hekate entry has `nx_return=1` and no `nx_timeout` override. A power-off can still require manual recovery. Nothing is installed. Allow about 10 minutes for each, including copying, saving the log and putting the original boot files back.
+**No, if both Joy-Cons are attached before it starts.** No button has to be pressed. Somebody has to be able to reach the console later, in case it hangs. Button mapping is not tested, that would need a person.
 
-| Run | Switched on | Switched off again by | What could go wrong | Owner there? |
-|---|---|---|---|---|
-| **1. Fan**, with battery and touch again | 5 V supply for the fan (`PA5`, also feeds the Joy-Con rails) and the fan at 43 %. In Windows the fan driver sets the speed by temperature, and stops the fan below 40 C. Windows shuts down at 85 C. | The restart. After it the Switch's own system runs the fan. | The fan stays still or is loud. A wrong reading shuts Windows down: then the POWER button is needed. | No. PS7 measures startup speed. The fan may stop later on a cool console |
-| **2. Joy-Cons** | 5 V on both rails (`PCC3`, `PK3`), with inverted serial `TXD`. Check left and right handshakes, reports and battery fields. | Driver stop and restart | A controller fails to answer or Windows hangs until restart. | No button presses. Both Joy-Cons must already be attached. |
-| **3. Wi-Fi start-up, then sound without a speaker** | Wi-Fi chip: 1.05 V supply (`LDO1`), 32 kHz clock, PCIe, `PH0` and `PH1`. Sound unit and sound chip with their clocks. The speaker amplifier stays off. | Wi-Fi: its own code after a failure, except `LDO1`, which USB uses. The rest: the restart. | The start-up hangs before Windows, or USB does not start after Wi-Fi. | No |
+### What the owner decides
 
-- **Order:** the fan first, because it protects the later runs. Wi-Fi last, because it changes the most and has the least history on this model.
-- **A run that hangs is not repeated** in the same session, and the runs after it only go ahead if the console came back by itself and the original boot files are back and verified by a restore report ending in `RESULT PASS`.
-- **Not in this session:** a sound from the speaker, because this WinPE has no Windows audio service, and a Wi-Fi connection, because it has no `wificx.sys`. Both need an installed Windows. The serial ports are not tested alone any more: their driver now inverts `TXD` when it starts, which belongs to run 2.
-- **After run 3** use `perestore.sh --wifi gpio.wim` even after a failed test. It verifies removal of the reviewed Wi-Fi helper. Treat a changed helper as a failed restore.
+1. Whether this run may happen, with everything in the table above.
+2. Whether the approval of the run 3 firmware also covers this run. The list from then names exactly these two files, but it was given for run 3. Nobody else may fill in or change the list ([why](README.md#the-approved-firmware-list)).
 
-## The firmware that has to be approved
+### Procedure
 
-Two builds are needed: one for runs 1 and 2, one with Wi-Fi and silent audio for run 3. Each is a pair of files, `bl31.bin` and `bl33.bin`. `petest.sh` refuses to start without a text file that has the SHA-256 checksums of the pair, one line for each file. A checksum is a fingerprint: it proves that the files on the card are the ones that were approved. It does not say that they are safe.
+Verify the pair with `verify_firmware.py`, then follow [the steps with the Wi-Fi helper](README.md#wi-fi-helper), with `run4.wim` instead of `run3.wim`. Always end with `perestore.sh --wifi gpio.wim`, also after a failed test: the report must end in `RESULT PASS`. Then judge the log with `python3 ../check_log.py /path/to/log.txt /path/to/run4.txt`. A failed run is not repeated.
 
-By writing down the four checksums the owner agrees to this:
+## Results of 31 December 2026
 
-1. The console may start with these files instead of the normal ones, for these runs only.
-2. They switch on what the table says, and nothing else that is new.
-3. They restart the console after 180 seconds.
-4. Windows cannot see the SD card, where the games and saves are, and UEFI refuses to write to it. `check_sd_protection.py` reads this from the finished `bl33.bin`. It cannot promise more than that: `bl31.bin` does write, it saves the log into `/switchroot/nx-capture.bin` after it has checked that the place belongs to that file. A program that uses the SD controller directly would not be stopped either, but none is part of these runs.
+All three runs ended at the 180 second limit and came back to Atmosphère by themselves. The restores passed, and the test files are gone from the card.
 
-The checksums are not in this file on purpose. They exist only after the final build, and a person has to copy them into the list ([README](README.md#the-approved-firmware-list)).
+| Run | Result |
+|---|---|
+| **1. Fan, battery, touch** (`fbf29b4`) | **Passed.** 6,550 RPM at duty 102, assuming two pulses per turn. SoC and board 34 °C, then the driver stopped the fan. Six battery readings, 4,201 to 4,205 mV. Windows found the touch screen. Nobody touched it. |
+| **2. Joy-Cons** (`94e761c`) | **Failed.** Both serial ports and both rail drivers started, so both 5 V requests were accepted (the voltage was not measured). No valid report from either side. 6,580 RPM, 33 to 34 °C. |
+| **3. Wi-Fi start-up, silent audio** (`c847fed`) | **Partly.** Wi-Fi chip, USB controller and codec started in the firmware, and Windows saw the Wi-Fi device (code 28: no driver in the image). The audio driver stopped with code 10, `0xC000028C`. 6,669 RPM, SoC 34 °C, board 35 °C. |
+
+- **The missing first fan entry of runs 2 and 3:** the log has an empty line there, which is what `reg query` leaves for a key without values. So the driver had probably not measured yet. The scripts now wait for it.

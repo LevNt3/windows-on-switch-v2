@@ -2,7 +2,7 @@
 
 Bare-metal **Windows 11 ARM64** firmware, ACPI tables, Windows drivers, and media provisioning tools for the **Nintendo Switch V2** (`HAD-001`, mainboard `HAD-CPU-10`, Switchroot codename **Iowa**, NVIDIA Tegra X1+ `T210b01` "Mariko").
 
-> **Project Status:** An Iowa test build booted ARM64 WinPE 10.0.22621.1 from a RAM disk on retail hardware. WinPE reported four logical CPUs, 3787 MiB usable RAM and a 720×1280 desktop. A later build also started the USB host controller, and WinPE loaded its root hub driver. The test build blocked UEFI SD writes and hid both SD and eMMC from Windows. Persistent Windows boot and the eight WDK driver projects remain unverified.
+> **Project Status:** An Iowa test build boots ARM64 WinPE 10.0.22621.1 from a RAM disk on retail hardware, with four logical CPUs, 3787 MiB usable RAM and a 720×1280 desktop. Fan, battery, touch panel, USB host and the Wi-Fi chip's start-up work there. Joy-Cons and sound do not work yet: both have fixes that have not run on the console. Windows cannot see the SD card or eMMC, and UEFI does not write to the SD card. No installed Windows has started yet.
 
 ---
 
@@ -26,9 +26,26 @@ Bare-metal **Windows 11 ARM64** firmware, ACPI tables, Windows drivers, and medi
 | ACPI 6.x (`MADT`, `GTDT`, `FADT`, `DBG2`, `PPTT`, `DSDT`) | Compiled & disassembled (`iasl -d`) | microSD (`SDM1`) and eMMC (`SDM4`) hidden from Windows, `XHC0` Falcon safety gate, `PWRB` `_DEP { I2C5 }` |
 | Display | WinPE output confirmed | Linear framebuffer at `0xF5A00000`. GPU acceleration unverified. |
 | XUSB | Host controller running in WinPE | `UsbPrepare.efi` switches on MAX77620 LDO1, starts the PLLs and the Falcon, then BL33 unhides `XHC0`. WinPE loaded the inbox USB 3 root hub driver with no error. `UsbPrepare.efi` can also power a device that is plugged in before boot, but this has only run against simulated chips. Real devices and USB3 speed remain unverified. |
-| Drivers ([`drivers-iowa/`](drivers-iowa/)) | All 10 compile and are test-signed; 5 run | `I2C`, `Touch`, `Battery`, `GPIO` and `UART` start in WinPE on the console (`GPIO` has not switched a pin and `UART` has not sent data). `Joy-Con Rails` and `BT HCI` have not run yet. `Wi-Fi` and `Audio` are unfinished. `Joy-Con Rails`, `BT HCI` and `Audio` still have to open their GPIO pins. |
+| Drivers ([`drivers-iowa/`](drivers-iowa/)) | All 10 compile and are test-signed; 8 have run in WinPE | Rows below. `BT HCI` and `SwitchWifiNet` (unfinished, wrong bus) have not run. No driver has run in an installed Windows. |
+| Fan and temperature | Working in WinPE, 2026-12-31 | Three runs: 6,550, 6,580 and 6,669 RPM at duty 102, assuming two pulses per turn. SoC 33 to 34 °C, board 34 to 35 °C. The driver then stopped the fan, as intended below 40 °C. Behaviour when hot is untested. |
+| Battery | Working in WinPE, 2026-12-31 | Six readings, 4,201 to 4,205 mV, no errors |
+| Touch | Working in WinPE | Typing with a finger worked in an earlier run. On 2026-12-31 only the start was checked. |
+| Joy-Cons on the rails | Not working yet, fix untested | 2026-12-31: serial ports and rail drivers started, no valid report from either side. Probable cause: `RTS` had the wrong polarity, which tells a Joy-Con not to send. Fixed since, [details](drivers-iowa/SwitchJoyConRail/SPEC.md#unattended-winpe-run) |
+| Audio | Not working yet, fix untested | 2026-12-31: the firmware part and the codec answered, the driver stopped with code 10 (`0xC000028C`). Cause found in the driver and fixed since, [details](drivers-iowa/SwitchAudio/SPEC.md). The speaker has never been switched on in Windows. |
 | Media Provisioning ([`tools/`](tools/)) | Ready | Offline Windows 11 23H2 ARM64 partition/BCD/SYSTEM scripts for Linux & Windows |
-| Retail Wi-Fi (PCIe) | Simulated only | The Switch Lite's Wi-Fi driver builds, and the firmware part (`-D SWITCH_WIFI_IOWA=TRUE`, off by default) passes in simulation. Not tried on the console: [plan](drivers-iowa/SwitchWireless/SPEC.md#2-wi-fi-pcie) |
+| Retail Wi-Fi (PCIe) | Chip starts, no connection yet | 2026-12-31: with `-D SWITCH_WIFI_IOWA=TRUE` (off by default) the PCIe link came up, the chip identified itself as `BCM4356` rev 3, and Windows saw the device. USB still started after it. The driver needs an installed Windows: [plan](drivers-iowa/SwitchWireless/SPEC.md#2-wi-fi-pcie) |
+
+### Worth taking from other ports next
+
+Reported as working by their authors on real consoles, not tested here. All are GPL-2.0 without "or later", so they count as GPL-2.0-only, which our rules allow. Nothing below has been copied into `drivers-iowa/` yet. The first two help before Windows is installed.
+
+| Fix | Source | Reported on |
+|---|---|---|
+| **USB-C port power** switched on when an adapter is plugged in and off when it is removed. Ours sets it once per boot. | [`windows-switch`](https://github.com/DanilKhmyrov/windows-switch) `832d090`, `drivers/swbatt/swbatt.c` | OLED, with a wireless mouse receiver |
+| **Audio topology filter** and switching to headphones. Ours registers only the wave filter, so Windows may not offer a playback device. | [`steck0714`](https://github.com/steck0714/Windows-for-Switch-Drivers) `d835091`, `drivers/SwitchAudio` | Lite (speakers), OLED (speakers and headphones) |
+| **Bluetooth** driver as a reference for ours, which has never run. Needs `BCM4356A3.hcd` from the user. | `steck0714` `d835091`, `drivers/SwitchBluetooth` | Lite, OLED (mouse) |
+| **Clock:** reads the power chip's clock without changing it, so Horizon's time stays right. | `steck0714` `d835091`, `drivers/SwitchRtc` | Lite |
+| **Volume and power buttons** | `windows-switch` `832d090`, `drivers/swhid/swhid.c` | OLED; its screen-off for LCD models is untested |
 
 ---
 

@@ -33,7 +33,7 @@
 
 ## 2. Wi-Fi (PCIe)
 
-**State:** the firmware part and the driver build, and the start-up passes in simulation. Nothing here has run on an Iowa console, and switching it on needs the user's approval.
+**State:** the firmware part worked on `HAD-001` on 2026-12-31: PCIe link up at the first try, chip `4356` rev 3 with 6 memory banks, `ACPI\SWOA0D01` visible in WinPE, and USB still started after it. The driver builds but has not run. Switching the radio on again needs the user's approval.
 
 ### Hardware
 
@@ -57,7 +57,7 @@ So Iowa uses that driver as it is, instead of a new one. `SwitchWifiNet` in this
 
 1. **Firmware, done in simulation:** `-D SWITCH_WIFI_IOWA=TRUE` (off by default) adds the hidden ACPI device `WFI0` and `WifiPrepare.efi`. If that file is on the card in `\SwitchWOA\Wifi\`, it starts the radio before Windows and shows `WFI0` only when that worked. It runs before `UsbPrepare.efi`, because USB reuses the clock that Wi-Fi started. After a failure the radio is switched off, but `LDO1` stays on for USB. `tools/test_usb_clocks.sh` runs both parts one after the other on one simulated board, with 11 faults.
 2. **Driver, done:** `./build_drivers_linux.sh switchwifi` builds and test-signs it (not part of the default build). Its own tests of the radio protocol run in `tools/test_all.sh`.
-3. **Console, firmware part:** needs approval, not an installed Windows. It shows whether the PCIe link and the radio's ID come up, and whether USB still works after it.
+3. **Console, firmware part:** done on 2026-12-31, see State.
 4. **Console, driver:** needs an installed Windows 11 23H2, because WinPE has no `wificx.sys`, and the two Broadcom files. Only this step shows whether Wi-Fi works.
 
 Not covered by the simulation: the analog tuning of the PCIe lane, real link timing, and the radio's own firmware. Not known: whether the Lite's board file suits an Iowa. The board file sets the transmit power, so use one for this model.

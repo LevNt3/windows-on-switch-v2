@@ -69,7 +69,7 @@ Always run `perestore.sh`, also after a failed test, and look at its exit code o
 
 ### Wi-Fi helper
 
-Only for run 3, check that the destination is unused and no other FAT volume carries the same helper path. Firmware can search multiple volumes. Under the same [lock](#one-at-a-time), use these commands after verifying the owner's firmware pair.
+For firmware with Wi-Fi (runs 3 and 4), check that the destination is unused and no other FAT volume carries the same helper path. Firmware can search multiple volumes. Under the same [lock](#one-at-a-time), use these commands after verifying the owner's firmware pair.
 
 ```bash
 ./stage.sh /path/to/run3.wim gpio.wim /path/to/run3/WifiPrepare.efi &&
@@ -129,7 +129,7 @@ What this relies on:
 - **Intent:** the check finds mistakes. It does not stop somebody who hides an address on purpose.
 - **Proof on the console:** it reads the file. The build that ran on 28 and 29 December passes, but no test has tried to write to a card.
 
-What the next runs switch on, and what has to be decided: [NEXT_SESSION.md](NEXT_SESSION.md).
+What the next run switches on, and what has to be decided: [NEXT_SESSION.md](NEXT_SESSION.md).
 
 ### One at a time
 

@@ -18,7 +18,7 @@ The path: Hekate and our firmware start from the Switch's SD card, UEFI loads Wi
 
 ## Missing, in this order
 
-1. **A fan that runs.** The first start of Windows takes far longer than our 180-second tests. This needs run 1 of the [next session](winpe/console/NEXT_SESSION.md).
+1. **A fan that runs.** The first start of Windows takes far longer than our 180-second tests. It turned in three WinPE runs on 2026-12-31. How it behaves when the console gets warm is untested.
 2. **A real USB device on the port.** The code that switches on its 5 V has never powered one. It needs a yes from the owner.
 3. **USB drives in UEFI.** `bl33.bin` for this model has the drivers for USB storage, but none for its USB controller (`XhciDxe`), and nothing tells UEFI that there is one after `UsbPrepare.efi` has started it. This is new firmware code. The older `-D SWITCH_USB=1` is written for the first Switch model, so do not use it here.
 4. **The handover.** UEFI has to let go of the controller so that Windows can start it again while it runs from that drive. This can only be tested on the console.

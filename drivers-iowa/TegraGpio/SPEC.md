@@ -2,7 +2,7 @@
 
 **ACPI binding:** `\_SB.GPI0`, `_CID "IOWA0101"` only. The pin list below is for `HAD-001`, so the INF does not match `SWOA0101`, which Lite and Erista firmware also use.  
 **Hardware:** `0x6000D000`, 8 banks of 32 pins, one GIC interrupt per bank (GSIV `64`, `65`, `66`, `67`, `87`, `119`, `121`, `157`). Pin number = port * 8 + bit.  
-**State:** compiled, signed and tested against a simulated chip (`tools/test_drivers.c`). It starts on `HAD-001` (WinPE); no pin has been used there yet.
+**State:** compiled, signed and tested against a simulated chip (`tools/test_drivers.c`). It starts on `HAD-001` (WinPE). On 2026-12-31 it accepted the two requests that switch the 5 V of the Joy-Con rails; the voltage was not measured.
 
 ---
 

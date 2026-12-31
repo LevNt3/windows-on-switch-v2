@@ -12,6 +12,9 @@ drvload TegraI2cSpb.inf 2>&1 | log
 drvload TegraGpio.inf 2>&1 | log
 drvload SwitchFan.inf 2>&1 | log
 ping -n 5 127.0.0.1 >nul
+rem The driver fills this in at its first measurement. Runs 2 and 3 probably looked before that.
+reg query HKLM\HARDWARE\DEVICEMAP\IowaFan /v Duty >nul 2>&1
+if errorlevel 1 ping -n 6 127.0.0.1 >nul
 pnputil /enum-devices /instanceid "ACPI\SWOA0101\0" 2>&1 | log
 reg query HKLM\HARDWARE\DEVICEMAP\IowaFan 2>&1 | log
 echo Loading silent audio | log

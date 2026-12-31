@@ -10,6 +10,9 @@ the numbers in the VHF device names set to 0.
 import pathlib, re, sys
 
 
+RAIL_DETAILS = "LoopStatus LoopBytes LoopSame RxBytes Rejected LineErrors Modem Attempts Step Operation Status".split()
+
+
 def section(log, start, end):
     """The text between two numbered steps."""
     found = re.search(rf"^\[{start}\](.*?)(?=^\[{end}\]|\Z)", log, re.S | re.M)
@@ -90,22 +93,30 @@ def judge(log, version=None):
     build = re.search(r"^build \S+ \w+ (\S+ [\d.]+)$", log, re.M)  # images up to f1ee144 do not say it
     if build:
         checks += installed(log, build[1])
-    if name == "silent":
+    both = re.search(r"^build \S+ run4 ", log, re.M)  # the Joy-Cons, then silent audio: judged separately
+    if name == "silent" or both:
         for step in ("Wi-Fi for Windows", "USB host for Windows", "Iowa silent audio"):
             checks.append((step, f"{step}: Success" in log))
-        checks.append(("Wi-Fi endpoint visible", r"ACPI\SWOA0D01\0" in log))
+        if not both:
+            checks.append(("Wi-Fi endpoint visible", r"ACPI\SWOA0D01\0" in log))
         checks.append(("silent audio driver started", bool(re.search(
             r"Instance ID: +ACPI\\IOWA0C01\\0\n(?:.+\n)*?Status: +Started", log))))
-    elif name == "rails":
+    if name == "rails":
+        rails, _, later = log.partition("\n[4] The Joy-Con result")  # audio must not change this result
         for side in ("Left", "Right"):
-            def readings(field):
-                return [int(v, 16) for v in re.findall(rf"^ +{side}{field} +REG_DWORD +0x([0-9a-fA-F]+)\s*$", log, re.M)]
+            def readings(field, part=rails):
+                return [int(v, 16) for v in re.findall(rf"^ +{side}{field} +REG_DWORD +0x([0-9a-fA-F]+)\s*$", part, re.M)]
+            if any(map(readings, RAIL_DETAILS)):  # what they mean: drivers-iowa/SwitchJoyConRail/SPEC.md
+                print(f"      {side}:", ", ".join(f"{f} {readings(f)[-1]:#x}" if readings(f) else f"{f} -" for f in RAIL_DETAILS))
             counts, battery_raw = readings("Reports"), readings("BatteryRaw")
             checks.append((f"{side} reports {counts or 'missing or unresponsive'}", len(counts) == 2 and 0 < counts[0] < counts[1]))
             checks.append((f"{side} raw battery {battery_raw}", len(battery_raw) == 2 and max(battery_raw) <= 15))
+            if both:
+                after = readings("Reports", later)
+                checks.append((f"{side} still reports after audio was loaded {after}", bool(counts and after) and after[-1] > counts[-1]))
     elif name == "temperature":
         checks += temperature(log)
-    else:
+    elif name != "silent":
         checks += battery(log, 2)
     if name == "regression":
         checks += touch(log)
@@ -157,6 +168,14 @@ def self_check():
         f"    {side}Reports    REG_DWORD    0x{count}\n    {side}BatteryRaw    REG_DWORD    0x8\n"
         for count in ("20", "60") for side in ("Left", "Right"))
     assert not failed(rails) and failed(rails.replace("Left", "Right")) and failed(rails.replace("0x60", "0x20"))
+    # In run 4 neither half may hide the other one.
+    more = "".join(f"    {side}Reports    REG_DWORD    0x80\n" for side in ("Left", "Right"))
+    run4 = "build abc run4 \n" + rails.replace("[4] done\n", "") + "[4] The Joy-Con result is complete\n" + more + silent[silent.index("Wi-Fi for"):].replace(
+        "[1] silent test\n", "").replace("[2]", "[5]")
+    assert not failed(run4), failed(run4)
+    assert failed(run4.replace("Started", "Problem")) == ["silent audio driver started"]
+    assert all("Left" in name for name in failed(run4.replace("LeftReports", "Missing"))) and failed(run4.replace("LeftReports", "Missing"))
+    assert failed(run4.replace("0x80", "0x60")) == [f"{side} still reports after audio was loaded [96]" for side in ("Left", "Right")]
     fan = good.replace(" regress ", " run1 ") + "IOWA0401\\0\nStatus: Started\n"
     assert failed(fan)
     fan += "SWOA0101\\0\nStatus: Started\n"
