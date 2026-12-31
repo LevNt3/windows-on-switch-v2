@@ -24,12 +24,13 @@ typedef DWORD (*THREAD)(void *);
 typedef struct { WNDPROC lpfnWndProc; const char *lpszClassName; HINSTANCE hInstance; } WNDCLASSA;
 enum { FALSE, TRUE };
 enum { WM_PAINT = 15, WM_ERASEBKGND = 20, WM_TIMER = 275 };
-enum { SM_CXSCREEN, SM_CYSCREEN, FW_BOLD = 700, GM_ADVANCED = 2, TA_CENTER = 6, TA_TOP = 0, TRANSPARENT = 1, SW_SHOW = 5 };
+enum { SM_CXSCREEN, SM_CYSCREEN, FW_BOLD = 700, GM_ADVANCED = 2, TRANSPARENT = 1, SW_SHOW = 5 };
 enum { WS_POPUP = 1, WS_EX_TOPMOST = 1, WS_EX_TOOLWINDOW = 2, GENERIC_READ = 1, FILE_SHARE_READ = 1, FILE_SHARE_WRITE = 2, OPEN_EXISTING = 3, FILE_FLAG_OVERLAPPED = 1 };
 #define INVALID_HANDLE_VALUE ((HANDLE)-1)
 #define HKEY_LOCAL_MACHINE 0
 #define RRF_RT_REG_BINARY 8
 #define RRF_RT_REG_DWORD 16
+#define RRF_RT_ANY 0xFFFF
 #define RGB(r, g, b) ((COLORREF)((r) | (g) << 8 | (b) << 16))
 #define min(a, b) ((a) < (b) ? (a) : (b))
 #define _strnicmp strncasecmp
@@ -44,7 +45,8 @@ BOOL TerminateProcess(HANDLE, UINT);
 BOOL GetMessageA(MSG *, HWND, UINT, UINT), InvalidateRect(HWND, const RECT *, BOOL), GetClientRect(HWND, RECT *);
 LRESULT DispatchMessageA(const MSG *);
 LONG RegGetValueA(int, const char *, const char *, DWORD, DWORD *, void *, DWORD *);
-BOOL TextOutA(HDC, int, int, const char *, int), SetWorldTransform(HDC, const XFORM *);
+typedef struct { LONG cx, cy; } SIZE;
+BOOL TextOutA(HDC, int, int, const char *, int), GetTextExtentPoint32A(HDC, const char *, int, SIZE *), SetWorldTransform(HDC, const XFORM *);
 HFONT CreateFontA(int, int, int, int, int, DWORD, DWORD, DWORD, DWORD, DWORD, DWORD, DWORD, DWORD, const char *);
 void RegisterClassA(const WNDCLASSA *);
 int GetSystemMetrics(int);
@@ -63,9 +65,10 @@ int GetSystemMetrics(int);
 #define CreateSolidBrush(c) ((HBRUSH)(uintptr_t)(c))
 #define FillRect(dc, r, b) ((void)(b))
 #define DeleteObject(o) ((void)(o))
-#define SelectObject(dc, o) (o)
+static inline HGDIOBJ SelectObject(HDC dc, HGDIOBJ o) { (void)dc; return o; }
+#define CreateCompatibleDC(dc) (dc)
+#define DeleteDC(dc) ((void)0)
 #define SetGraphicsMode(dc, m) ((void)0)
 #define SetBkMode(dc, m) ((void)0)
 #define SetTextColor(dc, c) ((void)0)
-#define SetTextAlign(dc, a) ((void)0)
 #endif

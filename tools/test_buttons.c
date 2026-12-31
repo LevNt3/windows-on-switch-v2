@@ -51,7 +51,8 @@ static int up(int right) { return t - now.start >= now.connect[right]; }
 
 LONG RegGetValueA(int key, const char *path, const char *name, DWORD flags, DWORD *type, void *value, DWORD *bytes) {
     int right = name[0] == 'R';
-    (void)key; (void)flags; (void)type;
+    (void)key; (void)type;
+    if (flags == (RRF_RT_REG_BINARY | RRF_RT_REG_DWORD) && *bytes != 4) return 13; // as Windows does
     assert(!strcmp(path, "HARDWARE\\DEVICEMAP\\IowaRails"));
     if (!up(right)) return 2;
     if (now.hang_at && t >= now.hang_at) { t = LAST_SECOND + 3.4; killed = 1; longjmp(ended, 1); } // only the watchdog still runs
@@ -114,14 +115,16 @@ HFONT CreateFontA(int h, int w, int e, int o, int weight, DWORD i, DWORD u, DWOR
 }
 static XFORM turn;
 BOOL SetWorldTransform(HDC dc, const XFORM *x) { (void)dc; turn = *x; return TRUE; }
+// Bold Segoe UI is about half as wide as high.
+BOOL GetTextExtentPoint32A(HDC dc, const char *what, int n, SIZE *size) { (void)dc; (void)what; size->cx = height * n / 2; return TRUE; }
 BOOL TextOutA(HDC dc, int x, int y, const char *what, int n) {
     (void)dc;
     // Both ends of the line on the panel. Touch gives the same directions: landscape (x, y) is panel (y, 1279 - x).
-    double half = 0.25 * height * n; // bold Segoe UI is about half as wide as high
-    for (int end = -1; end <= 1; end += 2) {
-        double lx = x + end * half, px = turn.eM11 * lx + turn.eM21 * y + turn.eDx, py = turn.eM12 * lx + turn.eM22 * y + turn.eDy;
+    for (int end = 0; end < 2; end++) {
+        double lx = x + end * (height * n / 2), px = turn.eM11 * lx + turn.eM21 * y + turn.eDx, py = turn.eM12 * lx + turn.eM22 * y + turn.eDy;
         assert(px == y && py == 1280 - lx && py > 0 && py < 1280 && y + height < 720);
     }
+    assert(abs(2 * x + height * n / 2 - 1280) < 2); // in the middle
     if (height == 150) { if (shown != current) shown = current, shown_at = t; snprintf(big_text, sizeof big_text, "%s", what); }
     return TRUE;
 }

@@ -117,7 +117,8 @@ static BOOL fromDriver(const char *side, const char *field, void *value, DWORD b
     char name[32];
     DWORD got = bytes;
     snprintf(name, sizeof name, "%s%s", side, field);
-    return !RegGetValueA(HKEY_LOCAL_MACHINE, "HARDWARE\\DEVICEMAP\\IowaRails", name, RRF_RT_REG_BINARY | RRF_RT_REG_DWORD, NULL, value, &got) &&
+    // Not RRF_RT_REG_BINARY | RRF_RT_REG_DWORD: Windows takes that for "exactly 4 bytes" and refuses the reports.
+    return !RegGetValueA(HKEY_LOCAL_MACHINE, "HARDWARE\\DEVICEMAP\\IowaRails", name, RRF_RT_ANY, NULL, value, &got) &&
            got == bytes;
 }
 
@@ -179,7 +180,7 @@ static void finish(double now) {
     for (int s = 0; s < 2; s++) {
         DWORD count = 0;
         fromDriver(s ? "Right" : "Left", "Reports", &count, 4);
-        printf("rate %s: %.0f reports per second\n", s ? "Right" : "Left", (count - firstCount[s]) / (now - firstCountAt));
+        printf("rate %s: %.0f reports per second\n", s ? "Right" : "Left", now > firstCountAt ? (count - firstCount[s]) / (now - firstCountAt) : 0);
     }
     for (int i = 0; i < npads; i++) printf("gamepad %d: %d reports\n", i + 1, pads[i].count);
     printf("buttons: finished at %.1f s after the reset\n", now);
@@ -187,8 +188,16 @@ static void finish(double now) {
 
 static void text(HDC dc, int width, int y, int height, const char *what) {
     HFONT font = CreateFontA(height, 0, 0, 0, FW_BOLD, 0, 0, 0, 0, 0, 0, 0, 0, "Segoe UI");
-    HGDIOBJ old = SelectObject(dc, font);
-    TextOutA(dc, width / 2, y, what, strlen(what));
+    // Measured on a DC that is not turned. Wine gets it wrong on a turned one, also with TA_CENTER, and long names then
+    // leave the screen. Nobody has seen what WinPE does.
+    HDC flat = CreateCompatibleDC(dc);
+    HGDIOBJ old = SelectObject(flat, font);
+    SIZE size = { 0, 0 };
+    GetTextExtentPoint32A(flat, what, strlen(what), &size);
+    SelectObject(flat, old);
+    DeleteDC(flat);
+    old = SelectObject(dc, font);
+    TextOutA(dc, (width - size.cx) / 2, y, what, strlen(what));
     DeleteObject(SelectObject(dc, old));
 }
 
@@ -210,7 +219,6 @@ static void paint(void) {
     }
     SetBkMode(dc, TRANSPARENT);
     SetTextColor(dc, RGB(255, 255, 255));
-    SetTextAlign(dc, TA_CENTER | TA_TOP);
     if (current < 0) {
         text(dc, width, 170, 90, "Get ready");
         text(dc, width, 330, 44, "Press what the screen names, then let go.");
