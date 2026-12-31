@@ -10,7 +10,7 @@ Patch chain (each applies on the previous state):
        4. usb-stdehci.patch
        5. touch-fts4.patch  (made against pristine upstream; its .dsc/.fdf hunks were added by hand)
 release/archive/deliver16 and release/archive/deliver17-fsdrv: prebuilt binaries from the matching patch snapshots (untested). None of the later patches are built into them.
-Extra files from branch Under-development: winx-display/, bl33/ (wintest A/B), contingency/, uefi/, winpe/, TEST_PLAN.md.
+Extra files from branch Under-development: winx-display/ (Microsoft's sample in it has been removed, see NOTICE.winx.md), bl33/ (wintest A/B), contingency/, uefi/, winpe/, TEST_PLAN.md.
 
 archive/patches/consolidated-latest/winx-bl33.patch = the single consolidated latest patch: everything in archive/patches/incremental-patch-series applied, vs imbushuo/NintendoSwitchPkg 09c3ade
   (source files only: docs, release/, patches/, winx-display/ etc. excluded).
