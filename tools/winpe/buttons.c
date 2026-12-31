@@ -1,5 +1,7 @@
 // Button test in WinPE: asks for one Joy-Con button or stick direction at a time and prints what arrived, once as the
 // rail driver sent it to Windows (test build only) and once as a program reads it from the gamepad.
+// It must also end well when something goes wrong: a gamepad that never appears, a Joy-Con that never connects, a Windows
+// that starts late, a call that hangs. tools/test_buttons.c tries these.
 // zig cc -target aarch64-windows-gnu -Os buttons.c -lcfgmgr32 -luser32 -lgdi32 -ladvapi32 -s -o buttons.exe
 #include <windows.h>
 #include <cfgmgr32.h>
@@ -10,7 +12,7 @@
 
 #define HID_CLASS "{745a17a0-74d3-11d0-b6fe-00a0c90f57da}"
 #define LAST_SECOND 170 // since the reset. The test firmware restarts 180 s after its own start, which is later than the reset
-#define LONGEST 115
+#define LONGEST 115 // seconds for everything
 static GUID hidInterface = { 0x4d1e55b2, 0xf16f, 0x11cf, { 0x88, 0xcb, 0x00, 0x11, 0x11, 0x00, 0x00, 0x30 } };
 
 #pragma pack(push, 1)
@@ -20,7 +22,10 @@ typedef struct { HANDLE file; OVERLAPPED io; BYTE data[64]; REPORT now; int coun
 
 static HWND window;
 static PAD pads[2];
-static int npads, current = -1; // -1: get ready, PROMPTS: finished
+static volatile int npads;     // set once, when opened
+static int current = -1, count; // -1: get ready, PROMPTS: finished; count: prompts shown so far
+static BOOL handled[PROMPTS];
+static int missed[2];          // prompts in a row without an answer, left and right
 static double begin, asked, ends, found; // seconds; found: when the current prompt was answered
 static int byDriver, byPad;     // did they see it; byPad is the number of the gamepad + 1
 static WORD seen;               // all buttons that the driver sent during this prompt
@@ -29,11 +34,15 @@ static DWORD firstCount[2];
 static double firstCountAt;
 
 // The system counter starts at the reset, before Hekate.
+#ifndef TEST_SECONDS
 static double seconds(void) {
     ULONGLONG t;
     __asm__ volatile("mrs %0, cntvct_el0" : "=r"(t));
     return t / 19200000.0;
 }
+#else
+static double seconds(void) { return TEST_SECONDS; }
+#endif
 
 // WinPE has mshidkmdf.sys but no INF for it, so bind it by hand (see touch-keys.c).
 static void bindVhf(void) {
@@ -53,30 +62,55 @@ static void bindVhf(void) {
     }
 }
 
-static void openPads(void) {
+static int openPads(void) {
     static char list[16384];
-    for (; npads; npads--) { CancelIo(pads[npads - 1].file); CloseHandle(pads[npads - 1].file); CloseHandle(pads[npads - 1].io.hEvent); }
-    if (CM_Get_Device_Interface_ListA(&hidInterface, NULL, list, sizeof list, CM_GET_DEVICE_INTERFACE_LIST_PRESENT) != CR_SUCCESS) return;
-    for (char *path = list; *path && npads < 2; path += strlen(path) + 1) {
-        PAD *p = &pads[npads];
+    int n = 0;
+    if (CM_Get_Device_Interface_ListA(&hidInterface, NULL, list, sizeof list, CM_GET_DEVICE_INTERFACE_LIST_PRESENT) != CR_SUCCESS) return 0;
+    for (char *path = list; *path && n < 2; path += strlen(path) + 1) {
+        PAD *p = &pads[n];
         CharLowerA(path);
         if (!strstr(path, "vid_057e")) continue;
         memset(p, 0, sizeof *p);
         p->file = CreateFileA(path, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, NULL, OPEN_EXISTING, FILE_FLAG_OVERLAPPED, NULL);
         if (p->file == INVALID_HANDLE_VALUE) { printf("buttons: %s: error %lu\n", path, GetLastError()); continue; }
-        p->io.hEvent = CreateEventA(NULL, TRUE, FALSE, NULL);
-        ReadFile(p->file, p->data, sizeof p->data, NULL, &p->io);
-        npads++;
+        n++;
     }
+    return n;
+}
+
+// Its own thread, because these calls may take long or never return. The test then still has the driver's reports.
+static DWORD WINAPI findPads(void *unused) {
+    (void)unused;
+    for (int tries = 0; tries < 15; tries++, Sleep(1000)) {
+        bindVhf();
+        int n = openPads();
+        if (n == 2 || (n && seconds() - begin > 5)) { npads = n; return 0; }
+        while (n--) CloseHandle(pads[n].file);
+    }
+    printf("buttons: no gamepad found\n");
+    return 0;
+}
+
+// If the program hangs, the rest of the start script still gets its turn before the restart.
+static DWORD WINAPI watchdog(void *unused) {
+    (void)unused;
+    while (seconds() < LAST_SECOND + 3) Sleep(500);
+    TerminateProcess(GetCurrentProcess(), 2);
+    return 0;
 }
 
 static void readPads(void) {
     DWORD got;
-    for (PAD *p = pads; p < pads + npads; p++)
+    for (PAD *p = pads; p < pads + npads; p++) {
+        if (!p->io.hEvent) { // the first read, from the thread that stays: Windows cancels those of a thread that ends
+            p->io.hEvent = CreateEventA(NULL, TRUE, FALSE, NULL);
+            ReadFile(p->file, p->data, sizeof p->data, NULL, &p->io);
+        }
         for (int i = 0; i < 16 && GetOverlappedResult(p->file, &p->io, &got, FALSE); i++) {
             if (got >= sizeof p->now) { memcpy(&p->now, p->data, sizeof p->now); p->count++; }
             ReadFile(p->file, p->data, sizeof p->data, NULL, &p->io);
         }
+    }
 }
 
 static BOOL fromDriver(const char *side, const char *field, void *value, DWORD bytes) {
@@ -87,25 +121,37 @@ static BOOL fromDriver(const char *side, const char *field, void *value, DWORD b
            got == bytes;
 }
 
-static void ask(int prompt, double now) {
-    current = prompt;
+static BOOL connected(const char *side) { REPORT r; return fromDriver(side, "Report", &r, sizeof r); }
+
+// Shows the next prompt of a Joy-Con that is connected. One that connects late still gets its turn, and one that missed
+// three in a row has to wait for the other one, so that it cannot use up all the time.
+static void next(double now) {
+    double last = min(begin + LONGEST, LAST_SECOND);
+    current = PROMPTS;
+    for (int waiting = 0; waiting < 2 && now < last && current == PROMPTS; waiting++)
+        for (int i = PROMPTS; i--;)
+            if (!handled[i] && connected(prompts[i].side) && (waiting || missed[prompts[i].side[0] == 'R'] < 3)) current = i;
     asked = now;
     found = byDriver = byPad = seen = farX = farY = 0;
-    if (prompt < PROMPTS) ends = now + prompt_time(min(begin + LONGEST, LAST_SECOND) - now, PROMPTS - prompt);
     InvalidateRect(window, NULL, FALSE);
+    if (current < PROMPTS) {
+        ends = min(now + PROMPT_TIME, last);
+        handled[current] = TRUE;
+        count++;
+        return;
+    }
+    for (int i = 0; i < PROMPTS; i++) if (!handled[i])
+        printf("button %s, %s: not asked, %s\n", prompts[i].side, prompts[i].name, connected(prompts[i].side) ? "no time" : "no Joy-Con");
 }
 
 static void prepare(double now) {
-    static double lastTry;
-    REPORT r;
-    if (now - lastTry >= 1 && npads < 2) { bindVhf(); openPads(); lastTry = now; }
-    // At least 3 s to read the screen. Without a gamepad or one side the test still runs after 8 s.
-    BOOL all = npads == 2 && fromDriver("Left", "Report", &r, sizeof r) && fromDriver("Right", "Report", &r, sizeof r);
-    if (now - begin < (all ? 3 : 8)) return;
+    // At least 3 s to read the screen, longer while something is still missing.
+    int sides = connected("Left") + connected("Right");
+    if (now - begin < (sides == 2 && npads == 2 ? 3 : sides ? 8 : 20) && now < LAST_SECOND) return;
     for (int s = 0; s < 2; s++) fromDriver(s ? "Right" : "Left", "Reports", &firstCount[s], 4);
     firstCountAt = now;
-    printf("buttons: %d gamepads, first prompt at %.1f s after the reset\n", npads, now);
-    ask(0, now);
+    printf("buttons: %d Joy-Cons, %d gamepads, first prompt at %.1f s after the reset\n", sides, npads, now);
+    next(now);
 }
 
 static void check(double now) {
@@ -125,7 +171,8 @@ static void check(double now) {
     if (found ? now - found < (p->buttons ? 0.2 : 0.5) : now < ends) return;
     printf("button %s, %s: driver %s, gamepad %d, seen %04x, stick %d %d, after %.1f s\n", p->side, p->name,
            byDriver ? "yes" : "no", byPad, seen, farX, farY, (found ? found : now) - asked);
-    ask(current + 1, now);
+    missed[right] = found ? 0 : missed[right] + 1;
+    next(now);
 }
 
 static void finish(double now) {
@@ -167,7 +214,7 @@ static void paint(void) {
     if (current < 0) {
         text(dc, width, 170, 90, "Get ready");
         text(dc, width, 330, 44, "Press what the screen names, then let go.");
-        text(dc, width, 400, 44, "Skip nothing. It goes on by itself.");
+        text(dc, width, 400, 44, "It goes on by itself after 6 seconds.");
     } else if (current >= PROMPTS) {
         text(dc, width, 230, 90, "Finished, thank you");
         text(dc, width, 380, 44, "The console restarts by itself. Press nothing.");
@@ -175,7 +222,7 @@ static void paint(void) {
         snprintf(line, sizeof line, "%s Joy-Con", prompts[current].side);
         text(dc, width, 100, 60, line);
         text(dc, width, 240, 150, prompts[current].name);
-        snprintf(line, sizeof line, "%d of %d%s", current + 1, PROMPTS, found ? ": OK, let go" : "");
+        snprintf(line, sizeof line, "%d of %d%s", count, PROMPTS, found ? ": OK, let go" : "");
         text(dc, width, 520, 60, line);
     }
     EndPaint(window, &ps);
@@ -188,9 +235,9 @@ static LRESULT CALLBACK proc(HWND w, UINT m, WPARAM a, LPARAM b) {
     case WM_ERASEBKGND: return 1;
     case WM_TIMER:
         readPads();
-        if (current < 0) prepare(now);
-        else if (current < PROMPTS) {
-            check(now);
+        if (current < PROMPTS) {
+            if (current < 0) prepare(now);
+            else check(now);
             if (current == PROMPTS) finish(now);
         } else if (now - asked > 2) PostQuitMessage(0);
         return 0;
@@ -209,6 +256,8 @@ int main(void) {
     if (!window) return printf("buttons: no window, error %lu\n", GetLastError()), 1;
     ShowWindow(window, SW_SHOW);
     SetTimer(window, 1, 10, NULL);
+    CreateThread(NULL, 0, watchdog, NULL, 0, NULL);
+    CreateThread(NULL, 0, findPads, NULL, 0, NULL);
     for (MSG m; GetMessageA(&m, NULL, 0, 0) > 0;) DispatchMessageA(&m);
     for (int i = 0; i < npads; i++) { CancelIo(pads[i].file); CloseHandle(pads[i].file); } // or pnputil could not switch them off
     return 0;

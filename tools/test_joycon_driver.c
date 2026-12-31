@@ -314,10 +314,6 @@ static void all_buttons(void) {
         for (int k = 0; k < PROMPTS; k++) if (prompts[k].side[0] == p->side[0])
             CHECK(prompt_done(&prompts[k], win.r.Buttons, left ? win.r.LeftX : win.r.RightX, left ? win.r.LeftY : win.r.RightY) == (k == i));
     }
-    // Nobody presses anything: the whole test still ends in time, and no prompt is shorter than its share.
-    double left = 60;
-    for (int i = 0; i < PROMPTS; i++) { double t = prompt_time(left, PROMPTS - i); CHECK(t > 2.3 && t <= 5); left -= t; }
-    CHECK(left > -0.001);
 }
 
 // Answers get lost, damaged, cut short and late while buttons change and the Joy-Con is pulled off and put back.

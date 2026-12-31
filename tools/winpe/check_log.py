@@ -138,7 +138,8 @@ def buttons(log):
     prompts = [f"{side}, {what}" for side, what in asked]
     found = {name: (driver, int(pad), rest) for name, driver, pad, rest in
              re.findall(r"^button (.+?): driver (yes|no), gamepad (\d), (.*)$", log, re.M)}
-    yield f"all {len(prompts)} buttons and stick directions were asked for", list(found) == prompts
+    missing = [name for name in prompts if name not in found]
+    yield f"all {len(prompts)} buttons and stick directions were asked for{f', but not {missing}' if missing else ''}", list(found) == prompts
     bad = [f"{name} ({rest})" for name, (driver, _, rest) in found.items() if driver == "no"]
     yield f"each arrived from the driver{', but not ' if bad else ''}{'; '.join(bad)}", bool(found) and not bad
     pads = {side: {pad for name, (_, pad, _) in found.items() if name.startswith(side)} for side in ("Left", "Right")}
@@ -267,11 +268,11 @@ def self_check():
         f"    {side}PowerOn    REG_BINARY    {registers}{pins[i]}\n" for i, side in enumerate(("Left", "Right"))) + "".join(
         f"button {side}, {what}: driver yes, gamepad {2 if side == 'Left' else 1}, seen 0200, stick 0 0, after 1.0 s\n" for side, what in asked
     ) + "rate Left: 61 reports per second\nrate Right: 60 reports per second\n"
-    assert len(asked) == 26 and not failed(pressed), failed(pressed)
+    assert len(asked) == 22 and not failed(pressed), failed(pressed)
     assert failed(change(pressed, "ZL: driver yes", "ZL: driver no"))[0].startswith("each arrived from the driver, but not Left, ZL (")
     assert len(failed(change(pressed, "ZL: driver yes, gamepad 2", "ZL: driver yes, gamepad 0"))) == 1
     assert len(failed(change(pressed, "gamepad 2", "gamepad 1"))) == 1 == len(failed(change(pressed, "Left: 61", "Left: 27")))
-    assert failed(change(pressed, "button Right, HOME", "x"))[0].startswith("all 26") and len(failed(pressed[:pressed.index("button")])) == 4
+    assert failed(change(pressed, "button Right, HOME", "x"))[0].startswith("all 22") and len(failed(pressed[:pressed.index("button")])) == 4
     assert failed(pressed.replace(registers + pins[1], registers)) == ["Bluetooth and headphone pins were read"]
     assert "'PH4': '0x74'" in failed(pressed.replace(pins[1], pins[1].replace("04000000", "74000000")))[0]
     fan = good.replace(" regress ", " run1 ") + "IOWA0401\\0\nStatus: Started\n"

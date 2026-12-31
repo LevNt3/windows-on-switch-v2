@@ -47,7 +47,8 @@ int main(int argc, char **argv) {
     if (DeviceIoControl(h, IOCTL_BATTERY_QUERY_INFORMATION, &query, sizeof query, &tenthsK, sizeof tenthsK, &n, NULL))
         printf("battery: %.1f C\n", tenthsK / 10.0 - 273.1);
     wait.BatteryTag = query.BatteryTag;
-    for (int i = 0; i < 3; i++, Sleep(2000)) {
+    for (int i = 0; i < 3; i++) {
+        if (i) Sleep(2000);
         if (!DeviceIoControl(h, IOCTL_BATTERY_QUERY_STATUS, &wait, sizeof wait, &st, sizeof st, &n, NULL))
             return printf("battery: status error %lu\n", GetLastError()), failed;
         printf("battery: %lu mWh, %lu mV, %ld mW, state %lx\n", st.Capacity, st.Voltage, (long)st.Rate, st.PowerState);
