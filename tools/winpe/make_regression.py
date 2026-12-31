@@ -143,7 +143,7 @@ def missing_commands(script, available):
     for line in script.splitlines():
         if line.startswith((":", "rem ")):
             continue
-        for part in re.sub(r"^if exist \w+\.inf ", "", line).removeprefix("if errorlevel 1 ").split("|"):
+        for part in re.sub(r"^(if exist \w+\.inf |for /l %%i in \([\d,]+\) do )", "", line).removeprefix("if errorlevel 1 ").split("|"):
             words = part.replace('start "" /b', "").split()
             word = words[0].lower() if words else "rem"
             word += "" if word in BUILTIN or word.endswith(".exe") else ".exe"
@@ -220,7 +220,7 @@ def check(image, parts, inside, base):
 
 
 def main(mode=None):
-    assert missing_commands('rem x\necho a| log\nfindstr b | log\nstart "" /b c.exe', {"log.exe"}) == {"findstr.exe", "c.exe"}
+    assert missing_commands('rem x\necho a| log\nfindstr b | log\nstart "" /b c.exe\nfor /l %%i in (1,1,9) do d || log wait 1', {"log.exe"}) == {"findstr.exe", "c.exe", "d.exe"}
     want = re.search(rf"(\w+)\s+{BASE.name}", (BASE.parent / "SHA256SUMS").read_text())[1]
     assert hashlib.file_digest(BASE.open("rb"), "sha256").hexdigest() == want, "the unchanged image is damaged"
     commit = run("git", "-C", HERE, "rev-parse", "--short=7", "HEAD").strip()
