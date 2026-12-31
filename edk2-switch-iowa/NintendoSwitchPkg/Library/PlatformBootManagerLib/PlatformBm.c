@@ -21,14 +21,17 @@
 #include <Library/CapsuleLib.h>
 #include <Library/DevicePathLib.h>
 #include <Library/HobLib.h>
+#include <Library/NonDiscoverableDeviceRegistrationLib.h>
 #include <Library/PcdLib.h>
 #include <Library/UefiBootManagerLib.h>
 #include <Library/UefiLib.h>
+#include <Protocol/BlockIo.h>
 #include <Protocol/DevicePath.h>
 #include <Protocol/EsrtManagement.h>
 #include <Protocol/GraphicsOutput.h>
 #include <Protocol/LoadedImage.h>
 #include <Protocol/SimpleFileSystem.h>
+#include <Protocol/UsbIo.h>
 
 #include <Protocol/PciIo.h>
 #include <Protocol/PciRootBridgeIo.h>
@@ -568,7 +571,7 @@ PlatformBootManagerBeforeConsole (
 #ifdef SWITCH_BOARD_IOWA
 // Start a device for Windows if a volume holds its helper. Without it, or on failure, the ACPI device stays hidden.
 STATIC
-VOID
+EFI_STATUS
 IowaPrepare (
   IN CHAR16       *FileName,
   IN CONST CHAR8  Name[4],
@@ -581,7 +584,7 @@ IowaPrepare (
   EFI_STATUS  Status;
 
   if (EFI_ERROR (gBS->LocateHandleBuffer (ByProtocol, &gEfiSimpleFileSystemProtocolGuid, NULL, &Count, &Volumes))) {
-    return;
+    return EFI_NOT_FOUND;
   }
 
   Status = EFI_NOT_FOUND;
@@ -593,7 +596,13 @@ IowaPrepare (
   if (Status != EFI_NOT_FOUND) {
     Print (L"%s for Windows: %r\r\n", What, Status);
   }
+
+  return Status;
 }
+
+#ifdef SWITCH_USB_DRIVES
+#include "IowaUsbDrives.h"
+#endif
 #endif
 
 #define VERSION_STRING_PREFIX    L"Tianocore/EDK2 firmware version "
@@ -661,7 +670,15 @@ PlatformBootManagerAfterConsole (
   // Before USB: it calibrates the PHY that both share, and UsbPrepare keeps a calibrated one.
   IowaPrepare (L"\\SwitchWOA\\Wifi\\WifiPrepare.efi", "WSTA", L"Wi-Fi");
 #endif
-  IowaPrepare (L"\\SwitchWOA\\Usb\\UsbPrepare.efi", "XSTA", L"USB host");
+  Status = IowaPrepare (L"\\SwitchWOA\\Usb\\UsbPrepare.efi", "XSTA", L"USB host");
+#ifdef SWITCH_USB_DRIVES
+  if (!EFI_ERROR (Status)) {
+    Status = IowaUsbDrives ();
+    if (EFI_ERROR (Status)) {
+      Print (L"USB in UEFI: %r\r\n", Status);
+    }
+  }
+#endif
 #endif
 
   Status = gBS->LocateProtocol (&gEsrtManagementProtocolGuid, NULL,

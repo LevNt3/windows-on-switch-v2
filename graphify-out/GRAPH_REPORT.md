@@ -1,18 +1,18 @@
 # Graph Report - windows-on-switch-v2  (2026-12-31)
 
 ## Corpus Check
-- 553 files · ~423,174 words
+- 559 files · ~428,635 words
 - Verdict: corpus is large enough that graph structure adds value.
-- Unclassified: 150 file(s) not represented in the graph (top: .inf 57, (none) 13, .cmd 12)
-- WARNING: 150 of 709 files seen (21%) have no supported extractor and are missing from this graph entirely. It may look complete while representing only part of the codebase.
+- Unclassified: 152 file(s) not represented in the graph (top: .inf 57, .cmd 14, (none) 13)
+- WARNING: 152 of 717 files seen (21%) have no supported extractor and are missing from this graph entirely. It may look complete while representing only part of the codebase.
 
 ## Summary
-- 4909 nodes · 13456 edges · 319 communities (187 shown, 132 thin omitted)
-- Extraction: 87% EXTRACTED · 13% INFERRED · 0% AMBIGUOUS · INFERRED: 1762 edges (avg confidence: 0.85)
+- 5006 nodes · 13658 edges · 328 communities (183 shown, 145 thin omitted)
+- Extraction: 87% EXTRACTED · 13% INFERRED · 0% AMBIGUOUS · INFERRED: 1794 edges (avg confidence: 0.85)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `7a603401`
+- Built from commit: `1e7cdb95`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -21,12 +21,12 @@
 - msgbuf_data.c
 - SwitchIowaDrivers.sln
 - SwitchBattery
-- ntddk
+- SwitchTouchFtm4.c
 - TegraUartSerCx.c
 - SwitchJoyConRail.c
 - NintendoSwitchAcpiTables (AcpiTables.inf)
 - SwitchBtHci.c
-- Max7762xPmicLib.c
+- TouchPanel.c
 - station_data.c
 - SwitchWifiNet.c
 - prepare_win11_23h2_iowa.sh
@@ -54,9 +54,9 @@
 - Updater.cs
 - PciEmulation.c
 - WifiBt.c
-- test_data.c
-- buttons.c
-- Rd
+- FbText.c
+- test_buttons.c
+- Wr
 - Log
 - join.c
 - test_drivers.c
@@ -69,9 +69,9 @@
 - memcpy
 - Updater
 - subprocess
-- PrePi.c
+- SwitchBattery
 - ClockManagement.c
-- R366GpioSet
+- JoyConNwcp.h
 - EfiBlkDeviceOp.c
 - WifiMsgbuf.h
 - USHORT
@@ -79,9 +79,9 @@
 - test_ring.c
 - scan.c
 - BOOLEAN
-- bthxddi.h
+- Ftm4Protocol.h
 - LiteHomeBoot.c
-- UsbPowerAudit.c
+- test_usb_drives.c
 - test-msgbuf.c
 - re
 - test_wifi_prepare.c
@@ -99,8 +99,8 @@
 - common.sh
 - README.md
 - GpuHandoffApp.c
-- transport.c
-- EFI_STATUS
+- WdfObjectDelete
+- FreePool
 - LitePerformanceDxe.c
 - UCHAR
 - Switch コントロールセンター
@@ -119,15 +119,15 @@
 - WifiEscan.h
 - test_joycon_driver.c
 - WriteBackDataCacheRange
-- memset
+- memcpy
 - console/README.md
 - SwAudStartDevice
 - TegraI2cPacketTransfer
 - PexNvramBuild
-- PexEnum
-- capabilities.c
+- Log
+- SimpleFbDxe.c
 - AGENTS.md — Windows 11 ARM64 on Nintendo Switch V2 (`Iowa` / `T210b01`)
-- STMicroelectronics FTM4 Touch Controller (I2C3 0x49)
+- STDMETHODIMP
 - SwitchBootEntries.c
 - Switch Lite HDH-001
 - make_cat.py
@@ -141,16 +141,16 @@
 - if_type
 - Write-Host
 - Windows 11 ARM64 on Nintendo Switch V2 (`Iowa` / `T210b01`)
-- BtStart
+- IN
 - PsCreateSystemThread
 - SwitchScreenshot.c
 - test-pmic.c
 - trace-export.c
-- Switch Wi-Fi
+- GpuHandoffApp.c
 - SystemUsage
 - Switch コントロールセンター：設計
 - test_intx.c
-- IowaUsbPrepareClocks
+- OnReadyToBoot
 - EhcDumpQh
 - build-full.sh
 - compare.py
@@ -160,12 +160,12 @@
 - test_usb_clocks.c
 - test_dry_run.py
 - Copy-ElfImages
-- VOID
+- SwitchBoardDetect.h
 - WinPE (ARM64) USB テスト計画(テスト用・未検証)
 - バッテリー表示：Nintendo Switch のバッテリーのドライバー（battc）
-- sys
+- verify_backups.py
 - Contributing to Windows on Switch V2 (`Iowa` / `T210b01`)
-- _SWAUD_HW
+- The way to an installed Windows
 - NintendoSwitchPkg/README.md
 - 前提（調査結果）
 - SwitchPatcher（PC で SD の Windows にドライバーを入れる道具）：設計
@@ -185,34 +185,32 @@
 - winx `usually` 修正版 (2026-11-13)
 - TegraEhciFix(補助ドライバ)の使い方 ― 手順 A で `USBMODE = 00` だった場合だけ
 - winx - licensing and third-party notices
-- RxComplete
+- swifi_filter_list
 - 音声（スピーカー）ドライバ `switchaudio`（試験中）
 - Bluetooth：Nintendo Switch の Bluetooth ドライバー
 - 電源ボタン：Nintendo Switch の電源ボタンドライバー
 - 時計（RTC）：Nintendo Switch の RTC ドライバー
 - 明るさセンサーと傾きセンサー：Nintendo Switch のセンサードライバー
 - タッチパネル：Nintendo Switch のタッチスクリーンドライバー
-- swifi_eapol_admit
+- Clean-Room Specification: `SwitchFan` (fan and temperature for `Iowa`)
 - EhciComponentNameGetControllerName
 - Clean-Room Specification: `TegraGpio` (`GpioClx` driver for the `T210b01` GPIO controller)
 - stdint
-- LiteResetInitialize
+- LiteEmcRequiredMv
 - CpuClock.ps1
 - USB の診断：抜き差しで認識しなくなる原因を調べる
 - PE
 - T214 PSCI power and BL33 entry patches
 - WinX for Nintendo Switch
 - SwitchPatcher
-- UefiMain
+- test-pci-layout.c
 - test-power.c
 - 取り込み一覧と使い道（2026-11-13）
-- FlowChanged
-- Build and test
+- tlv_memory.cpp
 - Bluetooth.ps1
 - PowerButton.ps1
 - Rtc.ps1
 - Windows ARM64 drivers for Nintendo Switch Lite
-- test_media_preflight.sh
 - check_kit.sh
 - LitePerformanceCheck/build.sh
 - test-rtc/run.sh
@@ -252,31 +250,30 @@
 - test_joycon_pads.sh
 - test_rotated_blt.sh
 - test_usb_clocks.sh script
-- Next session on the console
 
 ## God Nodes (most connected - your core abstractions)
-1. `VOID` - 430 edges
+1. `VOID` - 433 edges
 2. `NTSTATUS` - 269 edges
-3. `ULONG` - 145 edges
-4. `BOOLEAN` - 111 edges
+3. `ULONG` - 147 edges
+4. `BOOLEAN` - 113 edges
 5. `Log()` - 67 edges
-6. `UCHAR` - 66 edges
-7. `memcpy()` - 64 edges
-8. `PVOID` - 62 edges
-9. `memset()` - 61 edges
+6. `memset()` - 66 edges
+7. `UCHAR` - 66 edges
+8. `memcpy()` - 65 edges
+9. `PVOID` - 62 edges
 10. `MainForm` - 58 edges
 
 ## Surprising Connections (you probably didn't know these)
 - `ACPI 6.x, Display & XUSB Handoff` --references--> `HookedStartImage()`  [INFERRED]
   CLAUDE.md → edk2-switch-iowa/NintendoSwitchPkg/Drivers/SimpleFbDxe/SimpleFbDxe.c
-- `Packet ownership contract` --references--> `swifi_data_stopped_after_reset()`  [INFERRED]
-  edk2-switch-iowa/NintendoSwitchPkg/WindowsDrivers/t214/Hoag/drivers/SwitchWifi/README.md → edk2-switch-iowa/NintendoSwitchPkg/WindowsDrivers/t214/Hoag/drivers/SwitchWifi/core/msgbuf_data.c
 - `host_vhf_new()` --calls--> `memset()`  [INFERRED]
   tools/test_joycon_driver.c → edk2-switch-iowa/NintendoSwitchPkg/Tools/LitePerformanceCheck/performance-check.c
+- `Packet ownership contract` --references--> `swifi_data_stopped_after_reset()`  [INFERRED]
+  edk2-switch-iowa/NintendoSwitchPkg/WindowsDrivers/t214/Hoag/drivers/SwitchWifi/README.md → edk2-switch-iowa/NintendoSwitchPkg/WindowsDrivers/t214/Hoag/drivers/SwitchWifi/core/msgbuf_data.c
 - `Windows chip and firmware initialization` --references--> `SwifiChipRuntimeRegisters()`  [INFERRED]
   edk2-switch-iowa/NintendoSwitchPkg/WindowsDrivers/t214/Hoag/drivers/SwitchWifi/README.md → edk2-switch-iowa/NintendoSwitchPkg/WindowsDrivers/t214/Hoag/drivers/SwitchWifi/windows/chip.c
-- `Get-OrCreateTestCert()` --calls--> `Write-Host()`  [INFERRED]
-  drivers-iowa/build_drivers_arm64.ps1 → tools/test_media_disk.ps1
+- `host_vhf_new()` --calls--> `memset()`  [INFERRED]
+  tools/test_touch_driver.c → edk2-switch-iowa/NintendoSwitchPkg/Tools/LitePerformanceCheck/performance-check.c
 
 ## Import Cycles
 - None detected.
@@ -289,59 +286,59 @@
 - **USB-C Dual-Controller Visibility Multiplexing** — edk2_switch_iowa_nintendoswitchpkg_acpitables_dsdt_dsdt_ubsl, edk2_switch_iowa_nintendoswitchpkg_acpitables_dsdt_dsdt_xhc0, edk2_switch_iowa_nintendoswitchpkg_acpitables_dsdt_dsdt_xfw0, edk2_switch_iowa_nintendoswitchpkg_acpitables_dsdt_dsdt_ehc0 [EXTRACTED 1.00]
 - **Tegra Quad-Core Cortex-A57 ACPI Topology** — edk2_switch_iowa_nintendoswitchpkg_acpitables_madt_madt, edk2_switch_iowa_nintendoswitchpkg_acpitables_pptt_pptt, edk2_switch_iowa_nintendoswitchpkg_acpitables_dsdt_dsdt_cpu0, edk2_switch_iowa_nintendoswitchpkg_acpitables_dsdt_dsdt_cpu1, edk2_switch_iowa_nintendoswitchpkg_acpitables_dsdt_dsdt_cpu2, edk2_switch_iowa_nintendoswitchpkg_acpitables_dsdt_dsdt_cpu3 [INFERRED 0.95]
 
-## Communities (319 total, 132 thin omitted)
+## Communities (328 total, 145 thin omitted)
 
 ### Community 0 - "CIowaWaveStream"
-Cohesion: 0.10
+Cohesion: 0.12
 Nodes (9): CIowaWaveStream, m_BaseXferPeriods, m_BufBytes, m_DmaPa, m_DmaVa, m_Mdl, m_PeriodBytes, m_PortStream (+1 more)
 
 ### Community 1 - "msgbuf_data.c"
-Cohesion: 0.26
-Nodes (17): dma_range(), find_slot(), flow_at(), put16(), put32(), put_address(), release_slot(), reserve_slot() (+9 more)
+Cohesion: 0.14
+Nodes (35): dma_range(), find_slot(), flow_at(), get16(), get32(), put16(), put32(), put_address() (+27 more)
 
 ### Community 2 - "SwitchIowaDrivers.sln"
-Cohesion: 0.16
-Nodes (10): \_SB.JCNL (IOWA0A01) & \_SB.JCNR (IOWA0A02) Rail Bindings, Nintendo Wired Control Protocol (NWCP), SwitchJoyConRail Driver Specification, Bluetooth H4 & BCM4356A3.hcd Patchram Transport (\_SB.BTH0), MS_BTHX_BTHMINI Child PDO Interface, Tegra210b01 I2C5 Controller (0x7000D000, \_SB.I2C5), TegraUartSerCx SerCx2 Driver Specification, Tegra210b01 UART-B / \_SB.UAR2 (0x70006040) (+2 more)
+Cohesion: 0.10
+Nodes (19): \_SB.JCNL (IOWA0A01) & \_SB.JCNR (IOWA0A02) Rail Bindings, Nintendo Wired Control Protocol (NWCP), SwitchJoyConRail Driver Specification, VHF HID Gamepad Translation (0x30 Input Report), STMicroelectronics FTM4 Touch Controller (I2C3 0x49), Iowa 6.2-inch VHF HID Multitouch Descriptor, SwitchTouchFtm4 Driver Specification, \_SB.TCH0 (ACPI\IOWA0501 / SWOA0501) (+11 more)
 
 ### Community 3 - "SwitchBattery"
-Cohesion: 0.11
-Nodes (29): Max17050KnownOrUsual(), Max17050MahToMwh(), Max17050RawSocToPercent(), Max17050RawToMah(), Max17050RawToMv(), Max17050RawToTenthsKelvin(), Max17050RawToUa(), Max17050ReadCapacity() (+21 more)
+Cohesion: 0.23
+Nodes (14): Max17050KnownOrUsual(), Max17050MahToMwh(), Max17050RawSocToPercent(), Max17050RawToMah(), Max17050RawToMv(), Max17050RawToTenthsKelvin(), Max17050RawToUa(), Max17050ReadCapacity() (+6 more)
 
-### Community 4 - "ntddk"
-Cohesion: 0.21
-Nodes (11): CopyFromRequestMdl(), CopyToRequestMdl(), DriverEntry(), TegraI2cEvtDeviceAdd(), TegraI2cEvtIoRead(), TegraI2cEvtIoSequence(), TegraI2cEvtIoWrite(), TegraI2cEvtPrepareHardware() (+3 more)
+### Community 4 - "SwitchTouchFtm4.c"
+Cohesion: 0.14
+Nodes (14): DriverEntry(), Ftm4EvtD0Entry(), Ftm4EvtD0Exit(), Ftm4EvtDeviceAdd(), Ftm4EvtPrepareHardware(), Ftm4EvtReleaseHardware(), Ftm4EvtTimer(), Ftm4EvtVhfGetFeature() (+6 more)
 
 ### Community 5 - "TegraUartSerCx.c"
-Cohesion: 0.18
-Nodes (23): CarRd(), CarWr(), DriverEntry(), TegraUartEnableClock(), TegraUartEvtApplyConfig(), TegraUartEvtControl(), TegraUartEvtD0Entry(), TegraUartEvtD0Exit() (+15 more)
+Cohesion: 0.19
+Nodes (24): CarRd(), CarWr(), DriverEntry(), TegraUartEnableClock(), TegraUartEvtApplyConfig(), TegraUartEvtControl(), TegraUartEvtD0Entry(), TegraUartEvtD0Exit() (+16 more)
 
 ### Community 6 - "SwitchJoyConRail.c"
-Cohesion: 0.05
-Nodes (65): JcCommand(), JcHandshake(), JcRailPower(), NwcpBuildPacket(), NwcpCrc8(), NwcpGetPayload(), NwcpNormalizeAxis(), NwcpReplyLength() (+57 more)
+Cohesion: 0.21
+Nodes (24): JcRailPower(), JcAttachLevel(), JcDelay(), JcLogLine(), JcLoopback(), JcPurge(), JcRailEvtD0Entry(), JcRailEvtD0Exit() (+16 more)
 
 ### Community 7 - "NintendoSwitchAcpiTables (AcpiTables.inf)"
 Cohesion: 0.07
 Nodes (33): NintendoSwitchAcpiTables (AcpiTables.inf), Dbg2 (Debug Port 2 Table), EFI_ACPI_DBG2_DDI_STRUCT, EFI_ACPI_DEBUG_PORT_2_TABLE, _SB.CPU0, _SB.CPU1, _SB.CPU2, _SB.CPU3 (+25 more)
 
 ### Community 8 - "SwitchBtHci.c"
-Cohesion: 0.17
-Nodes (17): BtDeliverPacket(), BtLoadAndFlashHcd(), BtReadPacket(), BtSendHciCmdSync(), BtSetPins(), BtSetUartBaud(), BtSleep(), BtStart() (+9 more)
+Cohesion: 0.06
+Nodes (41): BcmBuildBaudUpdateCmd(), BcmBuildHciCommand(), BcmH4Feed(), BcmIsCommandOk(), BcmValidateHcdStream(), BtPowerOn(), BtDeliverPacket(), BtLoadAndFlashHcd() (+33 more)
 
-### Community 9 - "Max7762xPmicLib.c"
-Cohesion: 0.08
-Nodes (29): DisableRegulator(), EnableRegulator(), PmicDxeInitialize(), QueryPowerButton(), SetRegulatorVoltage(), get_tmr(), get_tmr_ms(), get_tmr_s() (+21 more)
+### Community 9 - "TouchPanel.c"
+Cohesion: 0.14
+Nodes (19): AbsPtrGetState(), AbsPtrReset(), AbsPtrWaitForInput(), MousePtrGetState(), MousePtrReset(), MousePtrWaitForInput(), TouchCmd(), TouchEventCount() (+11 more)
 
 ### Community 10 - "station_data.c"
-Cohesion: 0.13
-Nodes (28): AdvanceRx(), AdvanceTx(), CanSubmit(), DropReady(), Gather(), IsEapol(), Observe(), QueueAdvance() (+20 more)
+Cohesion: 0.11
+Nodes (32): swifi_prekey_ethernet(), swifi_clear_eapol_allowed(), AdvanceRx(), AdvanceTx(), CanSubmit(), DropReady(), FlowChanged(), Gather() (+24 more)
 
 ### Community 11 - "SwitchWifiNet.c"
-Cohesion: 0.13
-Nodes (13): DriverEntry(), SwWifiEvtCreateRxQueue(), SwWifiEvtCreateTxQueue(), SwWifiEvtDeviceAdd(), SwWifiEvtPrepareHardware(), SwWifiEvtQueueNotify(), SwWifiEvtReleaseHardware(), SwWifiEvtRxAdvance() (+5 more)
+Cohesion: 0.09
+Nodes (16): DriverEntry(), SwWifiEvtCreateRxQueue(), SwWifiEvtCreateTxQueue(), SwWifiEvtDeviceAdd(), SwWifiEvtPrepareHardware(), SwWifiEvtQueueNotify(), SwWifiEvtReleaseHardware(), SwWifiEvtRxAdvance() (+8 more)
 
 ### Community 12 - "prepare_win11_23h2_iowa.sh"
-Cohesion: 0.40
-Nodes (8): check_tools(), die(), disk_identity(), log(), part_path(), resolve_wim_path(), prepare_win11_23h2_iowa.sh script, usage()
+Cohesion: 0.23
+Nodes (13): check_tools(), die(), disk_identity(), log(), part_path(), resolve_wim_path(), prepare_win11_23h2_iowa.sh script, usage() (+5 more)
 
 ### Community 14 - "Ehci.c"
 Cohesion: 0.07
@@ -349,39 +346,39 @@ Nodes (74): EhcAsyncInterruptTransfer(), EhcAsyncIsochronousTransfer(), EhcBulkT
 
 ### Community 15 - "BaseMemoryLib.h"
 Cohesion: 0.05
-Nodes (9): FileExists(), OnReadyToBoot(), PatchDsdt(), Scan(), SdAutoEntry(), GpuDelay(), GpuRead32(), GpuWrite32() (+1 more)
+Nodes (5): GpuDelay(), GpuRead32(), GpuWrite32(), PlatformBootManagerUnableToBoot(), UefiMain()
 
 ### Community 16 - "WinbootSpyDxe.c"
-Cohesion: 0.07
-Nodes (42): ConsoleSummary(), Event(), FindBlk(), FindFil(), Flush(), HAllocatePages(), HAllocatePool(), HBlkRead() (+34 more)
+Cohesion: 0.10
+Nodes (38): ConsoleSummary(), Event(), FindBlk(), FindFil(), Flush(), HAllocatePages(), HAllocatePool(), HBlkRead() (+30 more)
 
 ### Community 17 - "prepare_win11_23h2_iowa.ps1"
 Cohesion: 0.20
 Nodes (4): Assert-Armv80CompatibleImage(), Clear-Disk(), Get-Disk(), Read-Host()
 
 ### Community 18 - "SdMmc.c"
-Cohesion: 0.06
-Nodes (61): UINT64(), mmc_bread(), mmc_bwrite(), mmc_complete_op_cond(), mmc_go_idle(), mmc_read_blocks(), mmc_read_blocks_once(), mmc_select_hwpart() (+53 more)
+Cohesion: 0.07
+Nodes (58): tegra_plle_enable(), tegra_pllref_enable(), mmc_bread(), mmc_bwrite(), mmc_complete_op_cond(), mmc_go_idle(), mmc_read_blocks(), mmc_read_blocks_once() (+50 more)
 
 ### Community 22 - "uefi"
-Cohesion: 0.07
-Nodes (13): tegra_plle_enable(), tegra_pllref_enable(), gpio_config_table(), set_config(), set_direction(), set_level(), timer_get_us(), addr_aligned() (+5 more)
+Cohesion: 0.06
+Nodes (12): gpio_config_table(), set_config(), set_direction(), set_level(), LiteResetInitialize(), lldiv(), addr_aligned(), addr_lower_32bit() (+4 more)
 
 ### Community 23 - "NTSTATUS"
 Cohesion: 0.08
-Nodes (41): GpioPrepare(), Device startup, power and radio capabilities, SwifiCreateAdapter(), DeviceAdd(), EnterD0(), Online(), Prepare(), Release() (+33 more)
+Nodes (43): Device startup, power and radio capabilities, SwifiControlBind(), DeviceAdd(), EnterD0(), Online(), Prepare(), Release(), Stop() (+35 more)
 
 ### Community 24 - "Max77620RealTimeClockLib.c"
-Cohesion: 0.14
-Nodes (24): BcdToBin(), BuildDateEpochSeconds(), CivilFromDays(), DaysFromCivil(), EnsureSynced(), HwReadEpoch(), HwWriteEpoch(), LibGetTime() (+16 more)
+Cohesion: 0.06
+Nodes (54): DisableRegulator(), EnableRegulator(), PmicDxeInitialize(), QueryPowerButton(), SetRegulatorVoltage(), sleep(), i2c_init(), i2c_recv_buf_big() (+46 more)
 
 ### Community 25 - "ULONG"
-Cohesion: 0.08
-Nodes (55): FanTachEdge(), BpRead(), BpWrite(), CoreDisable(), CoreReset(), DelayMs(), ProbeBar(), ReadImage() (+47 more)
+Cohesion: 0.09
+Nodes (45): BpRead(), BpWrite(), CoreDisable(), CoreReset(), DelayMs(), ProbeBar(), ReadImage(), ReadLe32() (+37 more)
 
 ### Community 26 - "ntddk.h"
 Cohesion: 0.03
-Nodes (65): OpenResHubTarget(), JcOpenConnection(), Ftm4OpenI2cTarget(), BtOpenConnection(), GpioEvtDeviceAdd(), GpioEvtUnload(), ACCESS_MASK, BATTERY_INFORMATION (+57 more)
+Nodes (49): BATTERY_INFORMATION, BATTERY_MINIPORT_INFO_V1_1, BATTERY_SET_INFORMATION_LEVEL, BCLASS_DISABLE_STATUS_NOTIFY_CALLBACK, BCLASS_QUERY_INFORMATION_CALLBACK, BCLASS_QUERY_STATUS_CALLBACK, BCLASS_QUERY_TAG_CALLBACK, BCLASS_SET_INFORMATION_CALLBACK (+41 more)
 
 ### Community 27 - "test_mock.py"
 Cohesion: 0.07
@@ -389,7 +386,7 @@ Nodes (28): basics(), check_backups(), check_kit(), every_call(), firmware(), ca
 
 ### Community 28 - "ClockManagementDxe/clock.c"
 Cohesion: 0.07
-Nodes (47): adjust_periph_pll(), clk_get_divider(), clock_adjust_periph_pll_div(), clock_disable(), clock_enable(), clock_get_periph_parent(), clock_get_periph_rate(), clock_get_rate() (+39 more)
+Nodes (47): adjust_periph_pll(), clk_get_divider(), clock_adjust_periph_pll_div(), clock_disable(), clock_early_init_done(), clock_enable(), clock_get_periph_parent(), clock_get_periph_rate() (+39 more)
 
 ### Community 29 - "LiteTouch/touch-check.c"
 Cohesion: 0.06
@@ -408,12 +405,12 @@ Cohesion: 0.06
 Nodes (25): main(), fuse_read_hw_type(), get_tmr_us(), hw_get_chip_id(), main(), cur(), dump_trace(), Event (+17 more)
 
 ### Community 33 - "control.c"
-Cohesion: 0.12
-Nodes (22): Windows command execution and event workers, CommandComplete(), CreateWorker(), EventComplete(), EventWorker(), MailboxWorker(), ProtocolStatus(), ReportFault() (+14 more)
+Cohesion: 0.06
+Nodes (42): swifi_control_refill_events(), swifi_control_release_event(), ACPI interrupt fixture (0.5.0.0), ARM64 Windows load regression, Association and keys, Board preparation and resource binding, Build and test, Control and event ownership (+34 more)
 
 ### Community 34 - "PVOID"
-Cohesion: 0.07
-Nodes (36): GpioClearActive(), GpioConnectPins(), GpioDisableInterrupt(), GpioDisconnectPins(), GpioEnableInterrupt(), GpioMaskInterrupts(), GpioQueryActive(), GpioQueryEnabled() (+28 more)
+Cohesion: 0.08
+Nodes (35): GpioClearActive(), GpioConnectPins(), GpioDisableInterrupt(), GpioDisconnectPins(), GpioEnableInterrupt(), GpioEvtDeviceAdd(), GpioEvtUnload(), GpioMaskInterrupts() (+27 more)
 
 ### Community 35 - "Updater.cs"
 Cohesion: 0.12
@@ -421,35 +418,35 @@ Nodes (4): SwitchCenter, SwitchPatcher, ImageEdition, IsArm64
 
 ### Community 36 - "PciEmulation.c"
 Cohesion: 0.14
-Nodes (31): Bm92tCheck(), Bm92tEnableSource(), Bm92tPollTimer(), Bm92tRead16(), Bm92tReapply(), ClkWr(), ConfigController(), ConfigureUSBHost() (+23 more)
+Nodes (30): Bm92tCheck(), Bm92tEnableSource(), Bm92tPollTimer(), Bm92tRead16(), Bm92tReapply(), ClkWr(), ConfigController(), ConfigureUSBHost() (+22 more)
 
 ### Community 37 - "WifiBt.c"
 Cohesion: 0.18
 Nodes (37): Ms(), BOOLEAN(), BtName(), BtReport(), BtScan(), CoreDisable(), CoreReset(), EFI_STATUS() (+29 more)
 
-### Community 38 - "test_data.c"
-Cohesion: 0.21
-Nodes (18): get16(), get32(), swifi_data_complete(), flow_changed(), flow_reply(), init(), main(), open_flow() (+10 more)
+### Community 38 - "FbText.c"
+Cohesion: 0.15
+Nodes (10): ExcDebug(), ExcWrite(), Flush(), Init(), PixelAddr(), PutChar(), MarkExitBootServices(), WriteBackDataCacheRange() (+2 more)
 
-### Community 39 - "buttons.c"
-Cohesion: 0.13
-Nodes (15): ask(), bindVhf(), check(), finish(), fromDriver(), main(), openPads(), paint() (+7 more)
+### Community 39 - "test_buttons.c"
+Cohesion: 0.05
+Nodes (43): SelectObject(), CharLowerA(), CM_Get_Device_ID_ListA(), CM_Get_Device_Interface_ListA(), CreateFileA(), CreateFontA(), CreateThread(), DispatchMessageA() (+35 more)
 
-### Community 40 - "Rd"
-Cohesion: 0.16
-Nodes (35): T214PcieLaneDefaults(), T214UphyManagementEnable(), T214UphyPllDefaults(), PadctlUp(), PexIsB01(), PlleEnable(), PlleHwSequence(), UphyCalibrate() (+27 more)
+### Community 40 - "Wr"
+Cohesion: 0.19
+Nodes (22): IowaPmicRead(), IowaUsbCheckClocks(), IowaUsbPrepareClocks(), IowaUsbSupply(), UINT32(), VOID(), T214PcieLaneDefaults(), T214UphyManagementEnable() (+14 more)
 
 ### Community 41 - "Log"
-Cohesion: 0.17
-Nodes (35): Log(), AcpiFindUbsl(), AcpiRd32(), AcpiRd64(), AcpiSelect(), AcpiSelectArm(), AcpiSelectOnExitBootServices(), BOOLEAN() (+27 more)
+Cohesion: 0.18
+Nodes (35): AcpiFindUbsl(), AcpiRd32(), AcpiRd64(), AcpiSelect(), AcpiSelectArm(), AcpiSelectOnExitBootServices(), BOOLEAN(), CsbWr() (+27 more)
 
 ### Community 42 - "join.c"
-Cohesion: 0.10
-Nodes (45): clock_early_init_done(), StationBindingCleanup(), AbortConnect(), Arm(), AssocResult(), AuthMask(), BeginLeave(), Candidates() (+37 more)
+Cohesion: 0.09
+Nodes (45): StationBindingCleanup(), AbortConnect(), Arm(), AssocResult(), AuthMask(), BeginLeave(), Candidates(), ChangeKeys() (+37 more)
 
 ### Community 43 - "test_drivers.c"
-Cohesion: 0.11
-Nodes (34): Alc5639Read(), Alc5639Write(), audio(), battery_start(), BtSetPins(), BtWaitMs(), bus_chip_read(), bus_chip_write() (+26 more)
+Cohesion: 0.10
+Nodes (36): Alc5639Read(), Alc5639Write(), audio(), battery_start(), BtSetPins(), BtWaitMs(), bus_chip_read(), bus_chip_write() (+28 more)
 
 ### Community 44 - "TrayApp"
 Cohesion: 0.08
@@ -468,48 +465,48 @@ Cohesion: 0.07
 Nodes (5): HistoryChart, MainForm, AppVersion, Beta, DiagnosticReport
 
 ### Community 48 - "stdio"
-Cohesion: 0.11
-Nodes (5): main(), main(), PexMemoryLayout(), PexEromParse(), main()
+Cohesion: 0.13
+Nodes (4): i2c_recv_buf_small(), i2c_send_byte(), MicroSecondDelay(), Print()
 
 ### Community 49 - "SidebandButtons.c"
-Cohesion: 0.10
-Nodes (22): FanApplyDuty(), FanDxeInitialize(), FanPower5vOn(), FanPwmClockEnable(), FanPwmClockRunning(), SdPowerOn(), ConfigureVolumeButtonInputs(), KeyboardReadKeyStroke() (+14 more)
+Cohesion: 0.07
+Nodes (27): FanApplyDuty(), FanDxeInitialize(), FanPower5vOn(), FanPwmClockEnable(), FanPwmClockRunning(), SdPowerOn(), ConfigureVolumeButtonInputs(), KeyboardReadKeyStroke() (+19 more)
 
 ### Community 50 - "memcpy"
-Cohesion: 0.13
-Nodes (33): memset(), memcpy(), finish_command(), get16(), get32(), post_buffer(), put16(), put32() (+25 more)
+Cohesion: 0.12
+Nodes (29): memset(), finish_command(), get16(), get32(), post_buffer(), put16(), put32(), swifi_control_command() (+21 more)
 
 ### Community 51 - "Updater"
 Cohesion: 0.11
 Nodes (10): ManifestDriver, Release, ReleaseClient, SdBoot, DriverRow, DriverStatus, Updater, UpdateRoot (+2 more)
 
 ### Community 52 - "subprocess"
-Cohesion: 0.15
-Nodes (11): patch(), main(), b_target(), build_stub(), check_fd(), check_sd(), check_stub(), check_stub_branch() (+3 more)
+Cohesion: 0.14
+Nodes (12): patch(), main(), stage(), b_target(), build_stub(), check_fd(), check_sd(), check_stub() (+4 more)
 
-### Community 53 - "PrePi.c"
-Cohesion: 0.12
-Nodes (3): AddHob(), InitMmu(), MemoryPeim()
+### Community 53 - "SwitchBattery"
+Cohesion: 0.16
+Nodes (14): SwitchBattery, DriverEntry(), Max17050Read(), SwBatDisableStatusNotify(), SwBatEvtD0Entry(), SwBatEvtDeviceAdd(), SwBatEvtDeviceControlIrp(), SwBatEvtPrepareHardware() (+6 more)
 
 ### Community 54 - "ClockManagement.c"
-Cohesion: 0.13
-Nodes (25): EnableClDvfs(), EnableI2c(), EnableUart(), SdMmcClockConfigSource(), SdMmcClockDisable(), SdMmcClockEnable(), SdMmcClockGetParams(), SdMmcClockNotResetAndEnabled() (+17 more)
+Cohesion: 0.12
+Nodes (26): ClockManagementDxeInitialize(), EnableClDvfs(), EnableI2c(), EnableUart(), SdMmcClockConfigSource(), SdMmcClockDisable(), SdMmcClockEnable(), SdMmcClockGetParams() (+18 more)
 
-### Community 55 - "R366GpioSet"
-Cohesion: 0.47
-Nodes (9): R366GpioSet(), R393CodecRead16(), R395AudioTone(), R395CodecSetup(), R395CodecUpdate(), R395CodecWrite(), R403Headphones(), R403PrivUpdate() (+1 more)
+### Community 55 - "JoyConNwcp.h"
+Cohesion: 0.27
+Nodes (11): JcCommand(), JcHandshake(), NwcpBuildPacket(), NwcpCrc8(), NwcpGetPayload(), NwcpNormalizeAxis(), NwcpReplyLength(), NwcpUnpackStick12() (+3 more)
 
 ### Community 56 - "EfiBlkDeviceOp.c"
-Cohesion: 0.20
-Nodes (13): BioInstanceContructor(), LitePrepareWindowsDisk(), MMCHSFlushBlocks(), MMCHSReadBlocks(), MMCHSReset(), MMCHSWriteBlocks(), MmcReadInternal(), SdAddIfFat() (+5 more)
+Cohesion: 0.13
+Nodes (18): BioInstanceContructor(), LitePrepareWindowsDisk(), MMCHSFlushBlocks(), MMCHSReadBlocks(), MMCHSReset(), MMCHSWriteBlocks(), MmcReadInternal(), SdAddIfFat() (+10 more)
 
 ### Community 57 - "WifiMsgbuf.h"
 Cohesion: 0.19
 Nodes (22): main(), verify_release(), MsgIndexRead(), MsgIndexWrite(), MsgInitialize(), MsgIoctl(), MsgLe16(), MsgLoadClm() (+14 more)
 
 ### Community 58 - "USHORT"
-Cohesion: 0.15
-Nodes (28): GetBandwidth(), Iovar(), OptionalU32(), QueryInfo(), StringQuery(), SwifiChannelFrequencyMhz(), SwifiFirmwareCommand(), SwifiFirmwareGetU32() (+20 more)
+Cohesion: 0.10
+Nodes (40): SwBatReadReg16(), CopyFromRequestMdl(), CopyToRequestMdl(), DriverEntry(), TegraI2cEvtDeviceAdd(), TegraI2cEvtIoRead(), TegraI2cEvtIoSequence(), TegraI2cEvtIoWrite() (+32 more)
 
 ### Community 59 - "struct"
 Cohesion: 0.12
@@ -517,103 +514,103 @@ Nodes (17): main(), packages(), problems(), sections(), uefi_writes(), uses_cont
 
 ### Community 60 - "test_ring.c"
 Cohesion: 0.11
-Nodes (20): swifi_ring_drain(), swifi_ring_init(), swifi_ring_submit(), swifi_ring_submit_batch(), submit(), consume(), device_read(), device_write() (+12 more)
+Nodes (21): swifi_ring_drain(), swifi_ring_init(), swifi_ring_submit(), swifi_ring_submit_batch(), submit(), consume(), device_read(), device_write() (+13 more)
 
 ### Community 61 - "scan.c"
-Cohesion: 0.05
-Nodes (40): SwifiRouteFirmwareEvent(), SwifiJoinCreate(), FirmwareEvent(), CommandWorker(), ConfigureAdapter(), CreateDirectDevice(), Handle(), SendCommand() (+32 more)
+Cohesion: 0.07
+Nodes (39): SwifiRouteFirmwareEvent(), CommandWorker(), ConfigureAdapter(), Handle(), RadioStatus(), SendCommand(), SetSoftwareRadio(), SwifiAllocWdiMessage() (+31 more)
 
 ### Community 62 - "BOOLEAN"
 Cohesion: 0.17
-Nodes (16): armed(), charging(), check(), i2c_init(), is_off(), is_on(), main(), ok() (+8 more)
+Nodes (17): armed(), charging(), check(), i2c_init(), is_off(), is_on(), main(), ok() (+9 more)
 
-### Community 63 - "bthxddi.h"
-Cohesion: 0.13
-Nodes (13): SwBtEvtChildIoctl(), SwBtEvtCreateChildPdo(), host_thread_run(), host_wait(), KeWaitForSingleObject(), WdfChildListAddOrUpdateChildDescriptionAsPresent(), WdfChildListUpdateChildDescriptionAsMissing(), WdfIoQueueCreate() (+5 more)
+### Community 63 - "Ftm4Protocol.h"
+Cohesion: 0.20
+Nodes (12): Ftm4AnyActive(), Ftm4ApplyEvent(), Ftm4BuildReport(), Ftm4ChipRestarted(), Ftm4DecodeEvent(), Ftm4EventsLost(), Ftm4LiftDoubtful(), Ftm4LiftReplaced() (+4 more)
 
 ### Community 64 - "LiteHomeBoot.c"
-Cohesion: 0.17
+Cohesion: 0.20
 Nodes (9): BootCheckMode(), BootWindows(), BootWindowsFromMenu(), CaptureWifiOutput(), CheckBootFile(), CheckPowerBeforeWindows(), CheckWifiBeforeWindows(), IsWindowsPartition() (+1 more)
 
-### Community 65 - "UsbPowerAudit.c"
-Cohesion: 0.09
-Nodes (28): AuditXusbFirmwareFile(), CaptureR260PadctlGateState(), CaptureR292CarFileSnapshot(), CaptureR293Car(), CaptureR294Usb2(), DumpR260ProtocolPortMap(), PrintR260EndSummary(), R260PadctlStatusText() (+20 more)
+### Community 65 - "test_usb_drives.c"
+Cohesion: 0.15
+Nodes (8): IowaUsbCount(), IowaUsbDrives(), Case(), Connect(), Handle(), Locate(), main(), RegisterNonDiscoverableMmioDevice()
 
 ### Community 66 - "test-msgbuf.c"
 Cohesion: 0.18
 Nodes (25): address_at(), BpWr32(), bus_pointer(), complete(), DmaAllocateBuffer(), DmaFreeBuffer(), DmaMap(), DmaUnmap() (+17 more)
 
 ### Community 67 - "re"
-Cohesion: 0.12
-Nodes (16): routine(), routine(), battery(), buttons(), installed(), judge(), new_pins(), rail_bytes() (+8 more)
+Cohesion: 0.13
+Nodes (14): battery(), buttons(), installed(), judge(), new_pins(), rail_bytes(), rail_registers(), section() (+6 more)
 
 ### Community 68 - "test_wifi_prepare.c"
 Cohesion: 0.18
 Nodes (24): board(), cell(), check_powered(), chip_reset(), config_of(), FileHandleFlush(), FileHandleWrite(), i2c_init() (+16 more)
 
 ### Community 69 - "subprocess"
-Cohesion: 0.14
-Nodes (14): stage(), approved(), main(), build(), check(), extract(), listing(), main() (+6 more)
+Cohesion: 0.12
+Nodes (15): routine(), routine(), approved(), main(), build(), check(), extract(), listing() (+7 more)
 
 ### Community 70 - "DllImport"
 Cohesion: 0.15
 Nodes (9): CpuClock, Profile, Default, Experimental, Status, Native, Sensors, Status (+1 more)
 
 ### Community 71 - "SwitchFan"
-Cohesion: 0.14
-Nodes (21): FanCurve(), FanPoll(), FanPwmValue(), FanRpm(), FanSensorSetup(), FanTempValid(), FanUpdate(), SwitchFan (+13 more)
+Cohesion: 0.13
+Nodes (22): FanCurve(), FanPoll(), FanPwmValue(), FanRpm(), FanSensorSetup(), FanTempValid(), FanUpdate(), SwitchFan (+14 more)
 
 ### Community 72 - "pinmux-common.c"
 Cohesion: 0.12
 Nodes (27): pinmux_clear_tristate_input_clamping(), pinmux_config_drvgrp(), pinmux_config_drvgrp_table(), pinmux_config_mipipadctrlgrp(), pinmux_config_mipipadctrlgrp_table(), pinmux_config_pingrp(), pinmux_config_pingrp_table(), pinmux_mipipadctrl_set_func() (+19 more)
 
 ### Community 73 - "TouchPanel.c"
-Cohesion: 0.06
-Nodes (41): Accel(), CursorDraw(), CursorErase(), GetMouseCursorState(), IsTouchPointerHandle(), MouseCursorEntry(), PollMouse(), RecFind() (+33 more)
+Cohesion: 0.09
+Nodes (22): Accel(), CursorDraw(), CursorErase(), GetMouseCursorState(), IsTouchPointerHandle(), MouseCursorEntry(), PollMouse(), RecFind() (+14 more)
 
 ### Community 74 - "MainForm"
 Cohesion: 0.11
 Nodes (7): Lang, English, Program, InstallForm, Result, MainForm, Program
 
 ### Community 75 - "windows"
-Cohesion: 0.10
+Cohesion: 0.09
 Nodes (10): Record(), start(), fan(), main(), main(), property(), report(), summary() (+2 more)
 
 ### Community 76 - "UINT32"
-Cohesion: 0.15
-Nodes (32): BeginTransfer(), R288BeginI2c(), R288Read16(), R288Read8(), R288WaitI2c(), R288Write16(), R288Write8(), R363ConfigureSink() (+24 more)
+Cohesion: 0.14
+Nodes (43): BeginTransfer(), R304FindDriverImage(), R363Le32(), R363PrintPdo(), R363Read16At(), R364PllxKhz(), R364RaiseCpuClock(), R364ReadCpuVout() (+35 more)
 
 ### Community 77 - "FreePool"
-Cohesion: 0.11
-Nodes (13): AddOutput(), Connect(), FilterAndProcess(), IowaPrepare(), IsPciDisplay(), PlatformBootManagerAfterConsole(), PlatformBootManagerBeforeConsole(), PlatformRegisterFvBootOption() (+5 more)
+Cohesion: 0.14
+Nodes (7): FilterAndProcess(), IowaPrepare(), PlatformBootManagerAfterConsole(), PlatformBootManagerBeforeConsole(), PlatformRegisterFvBootOption(), PlatformRegisterOptionsAndKeys(), PrepareWindowsDevice()
 
 ### Community 78 - "UINT8"
-Cohesion: 0.26
-Nodes (10): IowaBmSet(), IowaBqSet(), IowaPortPower(), IowaPortPowerOn(), IowaPortRails(), IowaPortWait(), R288LoadI2cConfig(), R288RestoreI2cController() (+2 more)
+Cohesion: 0.19
+Nodes (20): IowaBmSet(), IowaBqSet(), IowaPortPower(), IowaPortPowerOn(), IowaPortRails(), IowaPortWait(), R288BeginI2c(), R288LoadI2cConfig() (+12 more)
 
 ### Community 79 - "test_uart_driver.c"
-Cohesion: 0.19
-Nodes (25): host_add(), arrive(), baud(), car(), control(), data(), dpc(), drain() (+17 more)
+Cohesion: 0.21
+Nodes (26): host_add(), ULONG, arrive(), baud(), car(), control(), data(), dpc() (+18 more)
 
 ### Community 80 - "common.sh"
 Cohesion: 0.21
 Nodes (22): awake(), call(), connected(), failed(), finish(), has_entry(), kill_child(), note() (+14 more)
 
 ### Community 81 - "README.md"
-Cohesion: 0.10
-Nodes (14): 1. What protects the console from heat without this, 2. Three layers, 3. Reading the values, 4. Not known yet, 5. Measured on the console, Clean-Room Specification: `SwitchFan` (fan and temperature for `Iowa`), SwitchWireless Driver Specification, Hekate: Joy-Con rail sequence (+6 more)
+Cohesion: 0.15
+Nodes (9): SwitchWireless Driver Specification, Hekate: Joy-Con rail sequence, Source notices, Switchroot Linux: Bluetooth and headphone pins, Next session on the console, Procedure, Results of 31 December 2026, What could come next (+1 more)
 
 ### Community 82 - "GpuHandoffApp.c"
-Cohesion: 0.11
-Nodes (17): AppDelay(), AppRead32(), AppWrite32(), HasArgument(), PrintState(), UefiMain(), gh_drain_mc(), gh_is_cold() (+9 more)
+Cohesion: 0.18
+Nodes (11): gh_drain_mc(), gh_is_cold(), gh_update32(), gpu_handoff_prepare(), GpuHandoffOnExitBootServices(), GpuHandoffText(), PlatformGpuHandoffBeforeBoot(), main() (+3 more)
 
-### Community 83 - "transport.c"
-Cohesion: 0.23
-Nodes (11): SwifiBarrier(), SwifiIndexRead(), SwifiReadPeer(), SwifiSubmitBatch(), SwifiValidIndex(), SwifiWinCreateDma(), SwifiWinCreateRing(), SwifiWinDeleteRingAfterReset() (+3 more)
+### Community 83 - "WdfObjectDelete"
+Cohesion: 0.06
+Nodes (38): _SWAUD_HW, Adma, AdmaLen, Ahub, AhubLen, ClocksReady, Lock, SpbId (+30 more)
 
-### Community 84 - "EFI_STATUS"
-Cohesion: 0.22
-Nodes (4): CheckMarker(), EFI_STATUS(), PlatformBootManagerAfterConsole(), EndWinPeGptView()
+### Community 84 - "FreePool"
+Cohesion: 0.10
+Nodes (10): CheckMarker(), EFI_STATUS(), PlatformBootManagerAfterConsole(), PlatformWifiPrepareBeforeBoot(), WifiPrepareFilePath(), BeginWinPeGptView(), EndWinPeGptView(), ParentDisk() (+2 more)
 
 ### Community 85 - "LitePerformanceDxe.c"
 Cohesion: 0.19
@@ -628,27 +625,27 @@ Cohesion: 0.08
 Nodes (24): PC での確認, PC での確認（2026-10-26）, Switch での結果（2026-10-26、ユーザー報告）, Switch での結果（2026-10-27、ユーザー報告）, Switch コントロールセンター, SwitchClock との違い, v0.2.1（2026-10-26）: 使用率とメモリ, v0.3.0（2026-10-26）: 言語の設定 (+16 more)
 
 ### Community 88 - "SwitchVisuals.c"
-Cohesion: 0.29
-Nodes (17): AllocateScreenBuffer(), ConnectRemovableStorage(), ContainsAsciiInsensitive(), CopyScreenRegion(), EFI_STATUS(), LoadBitmap(), LoadBitmapFromRoot(), PresentScreen() (+9 more)
+Cohesion: 0.28
+Nodes (18): AllocateScreenBuffer(), ConnectRemovableStorage(), ContainsAsciiInsensitive(), CopyScreenRegion(), EFI_STATUS(), LoadBitmap(), LoadBitmapFromRoot(), PresentScreen() (+10 more)
 
 ### Community 89 - "SsPortOn"
-Cohesion: 0.36
-Nodes (3): XusbEnableSsPort0(), SsPortOn(), StepSs()
+Cohesion: 0.29
+Nodes (5): XusbEnableSsPort0(), BOOLEAN(), SsPlleHwSeq(), SsPortOn(), StepSs()
 
 ### Community 90 - "Tegra8250SerialPortLib.c"
-Cohesion: 0.06
-Nodes (32): BaseDebugLibSerialPortConstructor(), DebugAssert(), DebugAssertEnabled(), DebugClearMemoryEnabled(), DebugCodeEnabled(), DebugPrint(), DebugPrintEnabled(), DebugPrintLevelEnabled() (+24 more)
+Cohesion: 0.10
+Nodes (23): BaseDebugLibSerialPortConstructor(), DebugAssert(), DebugAssertEnabled(), DebugClearMemoryEnabled(), DebugCodeEnabled(), DebugPrint(), DebugPrintEnabled(), DebugPrintLevelEnabled() (+15 more)
 
 ### Community 91 - "sensor-log.h"
-Cohesion: 0.31
-Nodes (16): run_log(), SensorNow(), sensors(), SensorDegrees(), SensorEnd(), SensorNoAnswer(), SensorNumber(), SensorRead() (+8 more)
+Cohesion: 0.25
+Nodes (17): sensors(), SensorFlush(), SensorNow(), SensorThread(), SensorDegrees(), SensorEnd(), SensorNoAnswer(), SensorNumber() (+9 more)
 
 ### Community 92 - "crash-log.c"
-Cohesion: 0.13
-Nodes (19): PIRP, crash_log(), SensorFlush(), AddLoadedModules(), AddModule(), CrashLogAddress(), CrashLogBytes(), CrashLogHex() (+11 more)
+Cohesion: 0.16
+Nodes (16): PIRP, crash_log(), SensorFlush(), AddLoadedModules(), AddModule(), CrashLogAddress(), CrashLogBytes(), CrashLogHex() (+8 more)
 
 ### Community 93 - "SmBiosTableDxe.c"
-Cohesion: 0.20
+Cohesion: 0.19
 Nodes (15): BIOSInfoUpdateSmbiosType0(), BoardInfoUpdateSmbiosType2(), BootInfoUpdateSmbiosType32(), CacheInfoUpdateSmbiosType7(), CpuDependentAdds(), EnclosureInfoUpdateSmbiosType3(), LogSmbiosData(), MeasureCpuMhz() (+7 more)
 
 ### Community 94 - "station_filter.c"
@@ -660,44 +657,44 @@ Cohesion: 0.25
 Nodes (21): answer(), ask_now(), boot(), command(), complete(), data_comes_back(), fresh(), host_ioctl() (+13 more)
 
 ### Community 96 - "PrePiMain"
-Cohesion: 0.11
-Nodes (10): ArmPlatformGetBootMode(), ArmPlatformGetPlatformPpiList(), ArmPlatformInitialize(), PrePeiCoreGetMpCoreInfo(), ArchInitialize(), PrimaryMain(), SecondaryMain(), CEntryPoint() (+2 more)
+Cohesion: 0.07
+Nodes (14): AddHob(), InitMmu(), MemoryPeim(), ArmPlatformGetBootMode(), ArmPlatformGetPlatformPpiList(), ArmPlatformInitialize(), ArmPlatformInitializeSystemMemory(), PrePeiCoreGetMpCoreInfo() (+6 more)
 
 ### Community 97 - "SwitchBootMenu.c"
-Cohesion: 0.21
-Nodes (20): PlatformBootManagerAfterConsole(), BootManagerMenu(), ClassifyBootOption(), ContainsAsciiNoCase(), CountProtocolHandles(), DrawBootMenu(), DrawDiagnostics(), FormatItemName() (+12 more)
+Cohesion: 0.23
+Nodes (16): BootManagerMenu(), ClassifyBootOption(), ContainsAsciiNoCase(), CountProtocolHandles(), DrawBootMenu(), DrawDiagnostics(), FormatItemName(), GetConsoleDimensions() (+8 more)
 
 ### Community 98 - "test_touch_driver.c"
-Cohesion: 0.37
-Nodes (19): host_release(), host_resume(), host_sleep(), anything(), chip_event(), chip_reset(), dice(), down() (+11 more)
+Cohesion: 0.33
+Nodes (20): host_release(), host_resume(), anything(), chip_event(), chip_reset(), dice(), down(), fresh() (+12 more)
 
 ### Community 99 - "touch-keys.c"
-Cohesion: 0.15
+Cohesion: 0.14
 Nodes (9): LONG, addService(), isModifier(), keyRect(), paint(), press(), proc(), sendKey() (+1 more)
 
 ### Community 100 - "WifiEscan.h"
-Cohesion: 0.20
-Nodes (14): SwifiDecodeScan(), SwifiEncodeScan(), SwifiEncodeScanAbort(), SwifiScanBe32(), SwifiScanChanspec(), SwifiScanLe16(), SwifiScanLe32(), SwifiScanPrimary() (+6 more)
+Cohesion: 0.34
+Nodes (11): SwifiDecodeScan(), SwifiEncodeScan(), SwifiEncodeScanAbort(), SwifiScanBe32(), SwifiScanChanspec(), SwifiScanLe16(), SwifiScanLe32(), SwifiScanPrimary() (+3 more)
 
 ### Community 101 - "test_joycon_driver.c"
-Cohesion: 0.19
-Nodes (21): host_poll(), all_buttons(), answer(), fresh(), held(), hold(), host_read(), host_reg() (+13 more)
+Cohesion: 0.17
+Nodes (24): host_poll(), host_sleep(), all_buttons(), answer(), fresh(), held(), hold(), host_ioctl() (+16 more)
 
 ### Community 102 - "WriteBackDataCacheRange"
-Cohesion: 0.14
-Nodes (9): LiteAudioInitialize(), LiteBluetoothInitialize(), LogText(), R386MaskGpioIrq(), UsbPowerAuditEntryPoint(), WinXAudioStop(), WinXAudioWritePcm16(), MarkExitBootServices() (+1 more)
+Cohesion: 0.18
+Nodes (9): LiteAudioInitialize(), LiteBluetoothInitialize(), R362UsbStatus(), R366PrintFan(), R386MaskGpioIrq(), StartAudioOnce(), UsbPowerAuditEntryPoint(), WinXAudioStop() (+1 more)
 
-### Community 103 - "memset"
-Cohesion: 0.34
-Nodes (12): has_suite(), le16(), psk_ccmp(), put32(), swifi_assoc_ies_match(), swifi_ccmp_key(), swifi_join_request(), swifi_keep_key_on_retry() (+4 more)
+### Community 103 - "memcpy"
+Cohesion: 0.14
+Nodes (24): memcpy(), special_type(), swifi_clear_eapol(), swifi_ether_eapol(), swifi_station_rx(), swifi_station_tx(), has_suite(), le16() (+16 more)
 
 ### Community 104 - "console/README.md"
 Cohesion: 0.17
 Nodes (12): Check the backups and read the restore report, If something goes wrong, Move an older copy of these scripts to the later nx-connect, One at a time, Reports, Run a test, Set up for a real console, Test the scripts (+4 more)
 
 ### Community 105 - "SwAudStartDevice"
-Cohesion: 0.10
-Nodes (17): AdmaCalcPeriodBytes(), Alc5639DecodeBe16(), Alc5639EncodeBe16(), Alc5639Silence(), Alc5639SpeakerOn(), SwitchAudio, Alc5639Read(), Alc5639Write() (+9 more)
+Cohesion: 0.13
+Nodes (15): AdmaCalcPeriodBytes(), Alc5639DecodeBe16(), Alc5639EncodeBe16(), Alc5639Silence(), Alc5639SpeakerOn(), SwitchAudio, Alc5639Read(), Alc5639Write() (+7 more)
 
 ### Community 106 - "TegraI2cPacketTransfer"
 Cohesion: 0.31
@@ -707,21 +704,17 @@ Nodes (11): TegraI2cBuildHeader2(), TegraI2cEvtD0Entry(), RegRead(), RegWrite(),
 Cohesion: 0.18
 Nodes (8): expect(), main(), reject(), PexFirmwareRamSize(), PexNvramBuild(), expect(), main(), reject()
 
-### Community 108 - "PexEnum"
-Cohesion: 0.24
-Nodes (10): WifiProbeMain(), PexAfiErr(), PexBarSize(), PexCfgDump(), PexChip(), PexConsole(), PexEnum(), PexOff() (+2 more)
+### Community 108 - "Log"
+Cohesion: 0.16
+Nodes (27): Log(), WifiProbeMain(), BOOLEAN(), BpSetWin(), PexCfgRd(), PexCfgWr(), PexCheckLink(), PexDumpAfi() (+19 more)
 
-### Community 109 - "capabilities.c"
-Cohesion: 0.26
-Nodes (5): AddPhy(), Build(), MakeBand(), SameCapabilities(), SwifiPublishRadioCaps()
+### Community 109 - "SimpleFbDxe.c"
+Cohesion: 0.25
+Nodes (11): DisplayBlt(), DisplayBltRotated(), DisplayQueryMode(), DisplaySetMode(), HookedStartImage(), ImageIsUefiShell(), ImageNeedsNativeFramebuffer(), NameEqualsNoCase() (+3 more)
 
 ### Community 110 - "AGENTS.md — Windows 11 ARM64 on Nintendo Switch V2 (`Iowa` / `T210b01`)"
-Cohesion: 0.09
-Nodes (27): 1. Project Mission & Strict Constraints, 2. Workspace Directory Map & Code Graph, 3. Exact Build, Packaging & Verification Commands, 4. Current Status & Immediate Next Milestones (Handoff State), 5. Consolidated `T210b01` (`Iowa`) Hardware, ACPI & Bring-Up Traps, ACPI 6.x, Display & XUSB Handoff, AGENTS.md — Windows 11 ARM64 on Nintendo Switch V2 (`Iowa` / `T210b01`), Completed & Verified on Linux Host (+19 more)
-
-### Community 111 - "STMicroelectronics FTM4 Touch Controller (I2C3 0x49)"
-Cohesion: 0.33
-Nodes (6): VHF HID Gamepad Translation (0x30 Input Report), STMicroelectronics FTM4 Touch Controller (I2C3 0x49), Iowa 6.2-inch VHF HID Multitouch Descriptor, SwitchTouchFtm4 Driver Specification, \_SB.TCH0 (ACPI\IOWA0501 / SWOA0501), Tegra210b01 I2C3 Controller (0x7000C500, \_SB.I2C3)
+Cohesion: 0.12
+Nodes (17): 1. Project Mission & Strict Constraints, 2. Workspace Directory Map & Code Graph, 3. Exact Build, Packaging & Verification Commands, 4. Current Status & Immediate Next Milestones (Handoff State), 5. Consolidated `T210b01` (`Iowa`) Hardware, ACPI & Bring-Up Traps, ACPI 6.x, Display & XUSB Handoff, AGENTS.md — Windows 11 ARM64 on Nintendo Switch V2 (`Iowa` / `T210b01`), Completed & Verified on Linux Host (+9 more)
 
 ### Community 112 - "SwitchBootEntries.c"
 Cohesion: 0.34
@@ -740,12 +733,12 @@ Cohesion: 0.12
 Nodes (16): blk_desc, blksz, devnum, hwpart, if_type, lba, log2blksz, lun (+8 more)
 
 ### Community 117 - "VOID"
-Cohesion: 0.09
-Nodes (51): LiteAudioPreparePads(), CloseResultLog(), DumpXusb(), DumpXusbPowerState(), DumpXusbUsb2State(), EnterPacketMode(), InstallWinXAudioOutputProtocol(), LoadConfig() (+43 more)
+Cohesion: 0.07
+Nodes (53): LiteAudioPreparePads(), CaptureR292CarFileSnapshot(), CaptureR293Car(), CaptureR294Usb2(), CloseResultLog(), DumpR260ProtocolPortMap(), DumpXusb(), DumpXusbPowerState() (+45 more)
 
 ### Community 118 - "LiteUsbPrepareMain"
-Cohesion: 0.21
-Nodes (9): LiteReadXusb(), LiteUsbClocks(), LiteUsbPads(), LiteUsbPlls(), LiteUsbPrepareMain(), LiteUsbWait(), RemovePartitionClamp(), RunR237XusbHostWindowAudit() (+1 more)
+Cohesion: 0.13
+Nodes (18): LiteReadXusb(), LiteUsbClocks(), LiteUsbPads(), LiteUsbPlls(), LiteUsbPrepareMain(), LiteUsbWait(), AuditXusbFirmwareFile(), CaptureR260PadctlGateState() (+10 more)
 
 ### Community 119 - "Original WinX notes for Nintendo Switch T210 (Erista)"
 Cohesion: 0.13
@@ -756,8 +749,8 @@ Cohesion: 0.38
 Nodes (14): BATTERY_QUERY_INFORMATION_LEVEL, BATTERY_STATUS, host_start(), broken_reads(), capacities(), faults(), fresh(), main() (+6 more)
 
 ### Community 121 - "SwitchAudio Driver Specification"
-Cohesion: 0.14
-Nodes (14): Tegra210b01 AHUB & ADMA Audio Subsystem, Realtek ALC5639 Audio Codec (I2C1 0x1C), \_SB.AUD0 (ACPI\IOWA0C01 / SWOA0C01), SwitchAudio Driver Specification, T210b01 AUDIO/AUDIO_HV 1.8V Pad DPD Release, Windows Battery Class (battc.sys) Mapping, ROHM BM92T36 USB-C PD Controller (I2C1 0x18), TI BQ24193 Charger (I2C1 0x6B) (+6 more)
+Cohesion: 0.20
+Nodes (11): Tegra210b01 AHUB & ADMA Audio Subsystem, Realtek ALC5639 Audio Codec (I2C1 0x1C), \_SB.AUD0 (ACPI\IOWA0C01 / SWOA0C01), SwitchAudio Driver Specification, T210b01 AUDIO/AUDIO_HV 1.8V Pad DPD Release, Windows Battery Class (battc.sys) Mapping, ROHM BM92T36 USB-C PD Controller (I2C1 0x18), TI BQ24193 Charger (I2C1 0x6B) (+3 more)
 
 ### Community 122 - "if_type"
 Cohesion: 0.14
@@ -771,13 +764,13 @@ Nodes (8): Log(), Show-Status(), Log(), Show-Status(), Log(), Show-Status(), Log
 Cohesion: 0.14
 Nodes (14): 1. Firmware (`bl31.bin`, `bl33.bin`, `UsbPrepare.efi`) on Linux, 1. Provision Windows 11 23H2 ARM64 Media, 2. Drivers on Windows (Visual Studio 2022 + Windows 11 WDK ARM64), 2. Stage SD Card Files for `hekate`, Building from Source, Contributing, Current Status, Deploying & Booting (+6 more)
 
-### Community 125 - "BtStart"
-Cohesion: 0.25
-Nodes (8): BcmBuildBaudUpdateCmd(), BcmBuildHciCommand(), BcmH4Feed(), BcmIsCommandOk(), BcmValidateHcdStream(), BtPowerOn(), bluetooth(), feed()
+### Community 125 - "IN"
+Cohesion: 0.20
+Nodes (10): DriverEntry(), JcOpenConnection(), JcRailEvtDeviceAdd(), JcRailEvtPrepareHardware(), JcRailEvtReleaseHardware(), AddOutput(), Connect(), IsPciDisplay() (+2 more)
 
 ### Community 126 - "PsCreateSystemThread"
-Cohesion: 0.22
-Nodes (11): DriverEntry(), DriverEntry(), DriverEntry(), DriverUnload(), FixThread(), Rd32(), Wr32(), DriverEntry() (+3 more)
+Cohesion: 0.31
+Nodes (10): DriverEntry(), DriverEntry(), DriverEntry(), DriverUnload(), FixThread(), Rd32(), Wr32(), DriverEntry() (+2 more)
 
 ### Community 127 - "SwitchScreenshot.c"
 Cohesion: 0.42
@@ -791,9 +784,9 @@ Nodes (10): bus_lines(), master_lines(), wire_falling(), wire_reg_read(), wire_r
 Cohesion: 0.24
 Nodes (7): append(), event(), flush(), read_trace(), start(), WCHAR, host_match()
 
-### Community 130 - "Switch Wi-Fi"
-Cohesion: 0.14
-Nodes (14): Association and keys, Board preparation and resource binding, Control and event ownership, Implementation and earlier bring-up, On-device status, Packet ownership contract, Receive filters, Receive metadata and link measurements (+6 more)
+### Community 130 - "GpuHandoffApp.c"
+Cohesion: 0.32
+Nodes (6): AppDelay(), AppRead32(), AppWrite32(), HasArgument(), PrintState(), UefiMain()
 
 ### Community 131 - "SystemUsage"
 Cohesion: 0.26
@@ -807,9 +800,9 @@ Nodes (11): 1. 概要, 2. パフォーマンス, 3. 画面, Switch コントロ�
 Cohesion: 0.23
 Nodes (4): swifi_select_intx(), update(), main(), reset()
 
-### Community 134 - "IowaUsbPrepareClocks"
-Cohesion: 0.47
-Nodes (7): IowaPmicRead(), IowaUsbCheckClocks(), IowaUsbPrepareClocks(), IowaUsbSupply(), UINT32(), VOID(), main()
+### Community 134 - "OnReadyToBoot"
+Cohesion: 0.29
+Nodes (5): FileExists(), OnReadyToBoot(), PatchDsdt(), Scan(), SdAutoEntry()
 
 ### Community 135 - "EhcDumpQh"
 Cohesion: 0.80
@@ -820,16 +813,16 @@ Cohesion: 0.18
 Nodes (8): GCC5_AARCH64_PREFIX, PACKAGES_PATH, build-full.sh script, WORKSPACE, GCC5_AARCH64_PREFIX, PACKAGES_PATH, build-woa.sh script, WORKSPACE
 
 ### Community 137 - "compare.py"
-Cohesion: 0.31
-Nodes (7): check(), effective(), fan_args_duty(), fmt(), main(), run(), scenario()
+Cohesion: 0.14
+Nodes (8): check(), effective(), fan_args_duty(), fmt(), main(), run(), scenario(), main()
 
 ### Community 138 - "CPU のクロック切り替え：設計（タスクバー常駐）"
 Cohesion: 0.18
 Nodes (10): 1. UEFI R375: DSDT にデバイス CPUC を追加, 2. ドライバー `switchcpu.sys`（KMDF）, 3. 常駐アプリ `SwitchClock.exe`, CPU のクロック切り替え：設計（タスクバー常駐）, プロファイル案, 今の状態（事実）, 安全策, 構成 (+2 more)
 
 ### Community 139 - "rx_metadata.c"
-Cohesion: 0.33
-Nodes (8): le16(), le32(), swifi_prekey_ethernet(), swifi_signal_quality(), swifi_station_rates(), main(), test_peer_rates(), test_sideband()
+Cohesion: 0.29
+Nodes (8): le16(), le32(), swifi_parse_rx_metadata(), swifi_signal_quality(), swifi_station_rates(), main(), test_peer_rates(), test_sideband()
 
 ### Community 140 - "CreateQueue"
 Cohesion: 0.60
@@ -847,9 +840,9 @@ Nodes (7): dry_run(), hive(), fill(), library(), load(), make_wim(), run()
 Cohesion: 0.29
 Nodes (3): Copy-ElfImages(), Get-GnuAarch64CrossCollectionPath(), Test-GnuAarch64CrossCollectionVersionRequirements()
 
-### Community 144 - "VOID"
-Cohesion: 0.50
-Nodes (3): VOID(), WinxSwitchBuildHasPinnedBoard(), WinxSwitchIsT210B01()
+### Community 144 - "SwitchBoardDetect.h"
+Cohesion: 0.29
+Nodes (6): PlatformBootManagerAfterConsole(), VOID(), WinxSwitchBoardName(), WinxSwitchBuildHasPinnedBoard(), WinxSwitchBuildMatchesBoard(), WinxSwitchIsT210B01()
 
 ### Community 145 - "WinPE (ARM64) USB テスト計画(テスト用・未検証)"
 Cohesion: 0.20
@@ -859,17 +852,17 @@ Nodes (9): WinPE (ARM64) USB テスト計画(テスト用・未検証), この�
 Cohesion: 0.20
 Nodes (9): v3（1.0.0.3）: AC の抜き差しが反映されるようになった, v4（1.0.0.4、2026-10-26）: USB-C の抜き差しへの対応, もし起動しなくなったら, ドライバーの作り（v1）, バッテリー表示：Nintendo Switch のバッテリーのドライバー（battc）, 中身, 手順, 結果（2026-10-25）: バッテリー表示は完了 (+1 more)
 
-### Community 147 - "sys"
-Cohesion: 0.13
-Nodes (6): main(), candidates(), check(), known_good(), main(), sha256()
+### Community 147 - "verify_backups.py"
+Cohesion: 0.29
+Nodes (5): candidates(), check(), known_good(), main(), sha256()
 
 ### Community 148 - "Contributing to Windows on Switch V2 (`Iowa` / `T210b01`)"
 Cohesion: 0.22
 Nodes (9): Contributing to Windows on Switch V2 (`Iowa` / `T210b01`), Drivers (`drivers-iowa/`), Firmware & ACPI (`edk2-switch-iowa/`), Hard Technical Rules, High-Priority Areas, Licensing, Provisioning Scripts (`tools/`), Pull Request Guidelines (+1 more)
 
-### Community 149 - "_SWAUD_HW"
-Cohesion: 0.22
-Nodes (8): _SWAUD_HW, Adma, AdmaLen, Ahub, AhubLen, ClocksReady, Lock, SpbId
+### Community 149 - "The way to an installed Windows"
+Cohesion: 0.20
+Nodes (10): Both ways, Recommendation: first a second microSD card, later a USB SSD, Steps, The way to an installed Windows, Way A: its own microSD card, Way B: USB SSD, What A1 made, What A3 made (+2 more)
 
 ### Community 151 - "前提（調査結果）"
 Cohesion: 0.22
@@ -884,12 +877,12 @@ Cohesion: 0.22
 Nodes (8): v4（1.0.0.4、2026-10-29）: 診断用のタイマーを外した, まだ確認できないこと, ドライバーの作り, 中身, 手順, 段階1：Tegra210 GPIO コントローラーのドライバー, 結果（2026-10-25）: 段階1は完了, 結果の見方
 
 ### Community 154 - "TegraUartHw.h"
-Cohesion: 0.36
-Nodes (5): TegraUartCalcDivisor(), TegraUartCarFromPhys(), TegraUartClockSource(), TegraUartEvtPrepareHardware(), uart()
+Cohesion: 0.43
+Nodes (4): TegraUartCalcDivisor(), TegraUartCarFromPhys(), TegraUartClockSource(), uart()
 
 ### Community 155 - "DefaultExceptionHandler"
-Cohesion: 0.17
-Nodes (5): BaseName(), DefaultExceptionHandler(), DescribeExceptionSyndrome(), DescribeInstructionOrDataAbort(), GetImageName()
+Cohesion: 0.13
+Nodes (6): BaseName(), DefaultExceptionHandler(), DescribeExceptionSyndrome(), DescribeInstructionOrDataAbort(), GetImageName(), SerialPortWrite()
 
 ### Community 156 - "run-build.sh"
 Cohesion: 0.46
@@ -943,9 +936,9 @@ Nodes (6): TegraEhciFix(補助ドライバ)の使い方 ― 手順 A で `USBMOD
 Cohesion: 0.29
 Nodes (7): 1. Effective license of winx, 2. Components, 3. Things that are NOT in this repository, 4. If you distribute `bl33.bin`, 5. Names and trademarks, 6. Copyright, winx - licensing and third-party notices
 
-### Community 169 - "RxComplete"
-Cohesion: 0.16
-Nodes (14): swifi_filter_accepts(), swifi_filter_list(), swifi_filter_wire(), swifi_parse_rx_metadata(), special_type(), swifi_clear_eapol(), swifi_ether_eapol(), swifi_station_rx() (+6 more)
+### Community 169 - "swifi_filter_list"
+Cohesion: 0.60
+Nodes (4): swifi_filter_accepts(), swifi_filter_list(), swifi_filter_wire(), main()
 
 ### Community 170 - "音声（スピーカー）ドライバ `switchaudio`（試験中）"
 Cohesion: 0.29
@@ -971,17 +964,17 @@ Nodes (6): ドライバーの作り, 中身, 手順, 明るさの自動調整, �
 Cohesion: 0.29
 Nodes (6): うまくいかないとき, タッチパネル：Nintendo Switch のタッチスクリーンドライバー, ドライバーの作り, 中身, 手順, 結果（2026-10-25、ユーザー報告）
 
-### Community 176 - "swifi_eapol_admit"
-Cohesion: 0.50
-Nodes (3): swifi_eapol_admit(), swifi_eapol_idle(), test_tx_across_key_write()
+### Community 176 - "Clean-Room Specification: `SwitchFan` (fan and temperature for `Iowa`)"
+Cohesion: 0.29
+Nodes (6): 1. What protects the console from heat without this, 2. Three layers, 3. Reading the values, 4. Not known yet, 5. Measured on the console, Clean-Room Specification: `SwitchFan` (fan and temperature for `Iowa`)
 
 ### Community 178 - "Clean-Room Specification: `TegraGpio` (`GpioClx` driver for the `T210b01` GPIO controller)"
 Cohesion: 0.33
 Nodes (6): 1. Pins it may use, 2. Pins it must never touch, 3. Rules, 4. Side effects of having a GPIO driver, Clean-Room Specification: `TegraGpio` (`GpioClx` driver for the `T210b01` GPIO controller), Pads that UEFI sets
 
 ### Community 179 - "stdint"
-Cohesion: 0.10
-Nodes (7): LiteEmcRequiredMv(), main(), GpuReadPmic(), GpuWritePmic(), i2c_send_byte(), i2c_xfer_packet(), main()
+Cohesion: 0.12
+Nodes (5): main(), i2c_send_byte(), i2c_xfer_packet(), PexEromParse(), main()
 
 ### Community 181 - "CpuClock.ps1"
 Cohesion: 0.73
@@ -1004,16 +997,12 @@ Cohesion: 0.40
 Nodes (4): SwitchPatcher, 使い方, 入れるもの, 試したこと
 
 ### Community 188 - "test-power.c"
-Cohesion: 0.11
-Nodes (11): T214PciePmicRead(), T214PcieSupplyEnable(), T214PcieSupplyRestore(), T214RestoreAdapter(), WifiPrepareMain(), i2c_recv_buf_small(), i2c_send_byte(), main() (+3 more)
+Cohesion: 0.18
+Nodes (7): T214PciePmicRead(), T214PcieSupplyEnable(), T214PcieSupplyRestore(), T214RestoreAdapter(), WifiPrepareMain(), main(), reset()
 
 ### Community 189 - "取り込み一覧と使い道（2026-11-13）"
 Cohesion: 0.50
 Nodes (3): 入れなかったもの, 取り込み一覧と使い道（2026-11-13）, 次にやるとよいこと（未実施）
-
-### Community 191 - "Build and test"
-Cohesion: 0.50
-Nodes (4): ACPI interrupt fixture (0.5.0.0), ARM64 Windows load regression, Build and test, Station adapter startup on HDH-001
 
 ### Community 193 - "PowerButton.ps1"
 Cohesion: 1.00
@@ -1027,37 +1016,29 @@ Nodes (3): FromBcd(), Log(), Show-Status()
 Cohesion: 0.50
 Nodes (4): Building and installing, Drivers on hardware, Upstream, Windows ARM64 drivers for Nintendo Switch Lite
 
-### Community 196 - "test_media_preflight.sh"
-Cohesion: 0.83
-Nodes (3): check_disk(), check_image(), test_media_preflight.sh script
-
 ### Community 197 - "check_kit.sh"
 Cohesion: 1.00
 Nodes (3): code(), has(), check_kit.sh script
 
-### Community 313 - "Next session on the console"
-Cohesion: 0.40
-Nodes (5): Next session on the console, Procedure, Results of 31 December 2026, What could come next, What only the owner can approve
-
 ## Knowledge Gaps
-- **116 isolated node(s):** `m_BaseXferPeriods`, `m_BufBytes`, `m_DmaPa`, `m_DmaVa`, `m_Mdl` (+111 more)
-  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 1270 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
-- **132 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
+- **116 isolated node(s):** `SOURCE_DATE_EPOCH`, `m_BaseXferPeriods`, `m_BufBytes`, `m_DmaPa`, `m_DmaVa` (+111 more)
+  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 1302 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
+- **145 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
-- **Why does `VOID` connect `VOID` to `SwitchBattery`, `ntddk`, `TegraUartSerCx.c`, `SwitchJoyConRail.c`, `EhcDumpQh`, `SwitchBtHci.c`, `Max7762xPmicLib.c`, `station_data.c`, `SwitchWifiNet.c`, `Ehci.c`, `BaseMemoryLib.h`, `WinbootSpyDxe.c`, `SdMmc.c`, `uefi`, `NTSTATUS`, `Max77620RealTimeClockLib.c`, `ULONG`, `ntddk.h`, `DefaultExceptionHandler`, `ClockManagementDxe/clock.c`, `GhWrite32`, `control.c`, `PVOID`, `PciEmulation.c`, `Rd`, `RxComplete`, `join.c`, `Hoag/power.h`, `SidebandButtons.c`, `ClockManagement.c`, `R366GpioSet`, `WifiMsgbuf.h`, `USHORT`, `test-power.c`, `scan.c`, `FlowChanged`, `bthxddi.h`, `LiteHomeBoot.c`, `UsbPowerAudit.c`, `test-msgbuf.c`, `test_wifi_prepare.c`, `SwitchFan`, `TouchPanel.c`, `UINT32`, `FreePool`, `UINT8`, `GpuHandoffApp.c`, `transport.c`, `EFI_STATUS`, `LitePerformanceDxe.c`, `SwitchVisuals.c`, `SsPortOn`, `Tegra8250SerialPortLib.c`, `crash-log.c`, `SmBiosTableDxe.c`, `station_filter.c`, `PrePiMain`, `SwitchBootMenu.c`, `WriteBackDataCacheRange`, `SwAudStartDevice`, `TegraI2cPacketTransfer`, `PexEnum`, `SwitchBootEntries.c`, `LiteUsbPrepareMain`, `PsCreateSystemThread`?**
-  _High betweenness centrality (0.282) - this node is a cross-community bridge._
-- **What connects `m_BaseXferPeriods`, `m_BufBytes`, `m_DmaPa` to the rest of the system?**
+- **Why does `VOID` connect `VOID` to `GpuHandoffApp.c`, `SwitchTouchFtm4.c`, `TegraUartSerCx.c`, `SwitchJoyConRail.c`, `EhcDumpQh`, `SwitchBtHci.c`, `TouchPanel.c`, `station_data.c`, `SwitchWifiNet.c`, `Ehci.c`, `BaseMemoryLib.h`, `WinbootSpyDxe.c`, `SwitchBoardDetect.h`, `SdMmc.c`, `uefi`, `NTSTATUS`, `Max77620RealTimeClockLib.c`, `ULONG`, `ntddk.h`, `DefaultExceptionHandler`, `ClockManagementDxe/clock.c`, `GhWrite32`, `control.c`, `PVOID`, `PciEmulation.c`, `FbText.c`, `Wr`, `join.c`, `Hoag/power.h`, `SidebandButtons.c`, `SwitchBattery`, `ClockManagement.c`, `JoyConNwcp.h`, `WifiMsgbuf.h`, `USHORT`, `test-power.c`, `scan.c`, `LiteHomeBoot.c`, `test_usb_drives.c`, `test-msgbuf.c`, `test_wifi_prepare.c`, `SwitchFan`, `TouchPanel.c`, `UINT32`, `FreePool`, `UINT8`, `GpuHandoffApp.c`, `WdfObjectDelete`, `FreePool`, `LitePerformanceDxe.c`, `SwitchVisuals.c`, `SsPortOn`, `Tegra8250SerialPortLib.c`, `sensor-log.h`, `crash-log.c`, `SmBiosTableDxe.c`, `station_filter.c`, `PrePiMain`, `SwitchBootMenu.c`, `WriteBackDataCacheRange`, `SwAudStartDevice`, `TegraI2cPacketTransfer`, `Log`, `SwitchBootEntries.c`, `LiteUsbPrepareMain`, `PsCreateSystemThread`?**
+  _High betweenness centrality (0.255) - this node is a cross-community bridge._
+- **What connects `SOURCE_DATE_EPOCH`, `m_BaseXferPeriods`, `m_BufBytes` to the rest of the system?**
   _116 weakly-connected nodes found - possible documentation gaps or missing edges._
 - **Should `CIowaWaveStream` be split into smaller, more focused modules?**
-  _Cohesion score 0.09879032258064516 - nodes in this community are weakly interconnected._
-- **Why does `NTSTATUS` connect `USHORT` to `CIowaWaveStream`, `SwitchBattery`, `ntddk`, `TegraUartSerCx.c`, `SwitchJoyConRail.c`, `SwitchBtHci.c`, `station_data.c`, `SwitchWifiNet.c`, `CreateQueue`, `NTSTATUS`, `ULONG`, `TegraUartHw.h`, `ntddk.h`, `control.c`, `PVOID`, `join.c`, `memcpy`, `scan.c`, `bthxddi.h`, `SwitchFan`, `test_uart_driver.c`, `transport.c`, `UCHAR`, `crash-log.c`, `station_filter.c`, `test_bt_driver.c`, `test_touch_driver.c`, `test_joycon_driver.c`, `SwAudStartDevice`, `TegraI2cPacketTransfer`, `capabilities.c`, `host_start`, `PsCreateSystemThread`?**
-  _High betweenness centrality (0.110) - this node is a cross-community bridge._
-- **Should `SwitchBattery` be split into smaller, more focused modules?**
-  _Cohesion score 0.10631229235880399 - nodes in this community are weakly interconnected._
-- **Why does `memset()` connect `memcpy` to `test-pmic.c`, `msgbuf_data.c`, `test_intx.c`, `performance-check.c`, `PVOID`, `test_data.c`, `buttons.c`, `RxComplete`, `test_drivers.c`, `test_ring.c`, `test-power.c`, `BOOLEAN`, `test-msgbuf.c`, `test_uart_driver.c`, `GpuHandoffApp.c`, `sensor-log.h`, `test_bt_driver.c`, `test_touch_driver.c`, `WifiEscan.h`, `test_joycon_driver.c`, `memset`, `PexNvramBuild`, `host_start`?**
-  _High betweenness centrality (0.082) - this node is a cross-community bridge._
-- **Should `SwitchJoyConRail.c` be split into smaller, more focused modules?**
-  _Cohesion score 0.05306217858812529 - nodes in this community are weakly interconnected._
+  _Cohesion score 0.11594202898550725 - nodes in this community are weakly interconnected._
+- **Why does `ULONG` connect `test_uart_driver.c` to `CIowaWaveStream`, `trace-export.c`, `SwitchTouchFtm4.c`, `TegraUartSerCx.c`, `SwitchJoyConRail.c`, `SwitchBtHci.c`, `station_data.c`, `SwitchWifiNet.c`, `NTSTATUS`, `ULONG`, `ntddk.h`, `control.c`, `test_buttons.c`, `join.c`, `test_drivers.c`, `USHORT`, `scan.c`, `SwitchFan`, `windows`, `WdfObjectDelete`, `UCHAR`, `sensor-log.h`, `crash-log.c`, `station_filter.c`, `test_bt_driver.c`, `test_touch_driver.c`, `test_joycon_driver.c`, `memcpy`, `SwAudStartDevice`, `TegraI2cPacketTransfer`, `CIowaMiniportWaveRT`, `host_start`, `PsCreateSystemThread`?**
+  _High betweenness centrality (0.102) - this node is a cross-community bridge._
+- **Should `msgbuf_data.c` be split into smaller, more focused modules?**
+  _Cohesion score 0.13719806763285025 - nodes in this community are weakly interconnected._
+- **Why does `CM_Get_Device_Interface_ListA()` connect `test_buttons.c` to `memcpy`, `DllImport`, `test_uart_driver.c`?**
+  _High betweenness centrality (0.086) - this node is a cross-community bridge._
+- **Should `SwitchIowaDrivers.sln` be split into smaller, more focused modules?**
+  _Cohesion score 0.09686609686609686 - nodes in this community are weakly interconnected._

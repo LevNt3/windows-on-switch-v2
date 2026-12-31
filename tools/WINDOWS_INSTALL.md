@@ -63,7 +63,7 @@ Hekate and our firmware start from the SD card, UEFI loads Windows from the SSD,
 |---|---|
 | **USB controller** | This chip has only NVIDIA's XUSB (xHCI). The older EHCI controller of the first model does not exist here, so `-D SWITCH_USB=1` is of no use. `UsbPrepare.efi` starts XUSB, and Windows' own driver then starts it with code 0 |
 | **Its firmware** | `tegra210b01_xusb_firmware`, version `0x51`, by NVIDIA. `linux-firmware` has the file for the first model with a licence to pass it on, but **not this one**. So it cannot be in the repository: the user takes it from their own Switchroot Linux ([how](../edk2-switch-iowa/NintendoSwitchPkg/docs/hdh001-home/PORTING.md#usb-c-host-on-hdh-001)) |
-| **USB drives in UEFI** | The drivers for USB storage are in `bl33.bin`, the one for the controller (`XhciDxe`) is not, and nothing tells UEFI that the controller exists. On the first model exactly these parts of EDK2 found USB sticks |
+| **USB drives in UEFI** | Built but never run: `-D SWITCH_USB_DRIVES=TRUE` adds `XhciDxe` and tells UEFI about the controller after `UsbPrepare.efi` has started it (`IowaUsbDrives.h`). On the first model exactly these parts of EDK2 found USB sticks |
 | **Power on the port** | The code exists but has never powered a device. How much current the port can give is unknown. It is switched once per boot: plugging in later does not work |
 | **Dock or powered hub** | Does not work: if the port already gets power, our code leaves it alone. Charging and using USB together needs the USB-C chip to swap roles. That exists for the first model only |
 | **Handover to Windows** | `XhciDxe` stops the controller when Windows takes over, and the 5 V stays on. Untested |
@@ -84,9 +84,9 @@ Code that we may use:
 
 | Step | Where | Passed when | Risk |
 |---|---|---|---|
-| **B1.** Register the controller in UEFI and add `XhciDxe`, off by default | Computer | It builds, and the normal firmware does not change | None |
+| **B1.** Register the controller in UEFI and add `XhciDxe`, off by default | Computer | **Done.** It builds, the wait for drives passes `tools/test_usb_drives.c`, and both firmware files pass `check_sd_protection.py`. Without the flag only the boot manager is compiled anew, without a change in what it does | None |
 | **B2.** A USB stick in WinPE | Console | Windows shows the stick | 5 V on the port for the first time. The owner has to agree |
-| **B3.** The stick in UEFI | Console | The boot menu shows it | UEFI may hang: hold POWER |
+| **B3.** The stick in UEFI | Console | The screen shows `USB in UEFI: 1 devices, 1 drives` and the boot menu shows the stick | UEFI may hang: hold POWER |
 | **B4.** WinPE from the stick | Console | It starts and still sees the stick | As B3 |
 | **B5.** Windows on the SSD | Console | As A5 | As A5, and the battery empties: no charging meanwhile |
 

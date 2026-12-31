@@ -192,6 +192,9 @@ READ_LOCK_STATUS   = TRUE
 !endif
   INF MdeModulePkg/Bus/Pci/XhciDxe/XhciDxe.inf
 !else
+!if $(SWITCH_USB_DRIVES) == TRUE
+  INF MdeModulePkg/Bus/Pci/XhciDxe/XhciDxe.inf
+!endif
 !ifdef SWITCH_USB
 !ifdef SWITCH_USB_STDEHCI
   # A/B test: the stock EDK2 EhciDxe on top of PciEmulation's PHY/VBUS bring-up. Its HC reset drops the

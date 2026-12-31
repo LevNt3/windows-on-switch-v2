@@ -33,6 +33,7 @@
 
 [Sources]
   PlatformBm.c
+  IowaUsbDrives.h
   LiteHomeBoot.c
   PrepareWindowsDevice.c
   SwitchBootMenu.c
@@ -67,6 +68,7 @@
   DxeServicesLib
   HobLib
   MemoryAllocationLib
+  NonDiscoverableDeviceRegistrationLib
   PcdLib
   PrintLib
   UefiBootManagerLib
@@ -114,4 +116,5 @@
   gEfiLoadedImageProtocolGuid
   gEfiPciRootBridgeIoProtocolGuid
   gEfiSimpleFileSystemProtocolGuid
+  gEfiUsbIoProtocolGuid
   gEsrtManagementProtocolGuid

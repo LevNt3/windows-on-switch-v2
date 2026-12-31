@@ -40,6 +40,7 @@
   DEFINE SWITCH_BOARD_FLAGS    =
   DEFINE IOWA_DIAG_FLAGS       =
   DEFINE UNPROTECTED_SD_FLAGS  =
+  DEFINE USB_DRIVES_FLAGS      =
 !ifdef SWITCH_BOARD_ERISTA
   DEFINE SWITCH_BOARD_FLAGS    = -DSWITCH_BOARD_ERISTA=1 -DSWITCH_BOARD_ICOSA=1
 !ifdef SWITCH_BOARD_MARIKO
@@ -68,6 +69,10 @@
 !endif
 !endif
   DEFINE SWITCH_ACPI_XHCI      = 1
+!if $(SWITCH_USB_DRIVES) == TRUE
+  # UEFI reads USB drives once UsbPrepare.efi has started the port. Never run on a console, so off by default.
+  DEFINE USB_DRIVES_FLAGS      = -DSWITCH_USB_DRIVES=1
+!endif
 !ifdef SWITCH_FAN_DUTY
   # The fan register is shown to Windows only when FanDxe has switched the fan on.
   DEFINE SWITCH_BOARD_FLAGS    = -DSWITCH_BOARD_MARIKO=1 -DSWITCH_BOARD_IOWA=1 -DSWITCH_SOC_T210B01=1 -DSWITCH_IOWA_FAN=1
@@ -308,7 +313,7 @@
 [BuildOptions.common]
 !ifdef SWITCH_HEKATE
   # Boot chain: hekate (L4T launcher) -> BL31 -> bl33.bin (stub + this FD).
-  GCC:*_*_AARCH64_CC_FLAGS = -std=gnu11 -Wno-unused-variable -DSWITCH_BOOT_CHAIN_HEKATE=1 $(IOWA_DIAG_FLAGS) $(UNPROTECTED_SD_FLAGS) $(SWITCH_BOARD_FLAGS) $(EXCFB_FLAGS) $(LITE_GPU_FLAGS) $(GPU_HANDOFF_FLAGS) $(LITE_TOUCH_FLAGS) $(LITE_FAN_FLAGS) $(LITE_PERFORMANCE_FLAGS) $(WIFI_RUNTIME_FLAGS) $(WIFI_ERISTA_FLAGS) $(LITE_XUSB_FLAGS) $(LITE_BOOT_SD_FLAGS)
+  GCC:*_*_AARCH64_CC_FLAGS = -std=gnu11 -Wno-unused-variable -DSWITCH_BOOT_CHAIN_HEKATE=1 $(USB_DRIVES_FLAGS) $(IOWA_DIAG_FLAGS) $(UNPROTECTED_SD_FLAGS) $(SWITCH_BOARD_FLAGS) $(EXCFB_FLAGS) $(LITE_GPU_FLAGS) $(GPU_HANDOFF_FLAGS) $(LITE_TOUCH_FLAGS) $(LITE_FAN_FLAGS) $(LITE_PERFORMANCE_FLAGS) $(WIFI_RUNTIME_FLAGS) $(WIFI_ERISTA_FLAGS) $(LITE_XUSB_FLAGS) $(LITE_BOOT_SD_FLAGS)
 !else
   GCC:*_*_AARCH64_CC_FLAGS = -Wno-unused-variable $(EXCFB_FLAGS)
 !endif
@@ -841,6 +846,14 @@
       GCC:*_*_AARCH64_CC_FLAGS = -mstrict-align
   }
 !else
+!if $(SWITCH_USB_DRIVES) == TRUE
+  MdeModulePkg/Bus/Pci/XhciDxe/XhciDxe.inf {
+    <LibraryClasses>
+      BaseMemoryLib|MdePkg/Library/BaseMemoryLib/BaseMemoryLib.inf
+    <BuildOptions>
+      GCC:*_*_AARCH64_CC_FLAGS = -mstrict-align
+  }
+!endif
   MdeModulePkg/Bus/Pci/EhciDxe/EhciDxe.inf {
     <LibraryClasses>
       # BaseMemoryLibOptDxe's ZeroMem/SetMem use DC ZVA, which raises an alignment fault on the
