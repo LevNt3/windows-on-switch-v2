@@ -30,6 +30,7 @@ check usb_clocks edk2-switch-iowa/edk2/MdePkg/Include tools/test_usb_clocks.sh
 check wifi_protocol gcc bash -c "cd edk2-switch-iowa/NintendoSwitchPkg/WindowsDrivers/t214/Hoag/drivers/SwitchWifi && for t in tests/*.c; do
     gcc -std=c11 -Wall -Wextra -Werror core/*.c \$t -o $tmp/wifi_test && $tmp/wifi_test || exit 1; done"
 check rotated_blt edk2-switch-iowa/edk2/MdePkg/Include tools/test_rotated_blt.sh
+check joycon_pads edk2-switch-iowa/edk2/MdePkg/Include tools/test_joycon_pads.sh
 check media_preflight wimcapture tools/test_media_preflight.sh
 check media_disk "${PWSH:-pwsh}" "${PWSH:-pwsh}" -NoProfile -File tools/test_media_disk.ps1
 check check_log - python3 tools/winpe/check_log.py --self-check

@@ -57,7 +57,7 @@ The touch interrupt (`PX1`) and the volume buttons (`PX6`, `PX7`) would be safe 
 3. `PA5` cannot be switched off, because that would stop the fan. Opening it switches it on. It stays on until the restart.
 4. Opening another output keeps the level that is already in its output register. Closing any pin leaves it as it is.
 5. At the start the driver turns off all GPIO interrupts that the firmware left on, for every pin. This does not change any pin's direction or level.
-6. Pull resistors are not changed. UEFI sets the pads (`Include/Device/PinMux.h`): `PCC3` was tristated, `PV6` had its input off and `PE6` was pulled low, so the driver needs a `bl33.bin` with those three fixes. UEFI also sets `PCC3` to off.
+6. Pull resistors are not changed. UEFI sets the pads (`Include/Device/PinMux.h`), but only those above the comment that covers the second half of that table. The fixes of 27 December 2026 for `PCC3`, `PV6` and `PE6` were made inside it and never had an effect. `PCC3` and `PK3` are now above it, driven and low, which needs a new `bl33.bin`. `PE6` read `0x50` on the console, a correct input. `PV6` (headphones) and the Bluetooth pins `PH3`, `PH4`, `PH5` are still inside the comment.
 
 ## 4. Side effects of having a GPIO driver
 

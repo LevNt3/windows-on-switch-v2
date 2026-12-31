@@ -33,13 +33,15 @@ static WCHAR *host_match(WCHAR *ids, const WCHAR *pattern) {
 #include "../drivers-iowa/SwitchJoyConRail/SwitchJoyConRail.c"
 
 // The Joy-Con. Without 5 V, off the rail, or after 2 s without a packet (Hekate's joycon.c names that time), it starts over.
-// After the change to 3 Mbaud it misses "deaf" packets, or all of them; it takes the HID commands at 1 Mbaud too (not seen on hardware).
+// After the change to 3 Mbaud it misses "deaf" packets, or all of them; it takes the HID commands at 1 Mbaud too.
+// It answers SET_HIDRATE only after 350 ms. Run 5 showed these four things on the console.
 static struct { int side, on_rail, steps, heard, deaf; ULONG baud, buttons; int x, y; } pad;
 // The rail: its pins and speed, and what goes wrong with the next answers.
 static struct { int power, regulator, loop, loops, may_send; ULONG baud, timeout; UCHAR rx[256]; ULONG count; } rail;
 static struct { int lose, damage, cut, late, ioctl, step, no_high; } fault; // with "step": only at this step of the connection
 static UCHAR held_back[64];
 static ULONG held_bytes;
+static int held_until;
 
 
 static ULONG tx_pin, tx_writes;
@@ -67,8 +69,9 @@ static void answer(UCHAR cmd, UCHAR sub, const UCHAR *payload, u16_t bytes) {
         if (fault.lose) { fault.lose--; return; }
         if (fault.damage) { p[(ULONG)rand() % n] ^= (UCHAR)(1 << rand() % 8); fault.damage--; }
         if (fault.cut) { n = (ULONG)rand() % n; fault.cut--; }
-        if (fault.late) { memcpy(held_back, p, n); held_bytes = n; fault.late--; return; }
+        if (fault.late) { memcpy(held_back, p, n); held_bytes = n; held_until = ms; fault.late--; return; }
     }
+    if (sub == NWCP_SUBCMD_SET_HIDRATE) { memcpy(held_back, p, n); held_bytes = n; held_until = ms + 350; return; }
     if (!rail.may_send) return; // RTS holds it back
     assert(rail.count + n <= sizeof rail.rx);
     memcpy(rail.rx + rail.count, p, n);
@@ -119,7 +122,9 @@ static NTSTATUS host_read(UCHAR *rx, ULONG bytes, uintptr_t *done) {
     if (!rail.count) ms += (int)rail.timeout;
     memcpy(rx, rail.rx, *done);
     rail.count = 0;
-    if (held_bytes) { memcpy(rail.rx, held_back, held_bytes); rail.count = held_bytes; held_bytes = 0; } // after the time was up
+    if (held_bytes && ms >= held_until) { // after the time was up; at the wrong speed it is only noise
+        memcpy(rail.rx, held_back, held_bytes); rail.count = rail.baud == pad.baud ? held_bytes : 0; held_bytes = 0;
+    }
     return STATUS_SUCCESS;
 }
 static NTSTATUS host_ioctl(int target, ULONG code, PVOID in, ULONG bytes) {
@@ -238,7 +243,7 @@ static void run(int side) {
         *left = 1; fault.step = step;
         polls(1); CHECK(!*left && !win.reports);
         while (!held() && ms - start < 5000) polls(1);
-        CHECK(held() && ms - start < 2500);
+        CHECK(held() && ms - start < 3000); // 2 s of silence, and the late answer
     }
 }
 

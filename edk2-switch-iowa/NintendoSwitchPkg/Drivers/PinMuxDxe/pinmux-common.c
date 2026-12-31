@@ -176,8 +176,8 @@ void pinmux_set_func(enum pmux_pingrp pin, enum pmux_func func)
 	assert(pmux_pingrp_isvalid(pin));
 	assert(pmux_func_isvalid(func));
 
-	if (func >= PMUX_FUNC_RSVD1) {
-		mux = (func - PMUX_FUNC_RSVD1) & 3;
+	if (func >= PMUX_FUNC_RSVD0) {
+		mux = func - PMUX_FUNC_RSVD0;
 	} else {
 		/* Search for the appropriate function */
 		for (i = 0; i < 4; i++) {

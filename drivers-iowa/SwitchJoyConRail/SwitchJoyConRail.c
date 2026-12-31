@@ -21,6 +21,7 @@
 
 #define JC_POLL_INTERVAL_MS             15
 #define JC_REPLY_TIMEOUT_MS             50
+#define JC_HIDRATE_REPLY_MS             1800    /* came after about 350 ms on the console; Hekate waits this long */
 #define JC_IO_TIMEOUT_MS                200     /* only if the UART driver itself hangs */
 #define JC_RETRY_MS                     100     /* no Joy-Con on this rail; the console uses the same interval */
 #define JC_MAX_MISSES                   20
@@ -292,7 +293,7 @@ static NTSTATUS JcPurge(PJC_RAIL_DEVICE Dev)
 static ULONG JcTransfer(PJC_RAIL_DEVICE Dev, const UCHAR *Tx, ULONG TxLen, UCHAR *Rx, ULONG RxSize)
 {
     static const UCHAR wake[] = { 0xA1, 0xA2, 0xA3, 0xA4 };
-    ULONG got = 0;
+    ULONG got = 0, reads = Tx[5] == NWCP_CMD_WIRED && Tx[6] == NWCP_SUBCMD_SET_HIDRATE ? JC_HIDRATE_REPLY_MS / JC_REPLY_TIMEOUT_MS : 1;
     NTSTATUS read;
     if (Tx[5] == NWCP_CMD_HANDSHAKE) {
         if (!NT_SUCCESS(JC_IO(Dev, 3, JcUartWrite(Dev->UartTarget, wake, sizeof(wake))))) return 0;
@@ -301,7 +302,8 @@ static ULONG JcTransfer(PJC_RAIL_DEVICE Dev, const UCHAR *Tx, ULONG TxLen, UCHAR
     /* Also drops an answer to the wake bytes. */
     if (!NT_SUCCESS(JC_IO(Dev, 4, JcPurge(Dev)))) return 0;
     if (!NT_SUCCESS(JC_IO(Dev, 5, JcUartWrite(Dev->UartTarget, Tx, TxLen)))) return 0;
-    read = JC_IO(Dev, 6, JcUartRead(Dev->UartTarget, Rx, RxSize, &got));
+    do read = JC_IO(Dev, 6, JcUartRead(Dev->UartTarget, Rx, RxSize, &got));
+    while (NT_SUCCESS(read) && got == 0 && --reads && Dev->Polling);
 #ifdef IOWA_RAIL_TEST
     Dev->Bytes += got;
 #endif
