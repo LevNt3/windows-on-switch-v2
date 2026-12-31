@@ -1,6 +1,6 @@
 # Next session on the console: run 5, only the Joy-Cons
 
-**Not approved yet.** It needs the owner's approval, and then a turn on the console.
+**Approved by the owner on 31 December 2026**, for one run with everything in the table below, including the attach check. The captain's agent passed the approval on. Nothing else new is approved. It still needs a turn on the console.
 
 **Fixed rule: no firmware goes on the Switch unless that exact file has passed `check_sd_protection.py`** ([what it covers and what not](README.md#the-sd-card-must-be-protected)). `petest.sh` refuses it otherwise, also when the file is approved. The only exception is [putting the original `bl33.bin` back](README.md#the-one-exception), never to start a Windows test.
 
@@ -30,7 +30,7 @@ The log has every packet with the start of its answer, and the pin, power, clock
 |---|---|---|
 | Firmware | Fan at 43 % with its 5 V (`PA5`) and speed input (`PS7`), Wi-Fi chip and PCIe, USB controller, sound unit and codec, muted | Yes, runs 3 and 4 |
 | Joy-Cons | 5 V on both rails (`PCC3`, `PK3`), both serial ports | Yes, runs 2 and 4 |
-| Joy-Cons, **new pin use** | The attach check: twice per side, before the first packet, the driver lets go of its own transmit pin (`PD1` left, `PG0` right) for 20 microseconds and reads `PE6`/`PH6`. Hekate's menu does the same all the time. This is the check that needs the owner's approval. | No |
+| Joy-Cons, **new pin use** | The attach check: twice per side, before the first packet, the driver lets go of its own transmit pin (`PD1` left, `PG0` right) for 20 microseconds and reads `PE6`/`PH6`. Hekate's menu does the same all the time. The owner approved this check. | No |
 | Joy-Cons, **new** | The self-test of the port also at 3 Mbaud. After three failed connections at 3 Mbaud, the connection stays at 1 Mbaud. | No |
 
 Not part of it: Bluetooth, the audio driver, sound, a Wi-Fi connection.
@@ -47,10 +47,10 @@ Not part of it: Bluetooth, the audio driver, sound, a Wi-Fi connection.
 
 **No, if both Joy-Cons are attached and charged before it starts.** No button has to be pressed. Somebody has to be able to reach the console later, in case it hangs. Button mapping is not tested, that would need a person.
 
-### What the owner would approve
+### What the owner approved
 
 1. This run, with everything in the table above, including the attach check.
-2. Using the run 3 firmware again, for exactly that `bl31.bin`, `bl33.bin` and `WifiPrepare.efi`. Nobody but the owner may fill in or change the approval list ([why](README.md#the-approved-firmware-list)).
+2. Using the run 3 firmware again. `approved-run3.txt` covers run 5 too, for exactly that `bl31.bin` and `bl33.bin`, with the same `WifiPrepare.efi`. The list itself is unchanged, and nobody else may fill it in or change it ([why](README.md#the-approved-firmware-list)).
 
 ### Procedure
 
