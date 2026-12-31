@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: MIT */
+/* SPDX-License-Identifier: GPL-2.0-only */
 #ifndef BCM4356_PROTO_H
 #define BCM4356_PROTO_H
 

@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: MIT */
+/* SPDX-License-Identifier: GPL-2.0-only */
 /*
  * Clean-room WDK KMDF + Virtual HID Framework (vhf.sys) multitouch driver
  * for Switch V2 (Iowa / T210b01) STMicroelectronics FTM4 on I2C3 (0x49).

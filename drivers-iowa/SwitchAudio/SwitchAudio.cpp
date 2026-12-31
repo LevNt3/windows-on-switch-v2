@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: MIT */
+/* SPDX-License-Identifier: GPL-2.0-only */
 /*
  * Clean-room WDK PortCls WaveRT audio miniport for Switch V2 (Iowa / T210b01).
  * Drives ADMA ch0 -> AHUB/ADMAIF1/XBAR/I2S1 and Realtek ALC5639 codec (I2C1 0x1C).

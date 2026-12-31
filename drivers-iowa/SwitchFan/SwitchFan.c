@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: MIT */
+/* SPDX-License-Identifier: GPL-2.0-only */
 /*
  * Clean-room WDK KMDF fan driver for Switch V2 (Iowa / T210b01): TMP451 on I2C1 and PWM1.
  * The fan itself is switched on by the firmware (FanDxe). Firmware without fan support gives this driver

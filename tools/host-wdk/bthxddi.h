@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: MIT */
+/* SPDX-License-Identifier: GPL-2.0-only */
 /*
  * The part of a pretend Windows that SwitchBtHci.c needs. As in ntddk.h, from the public documentation only. The list
  * of children does what Microsoft's published framework source does (MIT licence, fxchildlist.cpp): adding a child that

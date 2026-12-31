@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: MIT */
+/* SPDX-License-Identifier: GPL-2.0-only */
 #ifndef JOYCON_NWCP_H
 #define JOYCON_NWCP_H
 

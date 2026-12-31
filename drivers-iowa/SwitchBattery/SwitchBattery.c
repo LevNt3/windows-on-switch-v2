@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: MIT */
+/* SPDX-License-Identifier: GPL-2.0-only */
 /*
  * Clean-room WDK KMDF Battery Class (battc.sys) miniport for Switch V2 (Iowa / T210b01).
  * Reads Maxim MAX17050 fuel gauge on I2C1 (0x36).

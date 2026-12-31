@@ -1,4 +1,4 @@
-# Clean-Room Specification: `SwitchWireless` (`BCM4356A3` BT HCI & Wi-Fi for `Iowa`)
+# Specification: `SwitchWireless` (`BCM4356A3` BT HCI & Wi-Fi for `Iowa`)
 
 **Chip:** Broadcom / Cypress `BCM4356XKUBG` (`BCM4356A3`) Combo Wi-Fi (802.11ac) + Bluetooth 4.1  
 **ACPI Bindings:**
@@ -48,7 +48,7 @@ The firmware tree already has a Windows driver for the same radio on the Switch 
 | Part | Licence | Use |
 |---|---|---|
 | `SwitchWifi/core`, parts of `SwitchWifi/windows` | ISC | may be reused with its notice, also in `drivers-iowa/` |
-| the rest of `SwitchWifi/windows`, `platform/`, the PCIe start-up in `WifiBtApp` | GPL-2.0-only | stays in the firmware tree and is built from there; never copy it into `drivers-iowa/` (MIT) |
+| the rest of `SwitchWifi/windows`, `platform/`, the PCIe start-up in `WifiBtApp` | GPL-2.0-only | built in the firmware tree. Reuse requires [file-level review and attribution](../../CONTRIBUTING.md#licensing) |
 | `brcmfmac4356A3-pcie.bin` and `.txt` (radio firmware and board file) | Broadcom, not free | the user supplies them in `\Windows\System32\drivers\SwitchWOA\`; never commit them |
 
 So Iowa uses that driver as it is, instead of a new one. `SwitchWifiNet` in this folder is an `SDMMC3` scaffold without radio code, on a bus where the radio is not. It is kept only as a compile check.

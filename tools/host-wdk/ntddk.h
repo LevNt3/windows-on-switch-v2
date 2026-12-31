@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: MIT */
+/* SPDX-License-Identifier: GPL-2.0-only */
 /*
  * A pretend Windows kernel, just enough to run SwitchTouchFtm4.c, SwitchBattery.c and, with
  * HOST_RAIL, HOST_UART or HOST_BT defined, SwitchJoyConRail.c, TegraUartSerCx.c or SwitchBtHci.c unchanged on this computer.

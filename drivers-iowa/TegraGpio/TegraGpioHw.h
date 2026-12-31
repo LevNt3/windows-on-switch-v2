@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: MIT
+/* SPDX-License-Identifier: GPL-2.0-only
  * TegraGpioHw.h - Tegra210b01 GPIO registers and the pins Windows may use on Iowa. */
 #ifndef TEGRA_GPIO_HW_H
 #define TEGRA_GPIO_HW_H

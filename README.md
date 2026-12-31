@@ -1,6 +1,6 @@
 # Windows 11 ARM64 on Nintendo Switch V2 (`Iowa` / `T210b01`)
 
-Bare-metal **Windows 11 ARM64** firmware, ACPI tables, clean-room Windows drivers, and media provisioning tools for the **Nintendo Switch V2** (`HAD-001`, mainboard `HAD-CPU-10`, Switchroot codename **Iowa**, NVIDIA Tegra X1+ `T210b01` "Mariko").
+Bare-metal **Windows 11 ARM64** firmware, ACPI tables, Windows drivers, and media provisioning tools for the **Nintendo Switch V2** (`HAD-001`, mainboard `HAD-CPU-10`, Switchroot codename **Iowa**, NVIDIA Tegra X1+ `T210b01` "Mariko").
 
 > **Project Status:** An Iowa test build booted ARM64 WinPE 10.0.22621.1 from a RAM disk on retail hardware. WinPE reported four logical CPUs, 3787 MiB usable RAM and a 720×1280 desktop. A later build also started the USB host controller, and WinPE loaded its root hub driver. The test build blocked UEFI SD writes and hid both SD and eMMC from Windows. Persistent Windows boot and the eight WDK driver projects remain unverified.
 
@@ -26,7 +26,7 @@ Bare-metal **Windows 11 ARM64** firmware, ACPI tables, clean-room Windows driver
 | ACPI 6.x (`MADT`, `GTDT`, `FADT`, `DBG2`, `PPTT`, `DSDT`) | Compiled & disassembled (`iasl -d`) | microSD (`SDM1`) and eMMC (`SDM4`) hidden from Windows, `XHC0` Falcon safety gate, `PWRB` `_DEP { I2C5 }` |
 | Display | WinPE output confirmed | Linear framebuffer at `0xF5A00000`. GPU acceleration unverified. |
 | XUSB | Host controller running in WinPE | `UsbPrepare.efi` switches on MAX77620 LDO1, starts the PLLs and the Falcon, then BL33 unhides `XHC0`. WinPE loaded the inbox USB 3 root hub driver with no error. `UsbPrepare.efi` can also power a device that is plugged in before boot, but this has only run against simulated chips. Real devices and USB3 speed remain unverified. |
-| Clean-Room Drivers ([`drivers-iowa/`](drivers-iowa/)) | All 10 compile and are test-signed; 5 run | `I2C`, `Touch`, `Battery`, `GPIO` and `UART` start in WinPE on the console (`GPIO` has not switched a pin and `UART` has not sent data). `Joy-Con Rails` and `BT HCI` have not run yet. `Wi-Fi` and `Audio` are unfinished. `Joy-Con Rails`, `BT HCI` and `Audio` still have to open their GPIO pins. |
+| Drivers ([`drivers-iowa/`](drivers-iowa/)) | All 10 compile and are test-signed; 5 run | `I2C`, `Touch`, `Battery`, `GPIO` and `UART` start in WinPE on the console (`GPIO` has not switched a pin and `UART` has not sent data). `Joy-Con Rails` and `BT HCI` have not run yet. `Wi-Fi` and `Audio` are unfinished. `Joy-Con Rails`, `BT HCI` and `Audio` still have to open their GPIO pins. |
 | Media Provisioning ([`tools/`](tools/)) | Ready | Offline Windows 11 23H2 ARM64 partition/BCD/SYSTEM scripts for Linux & Windows |
 | Retail Wi-Fi (PCIe) | Simulated only | The Switch Lite's Wi-Fi driver builds, and the firmware part (`-D SWITCH_WIFI_IOWA=TRUE`, off by default) passes in simulation. Not tried on the console: [plan](drivers-iowa/SwitchWireless/SPEC.md#2-wi-fi-pcie) |
 
@@ -38,7 +38,7 @@ Bare-metal **Windows 11 ARM64** firmware, ACPI tables, clean-room Windows driver
 |---|---|
 | [`edk2-switch-iowa/NintendoSwitchPkg/`](edk2-switch-iowa/NintendoSwitchPkg/) | `Iowa` (`T210b01`) EDK2 platform package, ACPI tables, GOP/USB drivers, and `bl31`/`bl33` build scripts |
 | [`edk2-switch-iowa/out/hekate_ipl_iowa.ini`](edk2-switch-iowa/out/hekate_ipl_iowa.ini) | Ready-to-merge `hekate` L4T boot stanza (`UART-A` enabled) |
-| [`drivers-iowa/`](drivers-iowa/) | Clean-room MIT WDK driver templates, `SwitchIowaDrivers.sln`, and ARM64 build/injection scripts ([details](drivers-iowa/README.md)) |
+| [`drivers-iowa/`](drivers-iowa/) | GPL-2.0-only WDK driver templates, `SwitchIowaDrivers.sln`, and ARM64 build/injection scripts ([details](drivers-iowa/README.md)) |
 | [`tools/`](tools/) | Offline Windows 11 23H2 ARM64 deployment scripts (`prepare_win11_23h2_iowa.sh` / `.ps1`) |
 | [`AGENTS.md`](AGENTS.md) | Consolidated hardware/register reference, build commands, and bring-up traps (`CLAUDE.md` / `.cursorrules`) |
 
@@ -103,7 +103,7 @@ python3 NintendoSwitchPkg/Tools/make-bl33.py \
   --map edk2/Build/NintendoSwitch-AARCH64/RELEASE_GCC5/FV/FVMAIN_COMPACT.Fv.map
 ```
 
-### 2. Clean-Room Drivers on Windows (Visual Studio 2022 + Windows 11 WDK ARM64)
+### 2. Drivers on Windows (Visual Studio 2022 + Windows 11 WDK ARM64)
 
 From an Administrator Developer PowerShell prompt:
 
@@ -183,12 +183,15 @@ sld_type=1
 
 ## Contributing
 
-Contributions — especially WDK ARM64 build fixes, `HAD-001` hardware `UART-A` bring-up logs, and `AFI` PCIe0 Wi-Fi support — are welcome. Please read [`CONTRIBUTING.md`](CONTRIBUTING.md) first for hardware constraints and clean-room license rules.
+Contributions — especially WDK ARM64 build fixes, `HAD-001` hardware `UART-A` bring-up logs, and `AFI` PCIe0 Wi-Fi support — are welcome. Please read [`CONTRIBUTING.md`](CONTRIBUTING.md) first for hardware constraints and license rules.
 
 ---
 
 ## License
 
-Original code, clean-room drivers ([`drivers-iowa/`](drivers-iowa/)), provisioning scripts ([`tools/`](tools/)), and documentation in this repository are licensed under the **MIT License** — see [`LICENSE`](LICENSE).
+Copyright (c) 2026 Windows-on-Switch-V2 Contributors
+
+Project-owned code, drivers, tools and documentation are licensed under [GPL-2.0-only](LICENSE). Third-party files retain their own notices and terms.
+Versions previously published under MIT remain available under MIT.
 
 [`edk2-switch-iowa/NintendoSwitchPkg/`](edk2-switch-iowa/NintendoSwitchPkg/) is derived from upstream Switch EDK2 work and remains under the **GNU General Public License v2.0** (see [`edk2-switch-iowa/NintendoSwitchPkg/LICENSE`](edk2-switch-iowa/NintendoSwitchPkg/LICENSE)). Externally cloned `edk2` and `atf` trees follow their respective upstream licenses.

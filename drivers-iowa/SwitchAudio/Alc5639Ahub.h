@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: MIT */
+/* SPDX-License-Identifier: GPL-2.0-only */
 #ifndef ALC5639_AHUB_H
 #define ALC5639_AHUB_H
 

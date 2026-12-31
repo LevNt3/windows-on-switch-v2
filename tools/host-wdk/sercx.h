@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: MIT */
+/* SPDX-License-Identifier: GPL-2.0-only */
 /*
  * The part of a pretend Windows that a SerCx2 serial port driver needs, for TegraUartSerCx.c. As in ntddk.h, from the
  * public documentation only. The test has the registers behind host_rd() and host_wr() and plays SerCx2 itself.

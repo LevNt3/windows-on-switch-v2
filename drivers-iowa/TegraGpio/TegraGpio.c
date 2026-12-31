@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: MIT
+/* SPDX-License-Identifier: GPL-2.0-only
  * TegraGpio.c - GpioClx driver for the Tegra210b01 GPIO controller (Iowa).
  * It refuses every pin that is not listed in TegraGpioHw.h. */
 #include <ntddk.h>

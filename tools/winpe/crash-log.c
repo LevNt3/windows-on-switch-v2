@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: MIT */
+/* SPDX-License-Identifier: GPL-2.0-only */
 // Test tool: puts test output and the drivers behind a Windows crash into the RAM log that the
 // unattended-test firmware saves on restart. It writes only to that reserved RAM.
 // Build with drivers-iowa/build_drivers_linux.sh IowaCrashLog, start it with "log start" (log.c).
