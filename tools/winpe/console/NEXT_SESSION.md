@@ -8,6 +8,16 @@
 
 On 31 December 2026 the owner approved the three unattended runs below, including PS7 as a fan tachometer input and both Joy-Con rail switches. Bluetooth, a speaker test and any Wi-Fi wake pin change are excluded. Firmware checksum approval and a console turn are still required.
 
+## Console results, 31 December 2026
+
+Both runs ended at the 180 s limit, returned automatically to Atmosphère and finished with verified originals, no staged WIM and HOME connected. No repeat attempts. Run 3 remains on hold.
+
+- **Run 1, `fbf29b4`, passed.** Startup tachometer estimate 6,550 RPM at duty 102 assuming two pulses per revolution. SoC and board both 34 °C with subsequent duty 0. Both queries read the same stored startup estimate. Six battery readings at 4,201–4,205 mV. Windows enumerated the touchscreen and accepted finger mode. No physical touch was tested.
+- **Run 2, `94e761c`, incomplete.** Startup 6,580 RPM at duty 102 and 34 °C. The later SoC reading of 33 °C proves the driver polled again. Board 34 °C and duty 0. Only the second registry query produced output. The first preceded UART loading, after a nominal four-second wait compared with five seconds plus a device query in run 1. Neither log timestamps individual queries. Capture reached the last step. Early query or lost output remains possible. Continuous polling through reset is unproven.
+- Both UARTs and both rail drivers started. Neither side published a valid report count or battery field. Successful power requests do not measure rail voltage. No attachment reading or handshake trace was recorded.
+
+## Procedure
+
 Build run 1 with `python3 tools/winpe/make_regression.py --fan`. Use the resulting `run1.wim` under `$IOWA_WDK/session/<commit>` as `gpio.wim` on the card. Check the captured log against `run1.txt` with `check_log.py`. Firmware uses `SWITCH_FAN_DUTY=102` and `SWITCH_FAN_TACH=TRUE`. Windows records the startup RPM at that duty, the SoC temperature and subsequent temperature-controlled duty. **Stop if RPM is missing, the fan fails to turn or the temperatures look wrong.** A lost tachometer signal is indistinguishable from a stalled fan.
 
 Build run 2 with `python3 tools/winpe/make_regression.py --joycon`. Use the same firmware pair as run 1. Check `run2.txt` against the log with `check_log.py`. Each side must have an increasing report count and raw battery data in both snapshots. Missing or silent controllers produce no reports. UART-D is purposefully refused by this test driver.
