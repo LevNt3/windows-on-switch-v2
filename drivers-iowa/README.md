@@ -1,6 +1,6 @@
-# Switch V2 (`Iowa` / `HAD-001` / `T210b01`) Clean-Room KMDF/WDM Drivers
+# Switch V2 (`Iowa` / `HAD-001` / `T210b01`) KMDF/WDM Drivers
 
-Clean-room MIT-licensed Windows Driver Kit (WDK) driver scaffolds and VS 2022 / MSBuild ARM64 packaging scripts for bare-metal **Windows 11 23H2 ARM64 (Build 22631)** on Nintendo Switch V2 (`Iowa` / `T210b01`).
+GPL-2.0-only Windows Driver Kit (WDK) driver scaffolds and VS 2022 / MSBuild ARM64 packaging scripts for bare-metal **Windows 11 23H2 ARM64 (Build 22631)** on Nintendo Switch V2 (`Iowa` / `T210b01`).
 
 > **Build Scope Note:** `build_drivers_linux.sh` compiles and test-signs all 10 drivers on Linux (Zig plus the headers and libraries of the Microsoft WDK/SDK NuGet packages, see the top of the script). It also makes a signed `.cat` for each (`make_cat.py`) and `out/ARM64/SwitchIowaTestSign.cer`. `TegraI2cSpb`, `SwitchTouchFtm4`, `SwitchBattery`, `TegraGpio` (no pin used) and `TegraUartSerCx` (no data sent) have run on `HAD-001`, in WinPE with `drvload`. The other five have only been compiled, and no driver has run in an installed Windows. `SwitchWifiNet` has no radio code and `SwitchAudio` makes no sound yet, so do not install them. The Joy-Con, Bluetooth and audio drivers also need `TegraGpio`; the audio driver still has to open its pins. The Visual Studio build below is untested. `tools/winpe/touch-keys.c` starts the I2C and touch drivers in WinPE without catalogs and shows an on-screen keyboard; `tools/winpe/battery-info.c` prints what Windows gets from `SwitchBattery`.
 
@@ -23,7 +23,7 @@ Clean-room MIT-licensed Windows Driver Kit (WDK) driver scaffolds and VS 2022 / 
 
 ## Provenance & License Hygiene
 
-All hardware specifications (`SPEC.md`), headers, and driver templates in `drivers-iowa/` were authored cleanly under the MIT license from register-level hardware references (`refs/hekate/bdk/`, Tegra210 TRM maps, and ACPI/DT documentation), maintaining a strict clean-room boundary from `GPL-2.0` upstream Windows driver repositories (`refs/steck0714-Windows-for-Switch-Drivers`, `refs/hayato41200-Windows-for-Switch-Drivers`, and `refs/winx/Drivers/`) and guarding against Erista (`T210` `PCC4` VBUS / `0x1B` `MAX77621`) and Lite (`Hoag` 5.5" touch) assumptions.
+The Iowa drivers use [GPL-2.0-only](LICENSE). Apply the [file-by-file import rules](../CONTRIBUTING.md#licensing) and preserve third-party notices. Check all hardware assumptions against Iowa.
 
 ## Building & Offline Injection (Windows 10/11 WDK ARM64 Host)
 

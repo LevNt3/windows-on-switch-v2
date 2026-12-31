@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: MIT */
+/* SPDX-License-Identifier: GPL-2.0-only */
 #ifndef TEGRA_UART_HW_H
 #define TEGRA_UART_HW_H
 

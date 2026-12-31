@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: MIT */
+/* SPDX-License-Identifier: GPL-2.0-only */
 /*
  * Clean-room WDK KMDF + SpbCx controller driver for NVIDIA Tegra X1+ (T210b01 / Iowa)
  * Target ACPI instances: I2C1 (0x7000C000), I2C3 (0x7000C500), I2C5 (0x7000D000).

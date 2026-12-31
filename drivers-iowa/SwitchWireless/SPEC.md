@@ -1,4 +1,6 @@
-# Clean-Room Specification: `SwitchWireless` (`BCM4356A3` BT HCI & Wi-Fi for `Iowa`)
+# Specification: `SwitchWireless` (`BCM4356A3` BT HCI & Wi-Fi for `Iowa`)
+
+Project code uses GPL-2.0-only. Follow the [file-level import rules](../../CONTRIBUTING.md#licensing).
 
 **Chip:** Broadcom / Cypress `BCM4356XKUBG` (`BCM4356A3`) Combo Wi-Fi (802.11ac) + Bluetooth 4.1  
 **ACPI Bindings:**
@@ -34,4 +36,4 @@
 
 - **Critical `T210b01` Retail Hardware Distinction:**
   - `SDM3` (`SDMMC3` @ `0x700B0400`, GSIV `51`) exposes standard SDHCI/SDIO register semantics and `CMD5`/`CMD52`/`CMD53` windows; however, Switchboot/WinX probes (`WifiBt.c:1089`) show **retail Switch units wire `BCM4356A3` WLAN to Tegra PCIe Root Port 0 (`AFI` `0x01003000`, `pcie-0`, SPI `98` / GSIV `130`)** rather than `SDMMC3`, and `T210b01` powers PCIe via `MAX77620` `LDO1 = 1.0 V` (`0xC8`, preserving `SD3 = 1.8 V`) with `PH0` acting as `RF_DISABLE`.
-- `SwitchWifiNet` implements a **clean-room `NetAdapterCx` 2.x KMDF Ethernet/802.11 adapter scaffold** (`NetDeviceInitConfig`, `NetAdapterCreate`, TX/RX packet queue advance) that extracts `SDMMC3` MMIO + `PH0`/`PH1`/`PH2` GPIOs (or switches via transport abstraction onto `AFI` PCIe0 `msgbuf` rings when `WFI0` firmware handoff is enabled).
+- `SwitchWifiNet` implements a **`NetAdapterCx` 2.x KMDF Ethernet/802.11 adapter scaffold** (`NetDeviceInitConfig`, `NetAdapterCreate`, TX/RX packet queue advance) that extracts `SDMMC3` MMIO + `PH0`/`PH1`/`PH2` GPIOs (or switches via transport abstraction onto `AFI` PCIe0 `msgbuf` rings when `WFI0` firmware handoff is enabled).

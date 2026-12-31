@@ -15,9 +15,11 @@ Thanks for helping bring bare-metal **Windows 11 ARM64** to the Nintendo Switch 
 
 ---
 
-## Clean-Room & License Hygiene
+## Licensing
 
-- **MIT Clean-Room Boundary (`drivers-iowa/`, `tools/`, docs):** All files under [`drivers-iowa/`](drivers-iowa/) are **MIT-licensed** and must be authored cleanly from register-level hardware references (Tegra210 TRM, ACPI specifications, and register maps). **Never** copy code verbatim from GPL-2.0 driver repositories into `drivers-iowa/`.
+- Project code, drivers, tools and docs use **GPL-2.0-only**. Check each external file, including its headers and applicable directory notices, before copying or adapting it. Keep `refs/` read-only.
+- Accept GPL-2.0-only, GPL-2.0-or-later (under version 2), MIT, BSD-2-Clause, BSD-3-Clause, BSD-2-Clause-Patent and ISC. Preserve copyright, license and attribution notices. Record the repository URL, exact commit, source and destination files, license, changes and date in `NOTICE.md`.
+- Exclude GPL-3.0-only, GPL-3.0-or-later, Apache-2.0, MS-PL, unlicensed, proprietary or leaked code. Leave out uncertain or unlisted terms and flag them for review.
 - **Firmware Package (`edk2-switch-iowa/NintendoSwitchPkg/`):** Retains its upstream **GPL-2.0** license (`edk2-switch-iowa/NintendoSwitchPkg/LICENSE`). Keep license headers intact.
 - **No Proprietary Firmware or OS Binaries:** Never commit console-extracted or copyrighted blobs (`tegra210b01_xusb_firmware`, `BCM4356A3.hcd`, `bpmpfw_b01.bin`, `mtc_tbl_b01.bin`, Windows WIMs, or signed vendor drivers).
 
@@ -37,7 +39,7 @@ Run the checks relevant to the files you touched:
   ```
 - If you edited ASL/ACPI tables, confirm clean disassembly with `iasl -d` on the built `Dsdt.aml`.
 
-### Clean-Room Drivers (`drivers-iowa/`)
+### Drivers (`drivers-iowa/`)
 - **Linux header syntax check (C11, warnings as errors):**
   ```bash
   gcc -std=c11 -Wall -Wextra -Werror -Idrivers-iowa -fsyntax-only \

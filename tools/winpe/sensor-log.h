@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: MIT */
+/* SPDX-License-Identifier: GPL-2.0-only */
 // Test tool, part of crash-log.c: logs the temperature sensor (TMP451).
 // It must not change any power, clock or pin setting: every transfer goes to the sensor.
 #ifndef SENSOR_LOG_H

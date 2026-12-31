@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: MIT */
+/* SPDX-License-Identifier: GPL-2.0-only */
 /*
  * Clean-room WDK KMDF + SerCx2 controller driver for NVIDIA Tegra210b01 (Iowa)
  * APB/HSUART controllers: UART-B (0x70006040), UART-C (0x70006200), UART-D (0x70006300).

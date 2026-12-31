@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: MIT */
+/* SPDX-License-Identifier: GPL-2.0-only */
 /*
  * Clean-room WDK KMDF SerialHCI / BTHX transport driver for BCM4356A3 Bluetooth
  * over Tegra UART-D (UAR4 SerCx2) + .hcd firmware loader (Switch V2 / Iowa).

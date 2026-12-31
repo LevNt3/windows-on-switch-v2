@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: MIT */
+/* SPDX-License-Identifier: GPL-2.0-only */
 /*
  * Clean-room WDK KMDF + NetAdapterCx 2.x Wi-Fi adapter scaffold for Switch V2 (Iowa / T210b01).
  * It only builds: there is no radio code, so the adapter always reports "disconnected". Do not install it.

@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: MIT */
+/* SPDX-License-Identifier: GPL-2.0-only */
 #ifndef TEGRA_I2C_HW_H
 #define TEGRA_I2C_HW_H
 

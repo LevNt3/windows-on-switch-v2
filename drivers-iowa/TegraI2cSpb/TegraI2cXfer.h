@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: MIT */
+/* SPDX-License-Identifier: GPL-2.0-only */
 /*
  * Polled I2C transfers, shared with the test tool tools/winpe/sensor-log.h and tools/test_drivers.c.
  * The includer defines TEGRA_I2C_CONTROLLER with a Regs member.

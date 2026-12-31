@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: MIT */
+/* SPDX-License-Identifier: GPL-2.0-only */
 /*
  * Clean-room WDK KMDF + Virtual HID Framework (vhf.sys) Joy-Con Rail NWCP driver
  * for Switch V2 (Iowa / T210b01). Supports Left rail (UART-C) & Right rail (UART-B).
