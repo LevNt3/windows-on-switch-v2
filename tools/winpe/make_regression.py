@@ -6,6 +6,7 @@
 
 With --fan build only run1.wim (fan, battery, touch) under $IOWA_WDK/session/<commit>.
 With --joycon build run6.wim (fan and both Joy-Cons, no Bluetooth; run 2 used an older one).
+With --buttons build run7.wim (the same drivers, and a screen that asks for one Joy-Con button at a time).
 With --silent build run3.wim (fan and silent audio, Wi-Fi starts in UEFI).
 With --both build run4.wim (the same, then silent audio; uses the firmware of run 3).
 The default images contain only drivers that have already run on the console. IOWA_WDK is the folder that
@@ -226,7 +227,7 @@ def main(mode=None):
     commit = run("git", "-C", HERE, "rev-parse", "--short=7", "HEAD").strip()
     if run("git", "-C", HERE, "status", "--porcelain", "--", ":/", ":(top,exclude)graphify-out"):  # the daily graph update
         commit += "-dirty"
-    suffix = {"--joycon": "-rails", "--silent": "-silent", "--both": "-both"}.get(mode, "")
+    suffix = {"--joycon": "-rails", "--buttons": "-buttons", "--silent": "-silent", "--both": "-both"}.get(mode, "")
     done = KIT / ("session" if mode else "regress") / (commit + suffix)
     out = done.with_name(commit + ".partial")
     if done.exists():
@@ -239,15 +240,18 @@ def main(mode=None):
     if mode:
         packages += ["SwitchFan", "TegraGpio"]
         name = "run1"
-    if mode in ("--joycon", "--silent", "--both"):
+    if mode in ("--joycon", "--buttons", "--silent", "--both"):
         programs = {"log.exe": TOOLS["log.exe"]}
         packages = ["TegraI2cSpb", "SwitchFan", "TegraGpio"]
-        name, script = {"--joycon": ("run6", "rails.cmd"), "--silent": ("run3", "silent.cmd"), "--both": ("run4", "rails.cmd")}[mode]
+        name, script = {"--joycon": ("run6", "rails.cmd"), "--buttons": ("run7", "buttons.cmd"),
+                        "--silent": ("run3", "silent.cmd"), "--both": ("run4", "rails.cmd")}[mode]
         if mode != "--silent":
             packages[1:2] = ["SwitchBattery", "SwitchFanWinPE"]
             packages += ["TegraUartSerCxWinPE", "SwitchJoyConRailWinPE"]
             programs["battery-info.exe"] = TOOLS["battery-info.exe"]
-        if mode != "--joycon":
+        if mode == "--buttons":
+            programs["buttons.exe"] = TOOLS["touch-keys.exe"]
+        if mode in ("--silent", "--both"):
             packages.append("SwitchAudioWinPE")
     run(DRIVERS / "build_drivers_linux.sh", *packages, "IowaCrashLog", *([] if mode else ["IowaSensorLog"]))
     (out / "tools").mkdir()
@@ -281,4 +285,4 @@ def main(mode=None):
 
 
 if __name__ == "__main__":
-    sys.exit(main(*sys.argv[1:]) if sys.argv[1:] in ([], ["--fan"], ["--joycon"], ["--silent"], ["--both"]) else __doc__)
+    sys.exit(main(*sys.argv[1:]) if sys.argv[1:] in ([], ["--fan"], ["--joycon"], ["--buttons"], ["--silent"], ["--both"]) else __doc__)

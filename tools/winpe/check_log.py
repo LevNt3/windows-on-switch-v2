@@ -116,6 +116,21 @@ def temperature(log):
     yield "sensor settings put back", bool(re.search(r"sensor: settings are as found again\s*\Z", log))
 
 
+def buttons(log):
+    asked = re.findall(r'\("(\w+)", "([^"]+)"', (pathlib.Path(__file__).parent / "buttons.h").read_text())
+    prompts = [f"{side}, {what}" for side, what in asked]
+    found = {name: (driver, int(pad), rest) for name, driver, pad, rest in
+             re.findall(r"^button (.+?): driver (yes|no), gamepad (\d), (.*)$", log, re.M)}
+    yield f"all {len(prompts)} buttons and stick directions were asked for", list(found) == prompts
+    bad = [f"{name} ({rest})" for name, (driver, _, rest) in found.items() if driver == "no"]
+    yield f"each arrived from the driver{', but not ' if bad else ''}{'; '.join(bad)}", bool(found) and not bad
+    pads = {side: {pad for name, (_, pad, _) in found.items() if name.startswith(side)} for side in ("Left", "Right")}
+    yield f"each arrived in a program, one gamepad per side {pads}", all(
+        len(p) == 1 for p in pads.values()) and {1, 2} == pads["Left"] | pads["Right"]
+    rates = [int(r) for r in re.findall(r"^rate \w+: (\d+) reports", log, re.M)]
+    yield f"at least 50 reports per second and side {rates}", len(rates) == 2 and min(rates) >= 50
+
+
 def judge(log, version=None):
     name = re.search(r"^\[1\] (battery|regression|temperature|rails|silent) test", log, re.M)
     if not name:
@@ -157,6 +172,8 @@ def judge(log, version=None):
             if both:
                 after = readings("Reports", later)
                 checks.append((f"{side} still reports after audio was loaded {after}", bool(counts and after) and after[-1] > counts[-1]))
+        if re.search(r"^build \S+ run7 ", log, re.M):
+            checks += buttons(log)
     elif name == "temperature":
         checks += temperature(log)
     elif name != "silent":
@@ -227,6 +244,15 @@ def self_check():
     assert failed(run4.replace("Started", "Problem")) == ["silent audio driver started"]
     assert all("Left" in name for name in failed(run4.replace("LeftReports", "Missing"))) and failed(run4.replace("LeftReports", "Missing"))
     assert failed(run4.replace("0x80", "0x60")) == [f"{side} still reports after audio was loaded [96]" for side in ("Left", "Right")]
+    asked = re.findall(r'\("(\w+)", "([^"]+)"', (data.parent / "buttons.h").read_text())
+    pressed = "build abc run7 \n" + rails + "".join(
+        f"button {side}, {what}: driver yes, gamepad {2 if side == 'Left' else 1}, seen 0200, stick 0 0, after 1.0 s\n" for side, what in asked
+    ) + "rate Left: 61 reports per second\nrate Right: 60 reports per second\n"
+    assert len(asked) == 26 and not failed(pressed), failed(pressed)
+    assert failed(change(pressed, "ZL: driver yes", "ZL: driver no"))[0].startswith("each arrived from the driver, but not Left, ZL (")
+    assert len(failed(change(pressed, "ZL: driver yes, gamepad 2", "ZL: driver yes, gamepad 0"))) == 1
+    assert len(failed(change(pressed, "gamepad 2", "gamepad 1"))) == 1 == len(failed(change(pressed, "Left: 61", "Left: 27")))
+    assert failed(change(pressed, "button Right, HOME", "x"))[0].startswith("all 26") and len(failed(pressed[:pressed.index("button")])) == 4
     fan = good.replace(" regress ", " run1 ") + "IOWA0401\\0\nStatus: Started\n"
     assert failed(fan)
     fan += "SWOA0101\\0\nStatus: Started\n"

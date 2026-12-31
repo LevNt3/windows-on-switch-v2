@@ -369,6 +369,9 @@ static VOID JcSubmit(PJC_RAIL_DEVICE Dev)
     xfer.reportBufferLen = sizeof(Dev->Report);
     xfer.reportId        = NWCP_GAMEPAD_REPORT_ID;
     (VOID)VhfReadReportSubmit(Dev->VhfHandle, &xfer);
+#ifdef IOWA_RAIL_TEST
+    JC_LOG_BYTES(Dev, L"Report", &Dev->Report, sizeof(Dev->Report)); /* for tools/winpe/buttons.c */
+#endif
 }
 
 /* Without a Joy-Con nothing is pressed. Windows would keep the last report, with whatever was held when it was pulled off. */

@@ -62,7 +62,7 @@ static __attribute__((unused)) ULONG host_registry;
 #define REG_BINARY 3
 #define REG_DWORD 4
 #define RtlCreateRegistryKey(where, key) ((void)(key), STATUS_SUCCESS)
-#define RtlWriteRegistryValue(where, key, name, type, data, bytes) ((void)(name), memcpy(&host_registry, data, min(bytes, sizeof host_registry)), STATUS_SUCCESS)
+#define RtlWriteRegistryValue(where, key, name, type, data, bytes) ((void)(name), (type) == REG_DWORD ? memcpy(&host_registry, data, min(bytes, sizeof host_registry)) : 0, STATUS_SUCCESS)
 
 /* Driver and device */
 typedef NTSTATUS DRIVER_INITIALIZE(PDRIVER_OBJECT, PUNICODE_STRING);

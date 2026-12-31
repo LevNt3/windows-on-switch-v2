@@ -40,6 +40,7 @@ static WCHAR *host_match(WCHAR *ids, const WCHAR *pattern) {
 }
 #define wcsstr host_match
 #include "../drivers-iowa/SwitchJoyConRail/SwitchJoyConRail.c"
+#include "winpe/buttons.h"
 
 // The Joy-Con. Without 5 V, off the rail, or after 2 s without a packet (Hekate's joycon.c names that time), it starts over.
 // After the change to 3 Mbaud it misses "deaf" packets, or all of them; it takes the HID commands at 1 Mbaud too.
@@ -288,6 +289,37 @@ static void rate(int side) {
     CHECK(rate > 60 && !torn && host_context.Rejected == rejected);
 }
 
+// Every prompt of the button test: pressed on the Joy-Con, it must be the one that arrives, and no other. The bits here are
+// those of Hekate's joycon.h, so this also tests the mapping. A stick that is up gives a higher number there.
+static void all_buttons(void) {
+    static const struct { const char *name; int left, right; } bits[] = {
+        { "Arrow DOWN", 16, 0 }, { "Arrow UP", 17, 0 }, { "Arrow RIGHT", 18, 0 }, { "Arrow LEFT", 19, 0 }, { "L", 22, 0 }, { "ZL", 23, 0 },
+        { "MINUS", 8, 0 }, { "CAPTURE", 13, 0 }, { "Click the STICK", 11, 10 }, { "Y", 0, 0 }, { "X", 0, 1 }, { "B", 0, 2 }, { "A", 0, 3 },
+        { "R", 0, 6 }, { "ZR", 0, 7 }, { "PLUS", 0, 9 }, { "HOME", 0, 12 },
+    };
+    for (int i = 0; i < PROMPTS; i++) {
+        const PROMPT *p = &prompts[i];
+        int left = p->side[0] == 'L', found = !p->buttons;
+        fresh(left ? NWCP_SIDE_LEFT : NWCP_SIDE_RIGHT); polls(2);
+        for (int k = 0; k < PROMPTS; k++) CHECK(!prompt_done(&prompts[k], win.r.Buttons, 0, 0));
+        for (int b = 0; b < (int)(sizeof bits / sizeof *bits); b++) if (!strcmp(bits[b].name, p->name)) {
+            pad.buttons = 1u << (left ? bits[b].left : bits[b].right); found = 1;
+        }
+        CHECK(found);
+        if (strstr(p->name, "Stick UP")) pad.y = 3100;
+        if (strstr(p->name, "Stick DOWN")) pad.y = 1000;
+        if (strstr(p->name, "Stick LEFT")) pad.x = 1000;
+        if (strstr(p->name, "Stick RIGHT")) pad.x = 3100;
+        polls(1);
+        for (int k = 0; k < PROMPTS; k++) if (prompts[k].side[0] == p->side[0])
+            CHECK(prompt_done(&prompts[k], win.r.Buttons, left ? win.r.LeftX : win.r.RightX, left ? win.r.LeftY : win.r.RightY) == (k == i));
+    }
+    // Nobody presses anything: the whole test still ends in time, and no prompt is shorter than its share.
+    double left = 60;
+    for (int i = 0; i < PROMPTS; i++) { double t = prompt_time(left, PROMPTS - i); CHECK(t > 2.3 && t <= 5); left -= t; }
+    CHECK(left > -0.001);
+}
+
 // Answers get lost, damaged, cut short and late while buttons change and the Joy-Con is pulled off and put back.
 static void random_rounds(void) {
     for (int round = 0; round < 200; round++) {
@@ -314,7 +346,7 @@ static void random_rounds(void) {
 }
 
 int main(void) {
-    run(NWCP_SIDE_LEFT); run(NWCP_SIDE_RIGHT); rate(NWCP_SIDE_LEFT); rate(NWCP_SIDE_RIGHT); random_rounds();
+    run(NWCP_SIDE_LEFT); run(NWCP_SIDE_RIGHT); rate(NWCP_SIDE_LEFT); rate(NWCP_SIDE_RIGHT); all_buttons(); random_rounds();
     printf("Joy-Con driver: %s\n", bad ? "FAILED" : "PASS");
     return bad != 0;
 }
