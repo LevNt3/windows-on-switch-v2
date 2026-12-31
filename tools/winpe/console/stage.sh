@@ -77,7 +77,8 @@ if [ "$ok" != 1 ]; then
     finish FAILED 1 "/sources/$N could not be copied and verified"
 fi
 if [ -f "$W/wifi.efi" ]; then
-    # push creates a new file and refuses to replace an existing one.
+    # push creates a new file, but no folder, and refuses to replace an existing one.
+    has_entry /SwitchWOA Wifi || nx mkdir "${wifi%/*}"
     nx push "$W/wifi.efi" "$wifi" && verify_wifi_on_card ||
         finish FAILED 1 "could not stage and verify $wifi"
 fi

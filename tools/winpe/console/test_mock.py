@@ -76,7 +76,7 @@ def lost():
     fail("disconnected", "No such device (it may have been disconnected)")
 
 # Only the calls that both versions understand.
-usage = {"status": [], "input": ["HOME"], "unlock": ["--yes", "--wait"], "screenshot": [None], "ls": [None], "push": [None] * 2,
+usage = {"status": [], "input": ["HOME"], "unlock": ["--yes", "--wait"], "screenshot": [None], "ls": [None], "push": [None] * 2, "mkdir": [None],
          "pull": [None] * 2, "replace": ["--yes", None, None], "rm": ["--yes", None], "reboot": ["--yes", None]}.get(cmd)
 if usage is None or len(usage) != len(args) - 1 or any(want not in (None, got) for want, got in zip(usage, args[1:])):
     fail("usage", "unknown command or missing arguments")
@@ -170,6 +170,8 @@ if cmd == "push":
         fail("not found", "No such file or directory (os error 2)")
     if dst.exists():
         fail("refused", "SD destination already exists")
+    if not dst.parent.is_dir():  # the real one creates no folders
+        fail("not found", "SD path not found")
     if cfg.get("hang_push"):
         dst.write_bytes(b"PARTIAL_INTERRUPTED")
         save()
@@ -180,8 +182,11 @@ if cmd == "push":
         cfg["fail_push_count"] = fails - 1
         dst.write_bytes(b"PARTIAL_DATA")
         fail("general", "file size or SHA-256 mismatch")
-    dst.parent.mkdir(parents=True, exist_ok=True)
     dst.write_bytes(src.read_bytes())
+    save(); sys.exit(0)
+
+if cmd == "mkdir":
+    rp(args[1]).mkdir()
     save(); sys.exit(0)
 
 if cmd == "replace":
@@ -1059,6 +1064,7 @@ def wifi(cli):
         checker.write_text(checker.read_text().replace(check_wifi.REVIEWED, sha(app)))
         path = home / "WifiPrepare.efi"
         remote = sd / "SwitchWOA/Wifi/WifiPrepare.efi"
+        (sd / "SwitchWOA").mkdir()  # like the real card: without the folder Wifi
         fw = pretend_firmware(table=b"WSTA")
         (home / "fw/bl33.bin").write_bytes(fw)
         (home / "approved.txt").write_text(f"{sha(b'TEST_BL31')}  bl31.bin\n{sha(fw)}  bl33.bin\n")
