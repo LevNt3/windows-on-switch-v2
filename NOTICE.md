@@ -13,4 +13,4 @@ Treat the entire nested `edk2-switch-iowa/NintendoSwitchPkg/winx-display/winx-di
 - **Source:** https://github.com/CTCaer/hekate, commit `8e1392df4569ac501a115867056b13c361429e9e`, `bdk/input/joycon.c`, `bdk/soc/uart.c`
 - **License:** GPL-2.0-only. Copyright (c) 2018 naehrwert, copyright (c) 2019-2026 CTCaer
 - **Used in:** `drivers-iowa/SwitchJoyConRail/SwitchJoyConRail.c`, `drivers-iowa/SwitchJoyConRail/JoyConNwcp.h`
-- **Changes, 2026-12-31:** wake packet, receive buffer clearing, waits, retries and the RTS window rewritten for a Windows serial target
+- **Changes, 2026-12-31:** wake packet, receive buffer clearing and retries rewritten for a Windows serial target

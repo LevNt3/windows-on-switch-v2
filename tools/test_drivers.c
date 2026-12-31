@@ -48,7 +48,7 @@ static void uart(void) {
     assert(!TegraUartCarFromPhys(0x70006000));
     assert(b->Source == 0x17C && b->Bit == 1u << 7 && c->Source == 0x1A0 && c->Bit == 1u << 23);
     assert(d->Source == 0x1C0 && d->Bit == 1u << 1 && d->EnableSet == 0x330 && d->ResetClear == 0x314);
-    assert(b->Invert == 2 && c->Invert == 2 && !d->Invert);
+    assert(b->Invert == 10 && c->Invert == 10 && !d->Invert);
     assert(TegraUartClockSource(115200, &div) == 0 && div == 221);
     // PLLP * 2 / (N + 2) / 16 / divisor must be exactly the baud rate.
     u32_t src = TegraUartClockSource(1000000, &div);

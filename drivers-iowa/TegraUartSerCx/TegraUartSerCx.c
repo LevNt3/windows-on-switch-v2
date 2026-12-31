@@ -205,9 +205,8 @@ NTSTATUS TegraUartEvtControl(
         status = WdfRequestRetrieveInputBuffer(Request, sizeof(SERIAL_HANDFLOW), &buf, NULL);
         if (!NT_SUCCESS(status)) break;
         hf = (PSERIAL_HANDFLOW)buf;
-        if ((hf->ControlHandShake & SERIAL_CTS_HANDSHAKE) &&
-            ((hf->FlowReplace & SERIAL_RTS_MASK) == SERIAL_RTS_HANDSHAKE)) {
-            newMcr = UART_MCR_HW_FLOW;
+        if ((hf->FlowReplace & SERIAL_RTS_MASK) == SERIAL_RTS_HANDSHAKE) {
+            newMcr = (hf->ControlHandShake & SERIAL_CTS_HANDSHAKE) ? UART_MCR_HW_FLOW : UART_MCR_RTS_EN;
         }
         WdfSpinLockAcquire(Dev->RegLock);
         Dev->ModemControl = newMcr;

@@ -159,7 +159,7 @@ static void fresh(ULONG base, int on) {
 static void settings(ULONG base) {
     static const ULONG rates[] = { 9600, 115200, 921600, 1000000, 3000000 };
     fresh(base, 0); fresh(base, 1);
-    CHECK(port.invert == (base == TEGRA_UARTD_PHYS_BASE ? 0 : TEGRA_UART_INVERT_TXD)); // TXD of the Joy-Con rails only
+    CHECK(port.invert == (base == TEGRA_UARTD_PHYS_BASE ? 0 : TEGRA_UART_INVERT_TXD | TEGRA_UART_INVERT_RTS)); // the Joy-Con rails only
     CHECK(baud() > 115200 * 0.98 && baud() < 115200 * 1.02 && port.lcr == UART_LCR_WLS_8);
     for (int i = 0; i < 5; i++) {
         CHECK(speed(rates[i]) == STATUS_SUCCESS && baud() > rates[i] * 0.98 && baud() < rates[i] * 1.02);
@@ -175,6 +175,8 @@ static void settings(ULONG base) {
     host_sleep(); port.enabled = 0; port.in_reset = 1; port.dll = port.lcr = port.mcr = port.source = 0;
     CHECK(host_resume() == STATUS_SUCCESS && baud() > 2.9e6 && port.mcr == UART_MCR_HW_FLOW && port.lcr & UART_LCR_STOP2);
     CHECK(control(IOCTL_SERIAL_SET_HANDFLOW, &off, sizeof off) == STATUS_SUCCESS && port.mcr == UART_MCR_RTS);
+    on.ControlHandShake = 0; // the Joy-Con rails: RTS alone, kept when the speed changes
+    CHECK(control(IOCTL_SERIAL_SET_HANDFLOW, &on, sizeof on) == STATUS_SUCCESS && speed(3000000) == STATUS_SUCCESS && port.mcr == UART_MCR_RTS_EN);
 }
 
 static void data(ULONG base) {

@@ -224,7 +224,10 @@ static inline void WdfObjectDelete(WDFIOTARGET t) { host_path(t); *(int *)t = 0;
 #define WdfIoTargetSendWriteSynchronously(t, r, in, off, opt, done) (assert(host_path(t) == 7), host_write((in)->Buffer, (in)->Bytes))
 #define WdfIoTargetSendReadSynchronously(t, r, out, off, opt, done) (assert(host_path(t) == 7), host_read((out)->Buffer, (out)->Bytes, done))
 enum { IOCTL_GPIO_WRITE_PINS = 1, IOCTL_SERIAL_SET_BAUD_RATE, IOCTL_SERIAL_PURGE, IOCTL_SERIAL_SET_TIMEOUTS, IOCTL_SERIAL_SET_RTS, IOCTL_SERIAL_CLR_RTS,
-       IOCTL_SERIAL_GET_COMMSTATUS, IOCTL_SERIAL_GET_MODEMSTATUS, IOCTL_SERIAL_SET_MODEM_CONTROL };
+       IOCTL_SERIAL_GET_COMMSTATUS, IOCTL_SERIAL_GET_MODEMSTATUS, IOCTL_SERIAL_SET_MODEM_CONTROL, IOCTL_SERIAL_SET_HANDFLOW };
+typedef struct { ULONG ControlHandShake, FlowReplace; LONG XonLimit, XoffLimit; } SERIAL_HANDFLOW;
+#define SERIAL_CTS_HANDSHAKE 8u
+#define SERIAL_RTS_HANDSHAKE 0x80u
 #define SERIAL_PURGE_RXCLEAR 8u
 typedef struct { ULONG BaudRate; } SERIAL_BAUD_RATE;
 typedef struct { ULONG ReadIntervalTimeout, ReadTotalTimeoutMultiplier, ReadTotalTimeoutConstant,

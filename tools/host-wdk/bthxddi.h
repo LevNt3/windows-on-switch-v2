@@ -27,11 +27,7 @@ typedef int KEVENT, WDFCHILDLIST;
 #define STATUS_INSUFFICIENT_RESOURCES   ((NTSTATUS)0xC000009Au)
 #define STATUS_CANCELLED                ((NTSTATUS)0xC0000120u)
 
-enum { IOCTL_SERIAL_SET_HANDFLOW = 100 };
-typedef struct { ULONG ControlHandShake, FlowReplace; LONG XonLimit, XoffLimit; } SERIAL_HANDFLOW;
-#define SERIAL_CTS_HANDSHAKE 8u
 #define SERIAL_RTS_CONTROL 0x40u
-#define SERIAL_RTS_HANDSHAKE 0x80u
 
 /* One thread besides the test. It runs until it waits, then the test goes on: host_thread_run(). */
 typedef VOID KSTART_ROUTINE(PVOID);

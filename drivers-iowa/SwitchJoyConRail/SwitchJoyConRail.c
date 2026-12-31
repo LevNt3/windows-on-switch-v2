@@ -125,21 +125,6 @@ static VOID JcDelay(ULONG milliseconds)
     KeDelayExecutionThread(KernelMode, FALSE, &delay);
 }
 
-/* The Joy-Con sends only while SET_RTS holds. Same pin levels as Hekate, which inverts RTS and uses the opposite bit. */
-static NTSTATUS JcRts(PJC_RAIL_DEVICE Dev, BOOLEAN receive)
-{
-    return WdfIoTargetSendIoctlSynchronously(Dev->UartTarget, NULL,
-        receive ? IOCTL_SERIAL_SET_RTS : IOCTL_SERIAL_CLR_RTS, NULL, NULL, NULL, NULL);
-}
-
-/* A write is complete when its last bytes are in the FIFO. RTS may only change once they are on the wire. */
-static NTSTATUS JcSend(PJC_RAIL_DEVICE Dev, const UCHAR *Tx, ULONG TxLen)
-{
-    NTSTATUS status = JcUartWrite(Dev->UartTarget, Tx, TxLen);
-    KeStallExecutionProcessor(TxLen * 11); /* us, at the slowest speed used here, 1 Mbaud */
-    return status;
-}
-
 #ifdef IOWA_RAIL_TEST
 static NTSTATUS JcUartGet(PJC_RAIL_DEVICE Dev, ULONG Code, PVOID Out, ULONG Size)
 {
@@ -172,7 +157,7 @@ static VOID JcLoopback(PJC_RAIL_DEVICE Dev)
     status = WdfIoTargetSendIoctlSynchronously(Dev->UartTarget, NULL, IOCTL_SERIAL_SET_MODEM_CONTROL, &desc, NULL, NULL, NULL);
     if (NT_SUCCESS(status)) {
         if (!JcSetBaud(Dev, NWCP_BAUD_INITIAL)) status = Dev->LastStatus; /* empties the FIFOs too */
-        if (NT_SUCCESS(status)) status = JcSend(Dev, tx, sizeof(tx));
+        if (NT_SUCCESS(status)) status = JcUartWrite(Dev->UartTarget, tx, sizeof(tx));
         if (NT_SUCCESS(status)) status = JcUartRead(Dev->UartTarget, rx, sizeof(rx), &got);
     }
     mcr = 0;
@@ -183,29 +168,27 @@ static VOID JcLoopback(PJC_RAIL_DEVICE Dev)
 }
 #endif
 
+static NTSTATUS JcPurge(PJC_RAIL_DEVICE Dev)
+{
+    ULONG purge = SERIAL_PURGE_RXCLEAR;
+    WDF_MEMORY_DESCRIPTOR desc;
+    WDF_MEMORY_DESCRIPTOR_INIT_BUFFER(&desc, &purge, sizeof(purge));
+    return WdfIoTargetSendIoctlSynchronously(Dev->UartTarget, NULL, IOCTL_SERIAL_PURGE, &desc, NULL, NULL, NULL);
+}
+
 static ULONG JcTransfer(PJC_RAIL_DEVICE Dev, const UCHAR *Tx, ULONG TxLen, UCHAR *Rx, ULONG RxSize)
 {
     static const UCHAR wake[] = { 0xA1, 0xA2, 0xA3, 0xA4 };
-    ULONG got = 0, purge = SERIAL_PURGE_RXCLEAR;
-    WDF_MEMORY_DESCRIPTOR desc;
-    NTSTATUS read, idle;
-    WDF_MEMORY_DESCRIPTOR_INIT_BUFFER(&desc, &purge, sizeof(purge));
-    if (!NT_SUCCESS(JC_IO(Dev, 3, JcRts(Dev, FALSE)))) return 0;
+    ULONG got = 0;
+    NTSTATUS read;
     if (Tx[5] == NWCP_CMD_HANDSHAKE) {
-        if (!NT_SUCCESS(JC_IO(Dev, 4, JcSend(Dev, wake, sizeof(wake))))) return 0;
-        if (!NT_SUCCESS(JC_IO(Dev, 5, JcRts(Dev, TRUE)))) return 0;
+        if (!NT_SUCCESS(JC_IO(Dev, 3, JcUartWrite(Dev->UartTarget, wake, sizeof(wake))))) return 0;
         JcDelay(1);
-        if (!NT_SUCCESS(JC_IO(Dev, 6, JcRts(Dev, FALSE)))) return 0;
     }
-    /* Purge drains stale bytes, including any wake response. */
-    if (!NT_SUCCESS(JC_IO(Dev, 7, WdfIoTargetSendIoctlSynchronously(Dev->UartTarget, NULL,
-            IOCTL_SERIAL_PURGE, &desc, NULL, NULL, NULL)))) return 0;
-    if (!NT_SUCCESS(JC_IO(Dev, 8, JcSend(Dev, Tx, TxLen)))) return 0;
-    if (Tx[5] == NWCP_CMD_HANDSHAKE) JcDelay(4);
-    if (!NT_SUCCESS(JC_IO(Dev, 9, JcRts(Dev, TRUE)))) return 0;
-    read = JC_IO(Dev, 10, JcUartRead(Dev->UartTarget, Rx, RxSize, &got));
-    idle = JcRts(Dev, FALSE);
-    if (!NT_SUCCESS(idle)) { (VOID)JC_IO(Dev, 11, idle); return 0; }
+    /* Also drops an answer to the wake bytes. */
+    if (!NT_SUCCESS(JC_IO(Dev, 4, JcPurge(Dev)))) return 0;
+    if (!NT_SUCCESS(JC_IO(Dev, 5, JcUartWrite(Dev->UartTarget, Tx, TxLen)))) return 0;
+    read = JC_IO(Dev, 6, JcUartRead(Dev->UartTarget, Rx, RxSize, &got));
 #ifdef IOWA_RAIL_TEST
     Dev->Bytes += got;
 #endif
@@ -246,6 +229,16 @@ static NTSTATUS JcUartSetTimeouts(WDFIOTARGET Target)
     to.ReadTotalTimeoutConstant = JC_REPLY_TIMEOUT_MS;
     WDF_MEMORY_DESCRIPTOR_INIT_BUFFER(&desc, &to, sizeof(to));
     return WdfIoTargetSendIoctlSynchronously(Target, NULL, IOCTL_SERIAL_SET_TIMEOUTS, &desc, NULL, NULL, NULL);
+}
+
+/* A Joy-Con sends only while RTS allows it, so let the port control RTS. Otherwise 61 bytes at 3 Mbaud could fill its FIFO. */
+static NTSTATUS JcUartSetFlow(WDFIOTARGET Target)
+{
+    SERIAL_HANDFLOW flow = { 0 };
+    WDF_MEMORY_DESCRIPTOR desc;
+    flow.FlowReplace = SERIAL_RTS_HANDSHAKE;
+    WDF_MEMORY_DESCRIPTOR_INIT_BUFFER(&desc, &flow, sizeof(flow));
+    return WdfIoTargetSendIoctlSynchronously(Target, NULL, IOCTL_SERIAL_SET_HANDFLOW, &desc, NULL, NULL, NULL);
 }
 
 static VOID JcSubmit(PJC_RAIL_DEVICE Dev)
@@ -330,6 +323,7 @@ VOID JcRailEvtPollTimer(_In_ WDFTIMER Timer)
 #ifdef IOWA_RAIL_TEST
         if (NT_SUCCESS(ready) && Dev->Attempts == 0) JcLoopback(Dev);
 #endif
+        if (NT_SUCCESS(ready)) ready = JC_IO(Dev, 7, JcUartSetFlow(Dev->UartTarget));
         Dev->Side = NT_SUCCESS(ready) ? JcHandshake(Dev) : 0;
 #ifdef IOWA_RAIL_TEST
         Dev->Attempts++;

@@ -39,8 +39,8 @@ The driver does the same as Hekate's menu (Nyx) when it starts (`bdk/input/joyco
    - Byte `[10]`: Payload CRC-8 (`0x00` or CRC-8 poly `0x8D`)
    - Byte `[11]`: Header CRC-8 (poly `0x8D`, init `0x00` over bytes `[5..10]`)
 2. **Bring-Up Sequence (starting at `1,000,000 baud` 8N1):**
-   - Assert rail 5V power (`PA5` + `PCC3`/`PK3`). Up to 10 times: wake bytes `A1 A2 A3 A4`, empty the receive buffer, handshake, wait 4 ms, read. The order and the times are Hekate's.
-   - `SET_RTS` only while reading; the Joy-Con sends only then. A write is complete once its last bytes are in the FIFO, so the driver waits 11 us per byte before it changes RTS (Hekate waits for the empty transmitter).
+   - Assert rail 5V power (`PA5` + `PCC3`/`PK3`). Up to 10 times: wake bytes `A1 A2 A3 A4`, empty the receive buffer, handshake, read for up to 50 ms. Hekate also sends the two separately; the console and the iOS port send them as one packet.
+   - The Joy-Con sends only while its flow control line is high. The port controls it (`SERIAL_RTS_HANDSHAKE`, with `RTS` inverted in `TegraUartHw.h`) and lowers it when the receive FIFO fills.
    - Send Handshake (`0xA5`, `0x19 01 03 07 00 A5 02 01 7E 00 00 00`).
    - Send `GET_INFO` (`0x91 0x01`) → read Joy-Con side (`0x01 = Left`, `0x02 = Right`) and 6-byte BT MAC.
    - Send `SET_BRATE` (`0x91 0x20`, 8 bytes: `3,000,000` as `C0 C6 2D 00` and four zeros) → after the reply, switch the local UART to `3,000,000` (with 2 stop bits).
@@ -61,9 +61,16 @@ The driver does the same as Hekate's menu (Nyx) when it starts (`bdk/input/joyco
 
 ## Unattended WinPE run
 
-Only the WinPE test packages use `IOWA_RAIL_TEST`. The serial driver refuses UART-D before mapping it, since the same INF matches all three ports. UART-B and C still invert TXD. No Bluetooth driver is included. The rail driver publishes the first and every 32nd valid HID report count under `HKLM\HARDWARE\DEVICEMAP\IowaRails`, named by the side. The high nibble of HID byte 2 is logged as raw battery information without a second command. A missing side means absent or unresponsive. A count that stops advancing also fails the test. This cannot verify button mapping.
+Only the WinPE test packages use `IOWA_RAIL_TEST`. The serial driver refuses UART-D before mapping it, since the same INF matches all three ports. UART-B and C invert TXD and RTS. No Bluetooth driver is included. The rail driver publishes the first and every 32nd valid HID report count under `HKLM\HARDWARE\DEVICEMAP\IowaRails`, named by the side. The high nibble of HID byte 2 is logged as raw battery information without a second command. A missing side means absent or unresponsive. A count that stops advancing also fails the test. This cannot verify button mapping.
 
-**First run (2026-12-31): both serial ports and both rail drivers started, no valid report from either side.** The log does not say whether anything was received, whether 5 V was present or whether the Joy-Cons were attached. Sending and receiving with `TegraUartSerCx` had never been shown to work on the console. That driver sent the wake bytes and the handshake as one packet and never changed RTS. Each of these differs from Hekate, but none is proven to be the cause.
+**First run (2026-12-31): both serial ports and both rail drivers started, no valid report from either side.**
+
+Probable cause: the serial driver did not invert `RTS`. It kept `RTS` active, which without the inversion is a low pin, and that tells both Joy-Cons not to send. The log fits but does not prove it: it does not say whether anything was received, whether 5 V was present or whether the Joy-Cons were attached. Four sources agree on the line:
+
+- [dekuNukem's notes](https://github.com/dekuNukem/Nintendo_Switch_Reverse_Engineering): "Joy-Con will only send data to console when this line is HIGH".
+- Hekate inverts `TXD` and `RTS`, waits with `RTS` active while the answer arrives, and releases it only while it empties the FIFO. Once connected it lets the port control `RTS`.
+- Switchroot's device tree (`switch-l4t-platform-t210-nx` `cf785c4`, `tegra210-odin-common.dtsi`) has `nvidia,invert-txd` and `nvidia,invert-rts` for both ports, and its driver turns on flow control.
+- The iOS port (below) inverts both and uses `RTS_EN` from the first byte.
 
 The test build now writes these values for each side (`Left...`, `Right...`):
 
@@ -73,13 +80,16 @@ The test build now writes these values for each side (`Left...`, `Right...`):
 | `RxBytes`, `Rejected` | Bytes received, and answers that were damaged or unexpected |
 | `LineErrors` | All errors so far: 1 break, 2 framing, 4 overrun, 16 parity |
 | `Modem` | Modem status register, `0x10` is CTS. Hekate's comment names CTS as a second sign of an attached Joy-Con; not checked here |
-| `Attempts`, `Step`, `Operation`, `Status`, `Baud` | How far the connection got |
+| `Attempts`, `Step`, `Status`, `Baud` | How far the connection got. `Step` is the command and subcommand |
+| `Operation` | What `Status` belongs to: 1 timeouts, 2 speed, 3 wake bytes, 4 emptying the buffer, 5 sending, 6 reading, 7 flow control |
 
 ### Working wired Joy-Cons elsewhere
 
 | Source | Wired Joy-Cons |
 |---|---|
-| Hekate `8e1392d` (GPL-2.0-only) | Works, its menu uses them. The only working code found. Adapted here, see `NOTICE.md` |
+| Hekate `8e1392d` (GPL-2.0-only) | Works, its menu uses them. Adapted here, see `NOTICE.md` |
+| Switchroot Linux `switch-l4t-kernel-4.9`, `joycon-serdev.c` (GPL-2.0-or-later) | Works, used by its Linux and Android. Facts only |
+| [ios-on-switch-lmao](https://github.com/brunostjohn/ios-on-switch-lmao) `ba7e0fb`, `drivers/SwitchJoyCon` (BSD-2-Clause-Patent) | Complete driver with tests meant for real Joy-Cons. Its list of what works could not be opened, so not confirmed here. Facts only |
 | `refs/winx` | None. `docs/verification-status.md` lists them as unverified, `docs/driver-gap-audit-ja.md` as not implemented |
 | `refs/hayato41200-...` | None. Its copy in `refs/winx/docs/hayato41200` lists the rail under "Not done" |
 | `refs/steck0714-...` | None. Its `switchsio` reads the Lite's built-in controls in Windows over the same `UART-C`, seen working on a Lite, but with another protocol and its own register access |

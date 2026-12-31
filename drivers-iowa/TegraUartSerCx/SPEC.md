@@ -29,7 +29,7 @@
 | `0x14` | `LSR` | `BIT(0) RDR`, `BIT(1) OE`, `BIT(2) PE`, `BIT(3) FE`, `BIT(4) BI`, `BIT(5) THRE`, `BIT(6) TEMT` |
 | `0x18` | `MSR` | `BIT(4) CTS` state |
 | `0x1C` | `SPR` | Scratch register (dummy read acts as APB write-posting flush) |
-| `0x20` | `IRDA_CSR` | Polarity inversion: `BIT(0) RXD`, `BIT(1) TXD`, `BIT(2) CTS`, `BIT(3) RTS`. Joy-Con rails (`UART-B`/`UART-C`) need `TXD` inverted (hekate `bdk/input/joycon.c:1288`), Bluetooth (`UART-D`) nothing. Hekate also inverts `RTS`, but clears `MCR_RTS` while it reads, so the pin is low then; `MCR_RTS` set without inversion gives the same level |
+| `0x20` | `IRDA_CSR` | Polarity inversion: `BIT(0) RXD`, `BIT(1) TXD`, `BIT(2) CTS`, `BIT(3) RTS`. Joy-Con rails (`UART-B`/`UART-C`) need `TXD` and `RTS` inverted, Bluetooth (`UART-D`) nothing. A Joy-Con sends only while `RTS` is high, and without the inversion an active `RTS` is low |
 | `0x24` | `RX_FIFO_CFG` | Hardware RX trigger level tuning (`bits 5:0`) |
 | `0x3C` | `ASR` | Async status (`BIT(0) RX_FIFO_BUSY`) |
 
@@ -43,9 +43,10 @@
    - At **`3,000,000 baud`**, enable `CAR` `CLK_SOURCE_UARTx` fractional override (`BIT(24) | 15` = `2 * 408 / (15 + 2) = 48 MHz = 16 × 3 Mbaud`, `DLL = 1`) and set `LCR_STOP` (**2 stop bits**) per Switchbrew/hekate timing requirements above 1 Mbaud.
 3. **Hardware RTS/CTS Flow Control:**
    - Enable `MCR_RTS_EN | MCR_CTS_EN | MCR_RTS` (`0x62`) when `SERIAL_HANDFLOW` requests CTS output handshake / RTS_CONTROL_HANDSHAKE; revert cleanly to `MCR_RTS` (`0x02`) when software disables HW flow control.
+   - `RTS_CONTROL_HANDSHAKE` alone gives `MCR_RTS_EN` (`0x40`), for the Joy-Con rails.
 
 ---
 
 ## 4. State
 
-All three ports started on `HAD-001` (WinPE). Both Joy-Con ports were asked to send there, but nothing shows that sending or receiving works. `IOCTL_SERIAL_GET_COMMSTATUS` returns the line errors since the last call and `IOCTL_SERIAL_GET_MODEMSTATUS` the raw `MSR`; SerCx2 requires both. The build for the Joy-Con test also accepts `IOCTL_SERIAL_SET_MODEM_CONTROL`, only to switch the loopback on or off. `tools/test_uart_driver.c` runs the unchanged driver file on a pretend Windows with a simulated port: reads and writes of 1 to 300 bytes, cancelled waits, a speed change while a read waits, sleep. A speed change empties both FIFOs, so a client must wait for the answer to its last packet first; the Joy-Con and Bluetooth drivers do.
+All three ports started on `HAD-001` (WinPE). Both Joy-Con ports were asked to send there, but nothing shows that sending or receiving works. `IOCTL_SERIAL_GET_COMMSTATUS` returns the line errors since the last call and `IOCTL_SERIAL_GET_MODEMSTATUS` the raw `MSR`; SerCx2 requires both. In that run an active `RTS` was low, which tells a Joy-Con not to send. The build for the Joy-Con test also accepts `IOCTL_SERIAL_SET_MODEM_CONTROL`, only to switch the loopback on or off. `tools/test_uart_driver.c` runs the unchanged driver file on a pretend Windows with a simulated port: reads and writes of 1 to 300 bytes, cancelled waits, a speed change while a read waits, sleep. A speed change empties both FIFOs, so a client must wait for the answer to its last packet first; the Joy-Con and Bluetooth drivers do.
