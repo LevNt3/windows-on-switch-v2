@@ -6,20 +6,20 @@
 
 **Do not build the test firmware from the `README.txt` in the laptop's port-test folder alone.** It recommends `sd-read-only.patch` against writes to the card. That patch only stops UEFI. It does not hide the card from Windows.
 
-Each run needs the owner's approval and its own approved firmware list. Run 2 needs separate permission even if the controllers are already attached.
+On 31 December 2026 the owner approved the three unattended runs below, including PS7 as a fan tachometer input and both Joy-Con rail switches. Bluetooth, a speaker test and any Wi-Fi wake pin change are excluded. Firmware checksum approval and a console turn are still required.
 
-Build run 1 with `python3 tools/winpe/make_regression.py --fan`. Use the resulting `run1.wim` under `$IOWA_WDK/session/<commit>` as `gpio.wim` on the card. Check the captured log against `run1.txt` with `check_log.py`. The two temperature and PWM duty readings show the control commands. Only listening confirms motion here. The tachometer input (PS7) would require a pin configuration change and stays untouched.
+Build run 1 with `python3 tools/winpe/make_regression.py --fan`. Use the resulting `run1.wim` under `$IOWA_WDK/session/<commit>` as `gpio.wim` on the card. Check the captured log against `run1.txt` with `check_log.py`. Firmware uses `SWITCH_FAN_DUTY=102` and `SWITCH_FAN_TACH=TRUE`. Windows records the startup RPM at that duty, the SoC temperature and subsequent temperature-controlled duty. **Stop if RPM is missing, the fan fails to turn or the temperatures look wrong.** A lost tachometer signal is indistinguishable from a stalled fan.
 
 All runs start Windows from memory (WinPE), and all three restart by themselves after 180 seconds, even when Windows hangs. Nothing is installed. Allow about 10 minutes for each, including copying, saving the log and putting the original boot files back.
 
 | Run | Switched on | Switched off again by | What could go wrong | Owner there? |
 |---|---|---|---|---|
-| **1. Fan**, with battery and touch again | 5 V supply for the fan (`PA5`, also feeds the Joy-Con rails) and the fan at 43 %. In Windows the fan driver sets the speed by temperature, and stops the fan below 40 C. Windows shuts down at 85 C. | The restart. After it the Switch's own system runs the fan. | The fan stays still or is loud. A wrong reading shuts Windows down: then the POWER button is needed. | Yes, to listen in the first minute. Later the fan may stop, which is right for a cool console |
-| **2. Joy-Cons, then Bluetooth** | 5 V on both rails, as when the Switch is used normally (`PCC3`, `PK3`), and their serial ports with inverted `TXD`. After their log: the Bluetooth chip (`PH4`, `PH3`). | The driver when it stops, and the restart | A Joy-Con or the chip does not answer, or Windows hangs until the restart. If the Joy-Cons hang it, Bluetooth is not tested. | Yes, to press buttons with both Joy-Cons attached |
+| **1. Fan**, with battery and touch again | 5 V supply for the fan (`PA5`, also feeds the Joy-Con rails) and the fan at 43 %. In Windows the fan driver sets the speed by temperature, and stops the fan below 40 C. Windows shuts down at 85 C. | The restart. After it the Switch's own system runs the fan. | The fan stays still or is loud. A wrong reading shuts Windows down: then the POWER button is needed. | No. PS7 measures startup speed. The fan may stop later on a cool console |
+| **2. Joy-Cons** | 5 V on both rails (`PCC3`, `PK3`), with inverted serial `TXD`. Check left and right handshakes, reports and battery fields. | Driver stop and restart | A controller fails to answer or Windows hangs until restart. | No button presses. Both Joy-Cons must already be attached. |
 | **3. Wi-Fi start-up, then sound without a speaker** | Wi-Fi chip: 1.05 V supply (`LDO1`), 32 kHz clock, PCIe, `PH0` and `PH1`. Sound unit and sound chip with their clocks. The speaker amplifier stays off. | Wi-Fi: its own code after a failure, except `LDO1`, which USB uses. The rest: the restart. | The start-up hangs before Windows, or USB does not start after Wi-Fi. | No |
 
 - **Order:** the fan first, because it protects the later runs. Wi-Fi last, because it changes the most and has the least history on this model.
-- **A run that hangs is not repeated** in the same session, and the runs after it only go ahead if the console came back by itself and the original boot files are back.
+- **A run that hangs is not repeated** in the same session, and the runs after it only go ahead if the console came back by itself and the original boot files are back and verified by a restore report ending in `RESULT PASS`.
 - **Not in this session:** a sound from the speaker, because this WinPE has no Windows audio service, and a Wi-Fi connection, because it has no `wificx.sys`. Both need an installed Windows. The serial ports are not tested alone any more: their driver now inverts `TXD` when it starts, which belongs to run 2.
 - **After run 3**, `WifiPrepare.efi` has to be deleted from the card by hand. `perestore.sh` does not know it.
 

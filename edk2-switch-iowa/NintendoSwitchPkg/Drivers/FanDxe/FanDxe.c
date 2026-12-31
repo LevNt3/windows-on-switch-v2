@@ -22,7 +22,7 @@
     temperature steps are 51 (>=42C), 76 (>=47C) and 102 (>=52C).
 
   DELIBERATE DIFFERENCES FROM HEKATE
-    * The tachometer pad (CAM1_PWDN / GPIO S7) is not configured: nothing reads it.
+    * The tachometer pad (CAM1_PWDN / GPIO S7) is only configured for SWITCH_FAN_TACH.
     * The USB_VBUS_EN0 pad (GPIO CC4) is NOT touched. hekate repurposes it as a plain GPIO; in
       this package PinMuxDxe leaves it on the USB function, which is what makes VBUS available
       to a dock / OTG device under Windows. The 5V source selection is automatic in hardware
@@ -223,6 +223,12 @@ FanDxeInitialize (
   }
 #endif
 
+#ifdef SWITCH_FAN_TACH
+  // Iowa CAM1_PWDN (PS7), tristated input, no internal pull. Never drive the tachometer.
+  gpio_output_enable (GPIO_PORT_S, GPIO_PIN_7, GPIO_OUTPUT_DISABLE);
+  PINMUX_AUX (0x1EC) = PINMUX_TRISTATE | PINMUX_INPUT_ENABLE | 1;
+  gpio_config (GPIO_PORT_S, GPIO_PIN_7, GPIO_MODE_GPIO);
+#endif
   FanApplyDuty (Duty);
 
 #ifdef SWITCH_LITE_FAN

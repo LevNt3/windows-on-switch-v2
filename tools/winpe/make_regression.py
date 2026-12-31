@@ -140,7 +140,7 @@ def missing_commands(script, available):
     for line in script.splitlines():
         if line.startswith((":", "rem ")):
             continue
-        for part in line.removeprefix("if exist SwitchFan.inf ").split("|"):
+        for part in line.removeprefix("if exist SwitchFan.inf ").removeprefix("if errorlevel 1 ").split("|"):
             words = part.replace('start "" /b', "").split()
             word = words[0].lower() if words else "rem"
             word += "" if word in BUILTIN or word.endswith(".exe") else ".exe"
@@ -229,7 +229,8 @@ def main(fan=False):
         sys.exit(f"{done} already exists")
     shutil.rmtree(out, ignore_errors=True)  # left by an interrupted run
     out.mkdir(parents=True)
-    run(DRIVERS / "build_drivers_linux.sh", *PACKAGES, "IowaCrashLog", "SwitchFan" if fan else "IowaSensorLog")
+    extra = ["SwitchFan", "TegraGpio"] if fan else ["IowaSensorLog"]
+    run(DRIVERS / "build_drivers_linux.sh", *PACKAGES, "IowaCrashLog", *extra)
     (out / "tools").mkdir()
     for tool, libraries in TOOLS.items():
         run(ZIG, "cc", "-target", "aarch64-windows-gnu", "-Os", HERE / Path(tool).with_suffix(".c"),
@@ -242,7 +243,7 @@ def main(fan=False):
             ("heat", "temperature.cmd", {"log.exe": tools["log.exe"],
                                          "IowaCrashLog.sys": built / "IowaSensorLog/IowaSensorLog.sys"}, True)]
     if fan:
-        files = jobs[0][2] | {f"SwitchFan.{ext}": built / f"SwitchFan/SwitchFan.{ext}" for ext in ("sys", "cat", "inf")}
+        files = jobs[0][2] | {f"{p}.{ext}": built / p / f"{p}.{ext}" for p in extra for ext in ("sys", "cat", "inf")}
         jobs = [("run1", "regression.cmd", files, False)]
     with ThreadPoolExecutor(2) as pool:
         notes = list(pool.map(lambda job: build(*job, out, base), jobs))

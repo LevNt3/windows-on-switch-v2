@@ -58,6 +58,14 @@ static __inline u32_t FanPwmValue(u8_t Duty)
     return FAN_PWM_ENABLE | ((FAN_DUTY_SCALE - (Duty > FAN_DUTY_MAX ? FAN_DUTY_MAX : Duty)) << 16);
 }
 
+/* Two rising edges per revolution. Zero is an unavailable sample, never proof of a stopped fan. */
+static __inline u32_t FanRpm(u32_t Edges, u32_t Milliseconds)
+{
+    if (Milliseconds < 1000 || Milliseconds > 5000 || Edges < 2 || Edges > 10000) return 0;
+    u32_t rpm = Edges * 30000u / Milliseconds;
+    return rpm >= 500 && rpm <= 12000 ? rpm : 0;
+}
+
 static __inline u8_t FanCurve(u32_t SocC)
 {
     if (SocC < FAN_ON_C) return 0u;

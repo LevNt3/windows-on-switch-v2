@@ -502,11 +502,18 @@
         {
             Name (_HID, "IOWA0401")
             Name (_UID, Zero)
+#ifdef SWITCH_FAN_TACH
+            Name (_DEP, Package () { \_SB.I2C1, \_SB.GPI0 })
+#else
             Name (_DEP, Package () { \_SB.I2C1 })
+#endif
             Name (_CRS, ResourceTemplate ()
             {
 #ifdef SWITCH_IOWA_FAN
                 Memory32Fixed (ReadWrite, 0x7000A010, 0x00000004)
+#ifdef SWITCH_FAN_TACH
+                GpioInt (Edge, ActiveHigh, Exclusive, PullNone, 0x0000, "\\_SB.GPI0", 0x00, ResourceConsumer, , ) { 151 }
+#endif
 #endif
                 I2cSerialBusV2 (0x004C, ControllerInitiated, 100000, AddressingMode7Bit, "\\_SB.I2C1", 0x00, ResourceConsumer, , Shared, )
             })

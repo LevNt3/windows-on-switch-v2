@@ -42,9 +42,13 @@ find "Driver Name" < %TEMP%\dev.txt | log
 goto :eof
 
 :fan
+drvload TegraGpio.inf 2>&1 | log
+call :show SWOA0101\0
 echo Loading the fan driver| log
 drvload SwitchFan.inf 2>&1 | log
 ping -n 6 127.0.0.1 >nul
 call :show IOWA0401\0
+reg query HKLM\HARDWARE\DEVICEMAP\IowaFan /v StartupRPM >nul 2>&1
+if errorlevel 1 echo StartupRPM not measured| log
 reg query HKLM\HARDWARE\DEVICEMAP\IowaFan 2>&1 | log
 goto :eof

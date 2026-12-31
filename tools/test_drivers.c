@@ -189,7 +189,7 @@ void TegraGpioWr(void *regs, u32_t off, u32_t v) {
 static int chip_bit(u32_t reg, u32_t pin) { return TegraGpioReadBank(chip, pin / 32, reg) >> pin % 32 & 1; }
 
 static void gpio(void) {
-    static const u8_t outputs[] = { 5, 59, 60, 83, 204, 227 }, inputs[] = { 38, 61, 62, 174 };
+    static const u8_t outputs[] = { 5, 59, 60, 83, 204, 227 }, inputs[] = { 38, 61, 62, 151, 174 };
     static u32_t before[TEGRA_GPIO_MMIO_SIZE / 4];
     for (u32_t fill = 0; fill < 2; fill++) for (u32_t pin = 0; pin < 256; pin++) {
         u32_t bank = pin / 32, bit = 1u << pin % 32;
@@ -278,6 +278,8 @@ static void crash_log(void) {
 }
 
 static void fan(void) {
+    assert(FanRpm(300, 2000) == 4500 && FanRpm(330, 2200) == 4500);
+    assert(!FanRpm(0, 2000) && !FanRpm(1, 2000) && !FanRpm(200, 0) && !FanRpm(9999, 2000));
     FAN_STATE s = { FAN_DUTY_UNWATCHED, 0, 0 };
     // Same scale as Hekate: 235 is full speed, bit 24 is off.
     assert(FanPwmValue(0) == 0x81000000u && FanPwmValue(235) == 0x80010000u && FanPwmValue(255) == 0x80010000u);

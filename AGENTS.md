@@ -53,7 +53,7 @@ Before scanning raw files across the repository, query the persistent knowledge 
 | Driver Project | Framework | Hardware Target (`Iowa`) | Verified ACPI Binding (`Dsdt.aml`) |
 |---|---|---|---|
 | `TegraI2cSpb` | KMDF 1.15 + `SpbCx` | `I2C1` (`0x7000C000`), `I2C3` (`0x7000C500`), `I2C5` (`0x7000D000`) | `ACPI\IOWA0201` / `ACPI\SWOA0201` |
-| `TegraGpio` | KMDF 1.15 + `GpioClx` | GPIO controller (`0x6000D000`), 10 allowed pins, refuses the rest ([SPEC](drivers-iowa/TegraGpio/SPEC.md)) | `ACPI\IOWA0101` (`GPI0`) |
+| `TegraGpio` | KMDF 1.15 + `GpioClx` | GPIO controller (`0x6000D000`), 11 allowed pins, refuses the rest ([SPEC](drivers-iowa/TegraGpio/SPEC.md)) | `ACPI\IOWA0101` (`GPI0`) |
 | `SwitchBattery` | KMDF 1.15 + `battc.sys` | `MAX17050` fuel gauge (`I2C1` `0x36`, 4310 mAh) | `ACPI\IOWA0301` / `ACPI\SWOA0301` |
 | `SwitchFan` | KMDF 1.15 | `TMP451` (`I2C1` `0x4C`) and `PWM1`; only measures unless built with `SWITCH_FAN_DUTY` ([SPEC](drivers-iowa/SwitchFan/SPEC.md)) | `ACPI\IOWA0401` (`FAN0`) |
 | `SwitchTouchFtm4` | KMDF 1.15 + `VHF` | `FTM4` multitouch (`I2C3` `0x49`, polled every 10 ms, 6.2") | `ACPI\IOWA0501` / `ACPI\SWOA0501` |

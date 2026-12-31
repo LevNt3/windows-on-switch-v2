@@ -98,10 +98,14 @@ def judge(log, version=None):
         checks += touch(log)
     if re.search(r"^build \S+ run1 ", log, re.M):
         checks.append(("fan driver started", started(log, r"IOWA0401\0")))
-        for key, low, high in (("SocC", 1, 84), ("BoardC", 1, 84), ("Duty", 0, 235)):
+        checks.append(("GPIO driver started", started(log, r"SWOA0101\0")))
+        for key, low, high in (("SocC", 15, 60), ("BoardC", 15, 60), ("Duty", 0, 235),
+                               ("StartupDuty", 102, 102), ("StartupSocC", 15, 60), ("StartupRPM", 500, 12000)):
             values = re.findall(rf"^ +{key} +REG_DWORD +0x([0-9a-fA-F]+)\s*$", log, re.M)
-            checks.append((f"two valid fan readings for {key}", len(values) == 2 and
-                           all(low <= int(value, 16) <= high for value in values)))
+            readings = [int(value, 16) for value in values]
+            result = str(readings) if readings else "not measured"
+            checks.append((f"{key} {result}", len(values) == 2 and
+                           all(low <= value <= high for value in readings)))
     return checks
 
 
@@ -130,7 +134,10 @@ def self_check():
         assert failed(log + "\n*** WINDOWS CRASH d1 0 0 0 0\n*** END\n")[0] == "Windows did not crash"
     fan = good.replace(" regress ", " run1 ") + "IOWA0401\\0\nStatus: Started\n"
     assert failed(fan)
+    fan += "SWOA0101\\0\nStatus: Started\n"
+    fan += "    StartupDuty    REG_DWORD    0x66\n    StartupSocC    REG_DWORD    0x25\n    StartupRPM    REG_DWORD    0x1000\n" * 2
     fan += "    SocC    REG_DWORD    0x24\n    BoardC    REG_DWORD    0x25\n    Duty    REG_DWORD    0x0\n" * 2
+    assert failed(fan.replace("REG_DWORD    0x1000", "REG_SZ    not measured"))
     assert not failed(fan) and failed(fan.replace("0x24", "0x0")) and failed(fan.replace("0x0", "0xff"))
     assert failed(change(good, "[1] regression", "[1] battery")) == []
     head, tail = good.split("oem1.inf\nOriginal")

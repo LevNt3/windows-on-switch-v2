@@ -12,7 +12,7 @@ Clean-room MIT-licensed Windows Driver Kit (WDK) driver scaffolds and VS 2022 / 
 |---|---|---|---|
 | [`TegraI2cSpb/`](TegraI2cSpb/SPEC.md) | KMDF 1.15 + `SpbCx` | `I2C1` (`0x7000C000`), `I2C3` (`0x7000C500`), `I2C5` (`0x7000D000`) | `ACPI\IOWA0201` / `ACPI\SWOA0201` |
 | [`SwitchFan/`](SwitchFan/SPEC.md) | KMDF 1.15 | `TMP451` (`I2C1` `0x4C`) + `PWM1`; only measures unless the firmware runs the fan | `ACPI\IOWA0401` (`FAN0`) |
-| [`TegraGpio/`](TegraGpio/SPEC.md) | KMDF 1.15 + `GpioClx` | GPIO controller (`0x6000D000`), 10 allowed pins, refuses the rest | `ACPI\IOWA0101` (`GPI0`) |
+| [`TegraGpio/`](TegraGpio/SPEC.md) | KMDF 1.15 + `GpioClx` | GPIO controller (`0x6000D000`), 11 allowed pins, refuses the rest | `ACPI\IOWA0101` (`GPI0`) |
 | [`SwitchBattery/`](SwitchBattery/SPEC.md) | KMDF 1.15 + `battc.sys` | Maxim `MAX17050` Fuel Gauge (`I2C1` `0x36`) | `ACPI\IOWA0301` (4310 mAh / 15.95 Wh) |
 | [`SwitchTouchFtm4/`](SwitchTouchFtm4/SPEC.md) | KMDF 1.15 + `vhf.sys` | STMicroelectronics `FTM4` (`I2C3` `0x49`, `PX1` IRQ) | `ACPI\IOWA0501` (6.2" `77x137 mm` panel) |
 | [`TegraUartSerCx/`](TegraUartSerCx/SPEC.md) | KMDF 1.15 + `SerCx2` | APB `UART-B` (`0x70006040`), `UART-C` (`0x70006200`), `UART-D` (`0x70006300`) | `ACPI\IOWA0100` (`UAR2`..`UAR4`) |

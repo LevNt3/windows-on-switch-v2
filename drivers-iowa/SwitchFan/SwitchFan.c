@@ -22,6 +22,10 @@ typedef struct _FAN_DEVICE {
     WDFTIMER        PollTimer;
     volatile ULONG *Pwm;            /* NULL: measure only */
     BOOLEAN         Polling;
+    WDFINTERRUPT    Tach;
+    volatile LONG   Edges;
+    ULONGLONG       Started;
+    BOOLEAN         FirstSample;
     FAN_STATE       State;
 } FAN_DEVICE, *PFAN_DEVICE;
 
@@ -75,12 +79,36 @@ static VOID FanPublish(PCWSTR Name, ULONG Value)
     (VOID)RtlWriteRegistryValue(RTL_REGISTRY_DEVICEMAP, FAN_KEY, Name, REG_DWORD, &Value, sizeof(Value));
 }
 
+static EVT_WDF_INTERRUPT_ISR FanTachEdge;
+static BOOLEAN FanTachEdge(WDFINTERRUPT Interrupt, ULONG MessageID)
+{
+    UNREFERENCED_PARAMETER(MessageID);
+    InterlockedIncrement(&FanGetContext(WdfInterruptGetDevice(Interrupt))->Edges);
+    return TRUE;
+}
+
 VOID FanEvtTimer(_In_ WDFTIMER Timer)
 {
     PFAN_DEVICE Dev = FanGetContext(WdfTimerGetParentObject(Timer));
     UCHAR soc, board;
 
+    ULONG rpm = 0;
+    if (Dev->FirstSample && Dev->Tach) {
+        ULONG edges = (ULONG)InterlockedExchange(&Dev->Edges, 0);
+        rpm = FanRpm(edges, (ULONG)((KeQueryInterruptTime() - Dev->Started) / 10000));
+    }
+    UCHAR requested = Dev->State.Duty;
     FanSetDuty(Dev, FanPoll(Dev, &Dev->State, &soc, &board));
+    if (Dev->FirstSample) {
+        /* Preserve the fixed-duty interval even when the first cool reading stops the fan. */
+        static const WCHAR missing[] = L"not measured";
+        FanPublish(L"StartupDuty", Dev->Pwm ? requested : 0);
+        FanPublish(L"StartupSocC", soc);
+        if (rpm && Dev->Pwm) FanPublish(L"StartupRPM", rpm);
+        else (VOID)RtlWriteRegistryValue(RTL_REGISTRY_DEVICEMAP, FAN_KEY, L"StartupRPM",
+                                         REG_SZ, (PVOID)missing, sizeof(missing));
+        Dev->FirstSample = FALSE;
+    }
 
     FanPublish(L"SocC", soc);
     FanPublish(L"BoardC", board);
@@ -94,11 +122,17 @@ NTSTATUS FanEvtPrepareHardware(
 {
     PFAN_DEVICE Dev = FanGetContext(Device);
     ULONG i, count = WdfCmResourceListGetCount(ResourcesTranslated);
-    UNREFERENCED_PARAMETER(ResourcesRaw);
 
     for (i = 0; i < count; ++i) {
         PCM_PARTIAL_RESOURCE_DESCRIPTOR desc = WdfCmResourceListGetDescriptor(ResourcesTranslated, i);
-        if (desc->Type == CmResourceTypeMemory && Dev->Pwm == NULL && desc->u.Memory.Length == sizeof(ULONG)) {
+        if (desc->Type == CmResourceTypeInterrupt) {
+            WDF_INTERRUPT_CONFIG config;
+            WDF_INTERRUPT_CONFIG_INIT(&config, FanTachEdge, NULL);
+            config.InterruptRaw = WdfCmResourceListGetDescriptor(ResourcesRaw, i);
+            config.InterruptTranslated = desc;
+            NTSTATUS status = WdfInterruptCreate(Device, &config, WDF_NO_OBJECT_ATTRIBUTES, &Dev->Tach);
+            if (!NT_SUCCESS(status)) return status;
+        } else if (desc->Type == CmResourceTypeMemory && Dev->Pwm == NULL && desc->u.Memory.Length == sizeof(ULONG)) {
             Dev->Pwm = MmMapIoSpaceEx(desc->u.Memory.Start, sizeof(ULONG), PAGE_READWRITE | PAGE_NOCACHE);
             if (Dev->Pwm == NULL) return STATUS_INSUFFICIENT_RESOURCES;
         } else if (desc->Type == CmResourceTypeConnection && Dev->Sensor == NULL &&
@@ -128,6 +162,8 @@ NTSTATUS FanEvtReleaseHardware(_In_ WDFDEVICE Device, _In_ WDFCMRESLIST Resource
 {
     PFAN_DEVICE Dev = FanGetContext(Device);
     UNREFERENCED_PARAMETER(ResourcesTranslated);
+    if (Dev->Tach != NULL) WdfObjectDelete(Dev->Tach);
+    Dev->Tach = NULL;
     if (Dev->Sensor != NULL) WdfObjectDelete(Dev->Sensor); /* closes it too */
     if (Dev->Pwm != NULL) MmUnmapIoSpace((PVOID)Dev->Pwm, sizeof(ULONG));
     Dev->Sensor = NULL;
@@ -144,6 +180,9 @@ NTSTATUS FanEvtD0Entry(_In_ WDFDEVICE Device, _In_ WDF_POWER_DEVICE_STATE Previo
     Dev->State.Failures = 0;
     FanSetDuty(Dev, Dev->State.Duty);
     Dev->State.Ready = (UCHAR)FanSensorSetup(Dev);
+    Dev->FirstSample = TRUE;
+    InterlockedExchange(&Dev->Edges, 0);
+    Dev->Started = KeQueryInterruptTime();
     Dev->Polling = TRUE;
     WdfTimerStart(Dev->PollTimer, WDF_REL_TIMEOUT_IN_MS(FAN_POLL_MS));
     return STATUS_SUCCESS;
