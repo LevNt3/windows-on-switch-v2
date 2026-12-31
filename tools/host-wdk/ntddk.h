@@ -47,6 +47,13 @@ typedef union { struct { ULONG LowPart; LONG HighPart; }; int64_t QuadPart; } LA
 #define STATUS_DEVICE_DOES_NOT_EXIST        ((NTSTATUS)0xC00000C0u)
 #define RtlZeroMemory(p, n) memset(p, 0, n)
 #define RtlCopyMemory memcpy
+#define RtlEqualMemory(a, b, n) (!memcmp(a, b, n))
+#define SERIAL_ERROR_BREAK 1u
+#define SERIAL_ERROR_FRAMING 2u
+#define SERIAL_ERROR_OVERRUN 4u
+#define SERIAL_ERROR_PARITY 16u
+#define SERIAL_IOC_MCR_LOOP 16u
+typedef struct { ULONG Errors, HoldReasons, AmountInInQueue, AmountInOutQueue; UCHAR EofReceived, WaitForImmediate; } SERIAL_STATUS, *PSERIAL_STATUS;
 #define min(a, b) ((a) < (b) ? (a) : (b))
 
 /* The registry: only what the driver wrote last. */
@@ -184,7 +191,8 @@ static inline NTSTATUS WdfIoTargetSendIoctlSynchronously(
 #else
 /* A UART and two pins. The test has the other end of each: host_ioctl() gets the number of the resource. */
 static NTSTATUS host_ioctl(int target, ULONG code, PVOID in, ULONG bytes);
-static inline NTSTATUS host_control(int target, ULONG code, WDF_MEMORY_DESCRIPTOR *input) {
+static inline NTSTATUS host_control(int target, ULONG code, WDF_MEMORY_DESCRIPTOR *input, WDF_MEMORY_DESCRIPTOR *output) {
+    if (!input) input = output;
     return host_ioctl(target, code, input ? input->Buffer : NULL, input ? input->Bytes : 0);
 }
 static NTSTATUS host_write(const UCHAR *tx, ULONG bytes);
@@ -212,10 +220,11 @@ static inline int host_path(WDFIOTARGET t)
 static inline void WdfObjectDelete(WDFIOTARGET t) { host_path(t); *(int *)t = 0; host_target_open--; }
 #define WdfIoTargetCreate(d, attrs, out) ((void)(attrs), *(out) = &host_targets[0], STATUS_SUCCESS)
 #define WdfIoTargetOpen(t, p) (assert((p)->CreateDisposition == FILE_OPEN), host_open(&(t), (p)->Path))
-#define WdfIoTargetSendIoctlSynchronously(t, r, code, in, out, opt, done) host_control(host_path(t), code, in)
+#define WdfIoTargetSendIoctlSynchronously(t, r, code, in, out, opt, done) host_control(host_path(t), code, in, out)
 #define WdfIoTargetSendWriteSynchronously(t, r, in, off, opt, done) (assert(host_path(t) == 7), host_write((in)->Buffer, (in)->Bytes))
 #define WdfIoTargetSendReadSynchronously(t, r, out, off, opt, done) (assert(host_path(t) == 7), host_read((out)->Buffer, (out)->Bytes, done))
-enum { IOCTL_GPIO_WRITE_PINS = 1, IOCTL_SERIAL_SET_BAUD_RATE, IOCTL_SERIAL_PURGE, IOCTL_SERIAL_SET_TIMEOUTS, IOCTL_SERIAL_SET_RTS, IOCTL_SERIAL_CLR_RTS };
+enum { IOCTL_GPIO_WRITE_PINS = 1, IOCTL_SERIAL_SET_BAUD_RATE, IOCTL_SERIAL_PURGE, IOCTL_SERIAL_SET_TIMEOUTS, IOCTL_SERIAL_SET_RTS, IOCTL_SERIAL_CLR_RTS,
+       IOCTL_SERIAL_GET_COMMSTATUS, IOCTL_SERIAL_GET_MODEMSTATUS, IOCTL_SERIAL_SET_MODEM_CONTROL };
 #define SERIAL_PURGE_RXCLEAR 8u
 typedef struct { ULONG BaudRate; } SERIAL_BAUD_RATE;
 typedef struct { ULONG ReadIntervalTimeout, ReadTotalTimeoutMultiplier, ReadTotalTimeoutConstant,

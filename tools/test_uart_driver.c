@@ -10,6 +10,7 @@ static struct {
     int enabled, in_reset;
     UCHAR rx[32], tx[32];
     int rx_count, tx_count, idle; // idle: nothing arrived for a while
+    ULONG errors, modem;
 } port;
 static UCHAR sent[1 << 16]; // on the wire
 static ULONG sent_bytes;
@@ -40,7 +41,12 @@ static ULONG host_rd(ULONG a) {
         return b;
     }
     case TEGRA_UART_IIR: return iir();
-    case TEGRA_UART_LSR: return (port.rx_count ? UART_LSR_RDR : 0) | (port.tx_count ? 0 : UART_LSR_THRE | UART_LSR_TEMT);
+    case TEGRA_UART_LSR: {
+        ULONG lsr = (port.rx_count ? UART_LSR_RDR : 0) | (port.tx_count ? 0 : UART_LSR_THRE | UART_LSR_TEMT) | port.errors;
+        port.errors = 0; // reading clears them
+        return lsr;
+    }
+    case TEGRA_UART_MSR: return port.modem;
     case TEGRA_UART_SPR: return port.spr;
     }
     assert(!"unknown register");
@@ -122,6 +128,10 @@ static void arrive(const UCHAR *p, int n) {
 }
 static void quiet(void) { port.idle = 1; interrupts(); }
 static void drain(void) {
+    while (port.mcr & UART_MCR_LOOP && port.tx_count) { // to itself, nothing on the wire
+        UCHAR b[32]; int n = port.tx_count;
+        memcpy(b, port.tx, sizeof b); port.tx_count = 0; arrive(b, n);
+    }
     while (port.tx_count) { memcpy(sent + sent_bytes, port.tx, (size_t)port.tx_count); sent_bytes += (ULONG)port.tx_count; port.tx_count = 0; interrupts(); }
 }
 
@@ -198,6 +208,29 @@ static void data(ULONG base) {
     CHECK(host_resume() == STATUS_SUCCESS && !port.ier);
     memcpy(port.rx, out, 9); port.rx_count = 9;
     host_serial.Purge(HOST_HANDLE, TRUE, FALSE); CHECK(!port.rx_count);
+    // Errors on the line are reported once, wherever the driver saw them, and the state of CTS as it is.
+    SERIAL_STATUS st;
+    CHECK(control(IOCTL_SERIAL_GET_COMMSTATUS, NULL, 0) == STATUS_SUCCESS && host_request.info == sizeof st);
+    port.errors = UART_LSR_OE | UART_LSR_BI; start_read(in, 1); arrive(out, 1); quiet();
+    port.errors = UART_LSR_FE | UART_LSR_PE; start_read(in, 1); arrive(out, 1); quiet();
+    (void)control(IOCTL_SERIAL_GET_COMMSTATUS, NULL, 0); memcpy(&st, host_request.data, sizeof st);
+    CHECK(st.Errors == (SERIAL_ERROR_OVERRUN | SERIAL_ERROR_BREAK | SERIAL_ERROR_FRAMING | SERIAL_ERROR_PARITY) && !st.HoldReasons);
+    (void)control(IOCTL_SERIAL_GET_COMMSTATUS, NULL, 0); memcpy(&st, host_request.data, sizeof st);
+    CHECK(!st.Errors);
+    port.modem = 0x10;
+    CHECK(control(IOCTL_SERIAL_GET_MODEMSTATUS, NULL, 0) == STATUS_SUCCESS && host_request.info == 4 && host_request.data[0] == 0x10);
+    ULONG loop = SERIAL_IOC_MCR_LOOP, off = 0;
+#ifdef IOWA_RAIL_TEST
+    // The self-test of the Joy-Con driver: on, a speed change, 24 bytes to itself, off.
+    CHECK(control(IOCTL_SERIAL_SET_MODEM_CONTROL, &loop, 4) == STATUS_SUCCESS && speed(1000000) == STATUS_SUCCESS && port.mcr == UART_MCR_LOOP);
+    sent_bytes = 0; memset(in, 0, sizeof in);
+    start_write(out, 24); interrupts(); drain(); start_read(in, 24); quiet();
+    CHECK(w.done == 24 && r.done == 24 && !memcmp(in, out, 24) && !sent_bytes);
+    CHECK(control(IOCTL_SERIAL_SET_MODEM_CONTROL, &off, 4) == STATUS_SUCCESS && !port.mcr);
+    loop = 3; CHECK(control(IOCTL_SERIAL_SET_MODEM_CONTROL, &loop, 4) == STATUS_INVALID_PARAMETER && !port.mcr);
+#else
+    CHECK(control(IOCTL_SERIAL_SET_MODEM_CONTROL, &loop, 4) == STATUS_NOT_SUPPORTED && !(port.mcr & UART_MCR_LOOP)); (void)off;
+#endif
 }
 
 // Everything at once, in random order

@@ -81,6 +81,7 @@ typedef uint32_t u32_t;
 
 #define UART_MCR_DTR                    (1u << 0)
 #define UART_MCR_RTS                    (1u << 1)
+#define UART_MCR_LOOP                   (1u << 4) /* sends to itself; the TX pin stays idle */
 #define UART_MCR_CTS_EN                 (1u << 5)
 #define UART_MCR_RTS_EN                 (1u << 6)
 #define UART_MCR_HW_FLOW                (UART_MCR_RTS | UART_MCR_CTS_EN | UART_MCR_RTS_EN)

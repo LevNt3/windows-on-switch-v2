@@ -103,7 +103,7 @@ static struct { UCHAR data[32]; NTSTATUS status; size_t info; int done; } host_r
 #define WdfRequestRetrieveOutputBuffer WdfRequestRetrieveInputBuffer
 #define WdfRequestCompleteWithInformation(r, s, n) ((void)(r), host_request.status = (s), host_request.info = (n), (void)host_request.done++)
 enum { IOCTL_SERIAL_SET_BAUD_RATE = 1, IOCTL_SERIAL_GET_BAUD_RATE, IOCTL_SERIAL_SET_LINE_CONTROL, IOCTL_SERIAL_SET_HANDFLOW,
-       IOCTL_SERIAL_SET_RTS, IOCTL_SERIAL_CLR_RTS };
+       IOCTL_SERIAL_SET_RTS, IOCTL_SERIAL_CLR_RTS, IOCTL_SERIAL_GET_COMMSTATUS, IOCTL_SERIAL_GET_MODEMSTATUS, IOCTL_SERIAL_SET_MODEM_CONTROL };
 typedef struct { ULONG BaudRate; } SERIAL_BAUD_RATE, *PSERIAL_BAUD_RATE;
 typedef struct { UCHAR StopBits, Parity, WordLength; } SERIAL_LINE_CONTROL, *PSERIAL_LINE_CONTROL;
 typedef struct { ULONG ControlHandShake, FlowReplace; LONG XonLimit, XoffLimit; } SERIAL_HANDFLOW, *PSERIAL_HANDFLOW;

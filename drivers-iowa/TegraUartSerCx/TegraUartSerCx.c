@@ -228,6 +228,46 @@ NTSTATUS TegraUartEvtControl(
         UartWr(Dev, TEGRA_UART_MCR, Dev->ModemControl);
         WdfSpinLockRelease(Dev->RegLock);
         break;
+    case IOCTL_SERIAL_GET_COMMSTATUS: {
+        PSERIAL_STATUS st;
+        ULONG lsr;
+        if (OutputBufferLength < sizeof(SERIAL_STATUS)) { status = STATUS_BUFFER_TOO_SMALL; break; }
+        status = WdfRequestRetrieveOutputBuffer(Request, sizeof(SERIAL_STATUS), &buf, NULL);
+        if (!NT_SUCCESS(status)) break;
+        WdfSpinLockAcquire(Dev->RegLock);
+        WdfInterruptAcquireLock(Dev->Interrupt);
+        lsr = Dev->LineErrors; /* since the last question */
+        Dev->LineErrors = 0;
+        WdfInterruptReleaseLock(Dev->Interrupt);
+        WdfSpinLockRelease(Dev->RegLock);
+        st = (PSERIAL_STATUS)buf;
+        RtlZeroMemory(st, sizeof(*st));
+        if (lsr & UART_LSR_OE) st->Errors |= SERIAL_ERROR_OVERRUN;
+        if (lsr & UART_LSR_PE) st->Errors |= SERIAL_ERROR_PARITY;
+        if (lsr & UART_LSR_FE) st->Errors |= SERIAL_ERROR_FRAMING;
+        if (lsr & UART_LSR_BI) st->Errors |= SERIAL_ERROR_BREAK;
+        info = sizeof(SERIAL_STATUS);
+        break;
+    }
+    case IOCTL_SERIAL_GET_MODEMSTATUS:
+        if (OutputBufferLength < sizeof(ULONG)) { status = STATUS_BUFFER_TOO_SMALL; break; }
+        status = WdfRequestRetrieveOutputBuffer(Request, sizeof(ULONG), &buf, NULL);
+        if (!NT_SUCCESS(status)) break;
+        *(PULONG)buf = UartRd(Dev, TEGRA_UART_MSR) & 0xFFu;
+        info = sizeof(ULONG);
+        break;
+#ifdef IOWA_RAIL_TEST
+    case IOCTL_SERIAL_SET_MODEM_CONTROL: /* only to switch the loopback on and off */
+        if (InputBufferLength < sizeof(ULONG)) { status = STATUS_BUFFER_TOO_SMALL; break; }
+        status = WdfRequestRetrieveInputBuffer(Request, sizeof(ULONG), &buf, NULL);
+        if (!NT_SUCCESS(status)) break;
+        if (*(PULONG)buf & ~SERIAL_IOC_MCR_LOOP) { status = STATUS_INVALID_PARAMETER; break; }
+        WdfSpinLockAcquire(Dev->RegLock);
+        Dev->ModemControl = *(PULONG)buf ? UART_MCR_LOOP : 0;
+        UartWr(Dev, TEGRA_UART_MCR, Dev->ModemControl);
+        WdfSpinLockRelease(Dev->RegLock);
+        break;
+#endif
     default:
         status = STATUS_NOT_SUPPORTED;
         break;

@@ -34,7 +34,7 @@ typedef struct _JC_RAIL_DEVICE {
     BOOLEAN             Handshaked;
     BOOLEAN             Polling;
 #ifdef IOWA_RAIL_TEST
-    ULONG               Reports, Attempts, Bytes, Rejected, Baud, Step, Operation;
+    ULONG               Reports, Attempts, Bytes, Rejected, Baud, Step, Operation, LineErrors;
     NTSTATUS            LastStatus;
     BOOLEAN             Left;
 #endif
@@ -125,12 +125,63 @@ static VOID JcDelay(ULONG milliseconds)
     KeDelayExecutionThread(KernelMode, FALSE, &delay);
 }
 
-/* TXD alone is inverted. Assert active-low RTS only for the receive window. */
+/* The Joy-Con sends only while SET_RTS holds. Same pin levels as Hekate, which inverts RTS and uses the opposite bit. */
 static NTSTATUS JcRts(PJC_RAIL_DEVICE Dev, BOOLEAN receive)
 {
     return WdfIoTargetSendIoctlSynchronously(Dev->UartTarget, NULL,
         receive ? IOCTL_SERIAL_SET_RTS : IOCTL_SERIAL_CLR_RTS, NULL, NULL, NULL, NULL);
 }
+
+/* A write is complete when its last bytes are in the FIFO. RTS may only change once they are on the wire. */
+static NTSTATUS JcSend(PJC_RAIL_DEVICE Dev, const UCHAR *Tx, ULONG TxLen)
+{
+    NTSTATUS status = JcUartWrite(Dev->UartTarget, Tx, TxLen);
+    KeStallExecutionProcessor(TxLen * 11); /* us, at the slowest speed used here, 1 Mbaud */
+    return status;
+}
+
+#ifdef IOWA_RAIL_TEST
+static NTSTATUS JcUartGet(PJC_RAIL_DEVICE Dev, ULONG Code, PVOID Out, ULONG Size)
+{
+    WDF_MEMORY_DESCRIPTOR desc;
+    WDF_MEMORY_DESCRIPTOR_INIT_BUFFER(&desc, Out, Size);
+    return WdfIoTargetSendIoctlSynchronously(Dev->UartTarget, NULL, Code, NULL, &desc, NULL, NULL);
+}
+
+/* What the line itself says, also when no valid byte arrives. */
+static VOID JcLogLine(PJC_RAIL_DEVICE Dev)
+{
+    SERIAL_STATUS line;
+    ULONG modem;
+    if (NT_SUCCESS(JcUartGet(Dev, IOCTL_SERIAL_GET_COMMSTATUS, &line, sizeof(line)))) Dev->LineErrors |= line.Errors;
+    JC_LOG(Dev, L"LineErrors", Dev->LineErrors);
+    if (NT_SUCCESS(JcUartGet(Dev, IOCTL_SERIAL_GET_MODEMSTATUS, &modem, sizeof(modem)))) JC_LOG(Dev, L"Modem", modem);
+}
+
+/* Once, before the first packet: the port sends to itself, with its TX pin idle. Tells a broken serial driver from a
+ * silent Joy-Con. 24 bytes need the transmit interrupt and still fit into the receive FIFO. */
+static VOID JcLoopback(PJC_RAIL_DEVICE Dev)
+{
+    ULONG mcr = SERIAL_IOC_MCR_LOOP, got = 0, i;
+    UCHAR tx[24], rx[sizeof(tx)] = { 0 };
+    WDF_MEMORY_DESCRIPTOR desc;
+    NTSTATUS status, off;
+
+    for (i = 0; i < sizeof(tx); ++i) tx[i] = (UCHAR)(i * 37 + 1);
+    WDF_MEMORY_DESCRIPTOR_INIT_BUFFER(&desc, &mcr, sizeof(mcr));
+    status = WdfIoTargetSendIoctlSynchronously(Dev->UartTarget, NULL, IOCTL_SERIAL_SET_MODEM_CONTROL, &desc, NULL, NULL, NULL);
+    if (NT_SUCCESS(status)) {
+        if (!JcSetBaud(Dev, NWCP_BAUD_INITIAL)) status = Dev->LastStatus; /* empties the FIFOs too */
+        if (NT_SUCCESS(status)) status = JcSend(Dev, tx, sizeof(tx));
+        if (NT_SUCCESS(status)) status = JcUartRead(Dev->UartTarget, rx, sizeof(rx), &got);
+    }
+    mcr = 0;
+    off = WdfIoTargetSendIoctlSynchronously(Dev->UartTarget, NULL, IOCTL_SERIAL_SET_MODEM_CONTROL, &desc, NULL, NULL, NULL);
+    JC_LOG(Dev, L"LoopStatus", NT_SUCCESS(status) ? off : status);
+    JC_LOG(Dev, L"LoopBytes", got);
+    JC_LOG(Dev, L"LoopSame", got == sizeof(tx) && RtlEqualMemory(tx, rx, sizeof(tx)));
+}
+#endif
 
 static ULONG JcTransfer(PJC_RAIL_DEVICE Dev, const UCHAR *Tx, ULONG TxLen, UCHAR *Rx, ULONG RxSize)
 {
@@ -141,7 +192,7 @@ static ULONG JcTransfer(PJC_RAIL_DEVICE Dev, const UCHAR *Tx, ULONG TxLen, UCHAR
     WDF_MEMORY_DESCRIPTOR_INIT_BUFFER(&desc, &purge, sizeof(purge));
     if (!NT_SUCCESS(JC_IO(Dev, 3, JcRts(Dev, FALSE)))) return 0;
     if (Tx[5] == NWCP_CMD_HANDSHAKE) {
-        if (!NT_SUCCESS(JC_IO(Dev, 4, JcUartWrite(Dev->UartTarget, wake, sizeof(wake))))) return 0;
+        if (!NT_SUCCESS(JC_IO(Dev, 4, JcSend(Dev, wake, sizeof(wake))))) return 0;
         if (!NT_SUCCESS(JC_IO(Dev, 5, JcRts(Dev, TRUE)))) return 0;
         JcDelay(1);
         if (!NT_SUCCESS(JC_IO(Dev, 6, JcRts(Dev, FALSE)))) return 0;
@@ -149,7 +200,7 @@ static ULONG JcTransfer(PJC_RAIL_DEVICE Dev, const UCHAR *Tx, ULONG TxLen, UCHAR
     /* Purge drains stale bytes, including any wake response. */
     if (!NT_SUCCESS(JC_IO(Dev, 7, WdfIoTargetSendIoctlSynchronously(Dev->UartTarget, NULL,
             IOCTL_SERIAL_PURGE, &desc, NULL, NULL, NULL)))) return 0;
-    if (!NT_SUCCESS(JC_IO(Dev, 8, JcUartWrite(Dev->UartTarget, Tx, TxLen)))) return 0;
+    if (!NT_SUCCESS(JC_IO(Dev, 8, JcSend(Dev, Tx, TxLen)))) return 0;
     if (Tx[5] == NWCP_CMD_HANDSHAKE) JcDelay(4);
     if (!NT_SUCCESS(JC_IO(Dev, 9, JcRts(Dev, TRUE)))) return 0;
     read = JC_IO(Dev, 10, JcUartRead(Dev->UartTarget, Rx, RxSize, &got));
@@ -275,7 +326,11 @@ VOID JcRailEvtPollTimer(_In_ WDFTIMER Timer)
     if (Dev->Handshaked) {
         JcPollOnce(Dev);
     } else {
-        Dev->Side = NT_SUCCESS(JC_IO(Dev, 1, JcUartSetTimeouts(Dev->UartTarget))) ? JcHandshake(Dev) : 0;
+        NTSTATUS ready = JC_IO(Dev, 1, JcUartSetTimeouts(Dev->UartTarget));
+#ifdef IOWA_RAIL_TEST
+        if (NT_SUCCESS(ready) && Dev->Attempts == 0) JcLoopback(Dev);
+#endif
+        Dev->Side = NT_SUCCESS(ready) ? JcHandshake(Dev) : 0;
 #ifdef IOWA_RAIL_TEST
         Dev->Attempts++;
         JC_LOG(Dev, L"Attempts", Dev->Attempts);
@@ -292,6 +347,7 @@ VOID JcRailEvtPollTimer(_In_ WDFTIMER Timer)
         JC_LOG(Dev, L"Baud", Dev->Baud);
         JC_LOG(Dev, L"RxBytes", Dev->Bytes);
         JC_LOG(Dev, L"Rejected", Dev->Rejected);
+        JcLogLine(Dev);
         JC_LOG(Dev, L"PollMs", KeQueryInterruptTime() / 10000);
     }
 #endif
@@ -439,8 +495,9 @@ NTSTATUS JcRailEvtDeviceAdd(_In_ WDFDRIVER Driver, _Inout_ PWDFDEVICE_INIT Devic
     ULONG used;
     status = WdfDeviceQueryProperty(device, DevicePropertyHardwareID, sizeof(ids), ids, &used);
     if (!NT_SUCCESS(status)) return status;
-    Dev->Left = wcsstr(ids, L"IOWA0A01") != NULL;
-    if (!Dev->Left && !wcsstr(ids, L"IOWA0A02")) return STATUS_DEVICE_CONFIGURATION_ERROR;
+    /* The first ID is written ACPI\VEN_IOWA&DEV_0A01, others ACPI\IOWA0A01. */
+    Dev->Left = wcsstr(ids, L"0A01") != NULL;
+    if (!Dev->Left && !wcsstr(ids, L"0A02")) return STATUS_DEVICE_CONFIGURATION_ERROR;
 #endif
 
     /* The framework does not allow a period on a PASSIVE_LEVEL timer, so the callback restarts it. */

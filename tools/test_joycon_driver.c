@@ -8,9 +8,16 @@ static int ms, left, receive, wake_at, hello_at, wakes;
 #define LONGLONG int64_t
 #define KeDelayExecutionThread(mode,alertable,t) (ms -= (int)((t)->QuadPart / 10000))
 #define KeQueryInterruptTime() ((int64_t)ms * 10000)
-#define WdfDeviceQueryProperty(d,p,size,ids,used) ((void)(used), memcpy(ids, left ? L"ACPI\\IOWA0A01" : L"ACPI\\IOWA0A02", sizeof(L"ACPI\\IOWA0A01")), STATUS_SUCCESS)
+static int wire_us; // until the last byte has left the port
+#define KeStallExecutionProcessor(us) (wire_us -= (int)(us))
+// Several strings, and wcsstr() sees only the first one.
+#define WdfDeviceQueryProperty(d,p,size,ids,used) ((void)(used), left ? \
+    memcpy(ids, L"ACPI\\VEN_IOWA&DEV_0A01\0ACPI\\IOWA0A01\0", 76) : memcpy(ids, L"ACPI\\VEN_IOWA&DEV_0A02\0ACPI\\IOWA0A02\0", 76), STATUS_SUCCESS)
 static WCHAR *host_match(WCHAR *ids, const WCHAR *pattern) {
-    return memcmp(ids + 5, pattern, sizeof(L"IOWA0A01")) == 0 ? ids + 5 : NULL;
+    size_t n = 0;
+    while (pattern[n]) n++;
+    for (; *ids; ids++) if (!memcmp(ids, pattern, n * sizeof *ids)) return ids;
+    return NULL;
 }
 #define wcsstr host_match
 #include "../drivers-iowa/SwitchJoyConRail/SwitchJoyConRail.c"
@@ -18,7 +25,7 @@ static WCHAR *host_match(WCHAR *ids, const WCHAR *pattern) {
 // The Joy-Con. Without 5 V, off the rail, or after 2 s without a packet (Hekate's joycon.c names that time), it starts over.
 static struct { int side, on_rail, steps, heard; ULONG baud, buttons; int x, y; } pad;
 // The rail: its pins and speed, and what goes wrong with the next answers.
-static struct { int power, regulator; ULONG baud, timeout; UCHAR rx[256]; ULONG count; } rail;
+static struct { int power, regulator, loop, loops; ULONG baud, timeout; UCHAR rx[256]; ULONG count; } rail;
 static struct { int lose, damage, cut, late, ioctl, step; } fault; // with "step": only at this step of the connection
 static UCHAR held_back[64];
 static ULONG held_bytes;
@@ -47,6 +54,12 @@ static void answer(UCHAR cmd, UCHAR sub, const UCHAR *payload, u16_t bytes) {
 static NTSTATUS host_write(const UCHAR *tx, ULONG bytes) {
     static const UCHAR order[] = { NWCP_SUBCMD_GET_INFO, NWCP_SUBCMD_SET_BRATE, NWCP_SUBCMD_HID_DISC, NWCP_SUBCMD_HID_CONN, NWCP_SUBCMD_SET_HIDRATE };
     UCHAR status[49] = { 0x30 }, side[8] = { (UCHAR)pad.side };
+    wire_us = (int)bytes * (rail.baud > 1000000 ? 4 : 10);
+    if (rail.loop) { // nothing leaves the port
+        assert(bytes <= 32 && rail.baud == 1000000);
+        memcpy(rail.rx, tx, bytes); rail.count = bytes; rail.loops++;
+        return STATUS_SUCCESS;
+    }
     if (!rail.power || !rail.regulator || !pad.on_rail) { start_over(); return STATUS_SUCCESS; }
     if (ms - pad.heard > 2000) start_over();
     if (rail.baud != pad.baud) return STATUS_SUCCESS; // it hears only noise
@@ -76,7 +89,7 @@ static NTSTATUS host_write(const UCHAR *tx, ULONG bytes) {
     return STATUS_SUCCESS;
 }
 static NTSTATUS host_read(UCHAR *rx, ULONG bytes, uintptr_t *done) {
-    assert(receive && ms - hello_at >= 4);
+    assert(rail.loop || (receive && ms - hello_at >= 4));
     assert(rail.timeout); // or a short answer would never arrive
     *done = min(bytes, rail.count);
     if (!rail.count) ms += (int)rail.timeout;
@@ -96,8 +109,11 @@ static NTSTATUS host_ioctl(int target, ULONG code, PVOID in, ULONG bytes) {
     }
     if (fault.ioctl) { fault.ioctl--; return STATUS_IO_DEVICE_ERROR; }
     if (code == IOCTL_SERIAL_SET_BAUD_RATE) rail.baud = ((SERIAL_BAUD_RATE *)in)->BaudRate;
-    else if (code == IOCTL_SERIAL_SET_RTS) receive = 1;
-    else if (code == IOCTL_SERIAL_CLR_RTS) receive = 0;
+    else if (code == IOCTL_SERIAL_SET_RTS) { assert(wire_us <= 0); receive = 1; }
+    else if (code == IOCTL_SERIAL_CLR_RTS) { assert(wire_us <= 0); receive = 0; }
+    else if (code == IOCTL_SERIAL_SET_MODEM_CONTROL) { assert(wire_us <= 0); rail.loop = *(ULONG *)in != 0; rail.count = 0; }
+    else if (code == IOCTL_SERIAL_GET_COMMSTATUS) memset(in, 0, bytes);
+    else if (code == IOCTL_SERIAL_GET_MODEMSTATUS) *(ULONG *)in = 0x10;
     else if (code == IOCTL_SERIAL_PURGE) rail.count = 0;
     else { assert(code == IOCTL_SERIAL_SET_TIMEOUTS); rail.timeout = ((SERIAL_TIMEOUTS *)in)->ReadTotalTimeoutConstant; }
     return STATUS_SUCCESS;
@@ -136,7 +152,7 @@ static void fresh(int side) {
 static void run(int side) {
     fresh(side);
     host_registry = 0;
-    pad.on_rail = 0; polls(4); CHECK(!host_context.Reports && host_context.Attempts == 4);
+    pad.on_rail = 0; polls(4); CHECK(!host_context.Reports && host_context.Attempts == 4 && rail.loops == 1 && !rail.loop);
     pad.on_rail = 1; polls(33); CHECK(host_registry == 32);
     fresh(side); wakes = 0; fault.lose = 2; polls(1);
     CHECK(wakes == 3 && host_context.Handshaked && !receive);

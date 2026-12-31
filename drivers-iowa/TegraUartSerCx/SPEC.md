@@ -25,7 +25,7 @@
 | `0x04` | `IER / DLM` | Interrupt Enable (`BIT(0) RDR`, `BIT(1) THRE`, `BIT(2) RLS`, `BIT(4) RX_TIMEOUT`), Divisor MSB (`DLAB=1`) |
 | `0x08` | `IIR / FCR` | Read `IIR` (`BIT(0) NO_INT`, `bits 3:1` ID: `0x2 THRI`, `0x4 RDI`, `0x6 RLS`, `0xC RX_TO`); Write `FCR` (`BIT(0) FIFO_EN`, `BIT(1) RX_CLR`, `BIT(2) TX_CLR`, RX/TX trigger bits `[7:4]`) |
 | `0x0C` | `LCR` | `bits 1:0 = 0x3` (8-bit), `BIT(2) STOP2` (set when `BaudRate > 1,000,000`), `BIT(7) DLAB` |
-| `0x10` | `MCR` | `BIT(0) DTR`, `BIT(1) RTS`, `BIT(5) CTS_EN`, `BIT(6) RTS_EN` |
+| `0x10` | `MCR` | `BIT(0) DTR`, `BIT(1) RTS`, `BIT(4) LOOP` (sends to itself; also used by Linux's `serial-tegra.c`), `BIT(5) CTS_EN`, `BIT(6) RTS_EN` |
 | `0x14` | `LSR` | `BIT(0) RDR`, `BIT(1) OE`, `BIT(2) PE`, `BIT(3) FE`, `BIT(4) BI`, `BIT(5) THRE`, `BIT(6) TEMT` |
 | `0x18` | `MSR` | `BIT(4) CTS` state |
 | `0x1C` | `SPR` | Scratch register (dummy read acts as APB write-posting flush) |
@@ -48,4 +48,4 @@
 
 ## 4. State
 
-All three ports started on `HAD-001` (WinPE), but no data has been sent there. `tools/test_uart_driver.c` runs the unchanged driver file on a pretend Windows with a simulated port: reads and writes of 1 to 300 bytes, cancelled waits, a speed change while a read waits, sleep. A speed change empties both FIFOs, so a client must wait for the answer to its last packet first; the Joy-Con and Bluetooth drivers do.
+All three ports started on `HAD-001` (WinPE). Both Joy-Con ports were asked to send there, but nothing shows that sending or receiving works. `IOCTL_SERIAL_GET_COMMSTATUS` returns the line errors since the last call and `IOCTL_SERIAL_GET_MODEMSTATUS` the raw `MSR`; SerCx2 requires both. The build for the Joy-Con test also accepts `IOCTL_SERIAL_SET_MODEM_CONTROL`, only to switch the loopback on or off. `tools/test_uart_driver.c` runs the unchanged driver file on a pretend Windows with a simulated port: reads and writes of 1 to 300 bytes, cancelled waits, a speed change while a read waits, sleep. A speed change empties both FIFOs, so a client must wait for the answer to its last packet first; the Joy-Con and Bluetooth drivers do.
