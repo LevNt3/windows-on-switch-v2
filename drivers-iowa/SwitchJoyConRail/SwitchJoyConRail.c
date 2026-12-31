@@ -29,6 +29,9 @@ typedef struct _JC_RAIL_DEVICE {
     VHFHANDLE           VhfHandle;
     BOOLEAN             Handshaked;
     BOOLEAN             Polling;
+#ifdef IOWA_RAIL_TEST
+    ULONG               Reports;
+#endif
     ULONG               Misses;         /* polls in a row without an answer */
     UCHAR               Side;           /* NWCP_SIDE_LEFT or NWCP_SIDE_RIGHT */
     NWCP_CALIB_AXIS     CalX;
@@ -158,6 +161,17 @@ static VOID JcPollOnce(PJC_RAIL_DEVICE Dev)
         if (hid[0] == NWCP_HID_IN_STANDARD || hid[0] == NWCP_HID_IN_SUBCMD) {
             ULONG btns = (ULONG)hid[3] | ((ULONG)hid[4] << 8) | ((ULONG)hid[5] << 16);
             u16_t rx12 = 2048, ry12 = 2048;
+#ifdef IOWA_RAIL_TEST
+            /* Count CRC-checked reports after the handshake. No additional queries on the rail. */
+            if (++Dev->Reports == 1 || Dev->Reports % 32 == 0) {
+                ULONG battery = hid[2] >> 4;
+                BOOLEAN left = Dev->Side == NWCP_SIDE_LEFT;
+                (VOID)RtlWriteRegistryValue(RTL_REGISTRY_DEVICEMAP, L"IowaRails",
+                    left ? L"LeftBatteryRaw" : L"RightBatteryRaw", REG_DWORD, &battery, sizeof(battery));
+                (VOID)RtlWriteRegistryValue(RTL_REGISTRY_DEVICEMAP, L"IowaRails",
+                    left ? L"LeftReports" : L"RightReports", REG_DWORD, &Dev->Reports, sizeof(ULONG));
+            }
+#endif
 
             RtlZeroMemory(&Dev->Report, sizeof(Dev->Report));
             Dev->Report.ReportId = NWCP_GAMEPAD_REPORT_ID;
@@ -319,6 +333,9 @@ NTSTATUS JcRailEvtDeviceAdd(_In_ WDFDRIVER Driver, _Inout_ PWDFDEVICE_INIT Devic
     status = WdfDeviceCreate(&DeviceInit, &attrs, &device);
     if (!NT_SUCCESS(status)) return status;
 
+#ifdef IOWA_RAIL_TEST
+    (VOID)RtlCreateRegistryKey(RTL_REGISTRY_DEVICEMAP, L"IowaRails");
+#endif
     Dev = JcRailGetContext(device);
     Dev->Device = device;
 

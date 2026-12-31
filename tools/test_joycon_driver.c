@@ -1,6 +1,7 @@
 // gcc -std=gnu11 -fshort-wchar -Wall -Wextra -Werror -Itools/host-wdk tools/test_joycon_driver.c -o /tmp/test_joycon_driver && /tmp/test_joycon_driver
 // Runs the whole Joy-Con driver on a pretend Windows with a simulated rail: pulled off while a button is held, put back,
 // lost and damaged answers, sleep. The protocol itself is compared with a real capture in test_drivers.c.
+#define IOWA_RAIL_TEST
 #define HOST_RAIL
 #include "../drivers-iowa/SwitchJoyConRail/SwitchJoyConRail.c"
 
@@ -109,6 +110,10 @@ static void fresh(int side) {
 }
 
 static void run(int side) {
+    fresh(side);
+    host_registry = 0;
+    pad.on_rail = 0; polls(4); CHECK(host_registry == 0);
+    pad.on_rail = 1; polls(33); CHECK(host_registry == 32);
     fresh(side); hold(); polls(2);
     CHECK(held());
     pad.buttons = 0; pad.x = pad.y = 2048; polls(1);

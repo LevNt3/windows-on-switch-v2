@@ -23,6 +23,7 @@ check() {  # <name> <file or program that it needs, or -> <command...>
 for file in $(grep -l '^// gcc ' tools/test_*.c); do  # their first line is the command
     check "$(basename "$file" .c)" gcc bash -c "$(sed -n "1{s|^// ||;s|/tmp/|$tmp/|g;p}" "$file")"
 done
+check rails_only gcc bash -c "gcc -DIOWA_RAIL_TEST -std=gnu11 -fshort-wchar -Wall -Wextra -Werror -Itools/host-wdk tools/test_uart_driver.c -o $tmp/rails && $tmp/rails"
 check driver_headers gcc gcc -std=c11 -Wall -Wextra -Werror -Idrivers-iowa -fsyntax-only drivers-iowa/*/*Hw.h drivers-iowa/*/Max17050Regs.h \
     drivers-iowa/*/Ftm4Protocol.h drivers-iowa/*/FanControl.h drivers-iowa/*/JoyConNwcp.h drivers-iowa/*/Bcm4356Proto.h drivers-iowa/*/Alc5639Ahub.h
 check usb_clocks edk2-switch-iowa/edk2/MdePkg/Include tools/test_usb_clocks.sh

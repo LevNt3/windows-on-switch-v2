@@ -5,6 +5,7 @@
   heat.wim     temperature.cmd: only the temperature log (it uses the same I2C controller as the drivers)
 
 With --fan build only run1.wim (fan, battery, touch) under $IOWA_WDK/session/<commit>.
+With --joycon build run2.wim (fan and both Joy-Cons, no Bluetooth).
 The default images contain only drivers that have already run on the console. IOWA_WDK is the folder that
 build_drivers_linux.sh uses, plus wimlib in tools/ and hivex/ there; WINPE is the unchanged boot.wim.
 The result is a new folder $IOWA_WDK/regress/<commit>; an existing one is never overwritten. It is called
@@ -216,35 +217,46 @@ def check(image, parts, inside, base):
     return notes
 
 
-def main(fan=False):
+def main(mode=None):
     assert missing_commands('rem x\necho a| log\nfindstr b | log\nstart "" /b c.exe', {"log.exe"}) == {"findstr.exe", "c.exe"}
     want = re.search(rf"(\w+)\s+{BASE.name}", (BASE.parent / "SHA256SUMS").read_text())[1]
     assert hashlib.file_digest(BASE.open("rb"), "sha256").hexdigest() == want, "the unchanged image is damaged"
     commit = run("git", "-C", HERE, "rev-parse", "--short=7", "HEAD").strip()
     if run("git", "-C", HERE, "status", "--porcelain"):
         commit += "-dirty"
-    done = KIT / ("session" if fan else "regress") / commit
+    done = KIT / ("session" if mode else "regress") / (commit + ("-rails" if mode == "--joycon" else ""))
     out = done.with_name(commit + ".partial")
     if done.exists():
         sys.exit(f"{done} already exists")
     shutil.rmtree(out, ignore_errors=True)  # left by an interrupted run
     out.mkdir(parents=True)
-    extra = ["SwitchFan", "TegraGpio"] if fan else ["IowaSensorLog"]
-    run(DRIVERS / "build_drivers_linux.sh", *PACKAGES, "IowaCrashLog", *extra)
+    packages = PACKAGES.copy()
+    programs = TOOLS
+    name, script = "regress", "regression.cmd"
+    if mode:
+        packages += ["SwitchFan", "TegraGpio"]
+        name = "run1"
+    if mode == "--joycon":
+        name, script = "run2", "rails.cmd"
+        programs = {"log.exe": TOOLS["log.exe"]}
+        packages = ["TegraI2cSpb", "SwitchFan", "TegraGpio", "TegraUartSerCxWinPE", "SwitchJoyConRailWinPE"]
+    run(DRIVERS / "build_drivers_linux.sh", *packages, "IowaCrashLog", *([] if mode else ["IowaSensorLog"]))
     (out / "tools").mkdir()
-    for tool, libraries in TOOLS.items():
+    for tool, libraries in programs.items():
         run(ZIG, "cc", "-target", "aarch64-windows-gnu", "-Os", HERE / Path(tool).with_suffix(".c"),
             *(f"-l{x}" for x in libraries.split()), "-s", "-o", out / "tools" / tool)
     built = DRIVERS / "out/ARM64"
-    drivers = {f"{p}.{kind}": built / p / f"{p}.{kind}" for p in PACKAGES for kind in ("sys", "inf", "cat")}
-    tools = {t: out / "tools" / t for t in TOOLS}
+    files = {t: out / "tools" / t for t in programs}
+    files["IowaCrashLog.sys"] = built / "IowaCrashLog/IowaCrashLog.sys"
+    for package in packages:
+        for ext in ("sys", "cat", "inf"):
+            target = f"{package.removesuffix('WinPE')}.{ext}"
+            files[target] = built / package / target
     base = listing(BASE)
-    jobs = [("regress", "regression.cmd", drivers | tools | {"IowaCrashLog.sys": built / "IowaCrashLog/IowaCrashLog.sys"}, False),
-            ("heat", "temperature.cmd", {"log.exe": tools["log.exe"],
-                                         "IowaCrashLog.sys": built / "IowaSensorLog/IowaSensorLog.sys"}, True)]
-    if fan:
-        files = jobs[0][2] | {f"{p}.{ext}": built / p / f"{p}.{ext}" for p in extra for ext in ("sys", "cat", "inf")}
-        jobs = [("run1", "regression.cmd", files, False)]
+    jobs = [(name, script, files, False)]
+    if not mode:
+        jobs.append(("heat", "temperature.cmd", {"log.exe": files["log.exe"],
+                                                "IowaCrashLog.sys": built / "IowaSensorLog/IowaSensorLog.sys"}, True))
     with ThreadPoolExecutor(2) as pool:
         notes = list(pool.map(lambda job: build(*job, out, base), jobs))
     sums = "".join(f"{hashlib.file_digest((out / f'{j[0]}.wim').open('rb'), 'sha256').hexdigest()}  {j[0]}.wim\n" for j in jobs)
@@ -256,4 +268,4 @@ def main(fan=False):
 
 
 if __name__ == "__main__":
-    sys.exit(main(len(sys.argv) == 2) if sys.argv[1:] in ([], ["--fan"]) else __doc__)
+    sys.exit(main(*sys.argv[1:]) if sys.argv[1:] in ([], ["--fan"], ["--joycon"]) else __doc__)

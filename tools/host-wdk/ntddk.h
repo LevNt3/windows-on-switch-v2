@@ -54,7 +54,7 @@ static __attribute__((unused)) ULONG host_registry;
 #define RTL_REGISTRY_DEVICEMAP 4
 #define REG_DWORD 4
 #define RtlCreateRegistryKey(where, key) ((void)(key), STATUS_SUCCESS)
-#define RtlWriteRegistryValue(where, key, name, type, data, bytes) (memcpy(&host_registry, data, bytes), STATUS_SUCCESS)
+#define RtlWriteRegistryValue(where, key, name, type, data, bytes) ((void)(name), memcpy(&host_registry, data, bytes), STATUS_SUCCESS)
 
 /* Driver and device */
 typedef NTSTATUS DRIVER_INITIALIZE(PDRIVER_OBJECT, PUNICODE_STRING);

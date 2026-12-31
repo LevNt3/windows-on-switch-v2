@@ -54,7 +54,9 @@ if [ ! -e "$cert/test.key" ]; then
 fi
 
 [ $# -gt 0 ] || set -- TegraI2cSpb TegraGpio SwitchTouchFtm4 SwitchBattery SwitchFan TegraUartSerCx SwitchJoyConRail SwitchBtHci SwitchWifiNet SwitchAudio
-for name; do
+for package; do
+    name=$package
+    case $package in TegraUartSerCxWinPE|SwitchJoyConRailWinPE) name=${package%WinPE} ;; esac
     src=$name/$name.c minor=15 entry=FxDriverEntry flags=() libs=() inf= more=()
     case $name in
         SwitchFan) ;;
@@ -89,7 +91,8 @@ for name; do
         kmdf=$wdk/wdk/c/Lib/wdf/kmdf/ARM64/1.$minor
         libs+=("$kmdf/wdfdriverentry.lib" "$kmdf/wdfldr.lib")
     fi
-    obj=obj/linux/$name out=out/ARM64/$name
+    if [ "$package" != "$name" ]; then flags+=(/DIOWA_RAIL_TEST); fi
+    obj=obj/linux/$package out=out/ARM64/$package
     mkdir -p "$obj" "$out"
     objs=()
     for file in "$src" "${more[@]}"; do

@@ -230,7 +230,16 @@ static void random_rounds(ULONG base) {
 
 int main(void) {
     static const ULONG ports[] = { TEGRA_UARTB_PHYS_BASE, TEGRA_UARTC_PHYS_BASE, TEGRA_UARTD_PHYS_BASE };
-    for (int i = 0; i < 3; i++) { settings(ports[i]); data(ports[i]); random_rounds(ports[i]); }
+    for (int i = 0; i < 3; i++) {
+#ifdef IOWA_RAIL_TEST
+        if (ports[i] == TEGRA_UARTD_PHYS_BASE) {
+            host_memory.u.Memory.Start.QuadPart = ports[i];
+            host_add(); CHECK(host_start() == STATUS_NOT_SUPPORTED);
+            continue;
+        }
+#endif
+        settings(ports[i]); data(ports[i]); random_rounds(ports[i]);
+    }
     // The debug console is never touched.
     host_memory.u.Memory.Start.QuadPart = 0x70006000; memset(&port, 0, sizeof port);
     host_add(); CHECK(host_start() == STATUS_NOT_SUPPORTED);

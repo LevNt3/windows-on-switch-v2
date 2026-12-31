@@ -57,3 +57,7 @@ The driver does the same as Hekate's menu (Nyx) when it starts (`bdk/input/joyco
   - Bytes `[6..8]`: Left stick 12-bit packed `X = b[6] | ((b[7] & 0xF) << 8)`, `Y = (b[7] >> 4) | (b[8] << 4)`.
   - Bytes `[9..11]`: Right stick 12-bit packed in identical nibble layout.
 - Normalizes calibrated 12-bit sticks (`~400..3600`, center `~2048`) to signed 16-bit Windows HID gamepad axes (`-32767..+32767`) and reports 16 buttons + D-pad hat over inbox `vhf.sys`.
+
+## Unattended WinPE run
+
+Only the WinPE test packages use `IOWA_RAIL_TEST`. The serial driver refuses UART-D before mapping it, since the same INF matches all three ports. UART-B and C still invert TXD. No Bluetooth driver is included. The rail driver publishes the first and every 32nd valid HID report count under `HKLM\HARDWARE\DEVICEMAP\IowaRails`, named by the side returned during the handshake. The high nibble of HID byte 2 is logged as raw battery information without a second command. A missing side means absent or unresponsive. A count that stops advancing also fails the test. This cannot verify button mapping.

@@ -75,7 +75,7 @@ def temperature(log):
 
 
 def judge(log, version=None):
-    name = re.search(r"^\[1\] (battery|regression|temperature) test", log, re.M)
+    name = re.search(r"^\[1\] (battery|regression|temperature|rails) test", log, re.M)
     if not name:
         return [("the log contains a known test", False)]
     name = name[1]
@@ -90,7 +90,14 @@ def judge(log, version=None):
     build = re.search(r"^build \S+ \w+ (\S+ [\d.]+)$", log, re.M)  # images up to f1ee144 do not say it
     if build:
         checks += installed(log, build[1])
-    if name == "temperature":
+    if name == "rails":
+        for side in ("Left", "Right"):
+            def readings(field):
+                return [int(v, 16) for v in re.findall(rf"^ +{side}{field} +REG_DWORD +0x([0-9a-fA-F]+)\s*$", log, re.M)]
+            counts, battery_raw = readings("Reports"), readings("BatteryRaw")
+            checks.append((f"{side} reports {counts or 'missing or unresponsive'}", len(counts) == 2 and 0 < counts[0] < counts[1]))
+            checks.append((f"{side} raw battery {battery_raw}", len(battery_raw) == 2 and max(battery_raw) <= 15))
+    elif name == "temperature":
         checks += temperature(log)
     else:
         checks += battery(log, 2)
@@ -132,6 +139,10 @@ def self_check():
         assert failed(log, version.replace("build ", "build 0")) == ["the log is from this image"]
         assert failed(log, change(version, "log.exe 39", "log.exe 40")) == ["the log is from this image"]
         assert failed(log + "\n*** WINDOWS CRASH d1 0 0 0 0\n*** END\n")[0] == "Windows did not crash"
+    rails = "[1] rails test\n[4] done\n" + "".join(
+        f"    {side}Reports    REG_DWORD    0x{count}\n    {side}BatteryRaw    REG_DWORD    0x8\n"
+        for count in ("20", "60") for side in ("Left", "Right"))
+    assert not failed(rails) and failed(rails.replace("Left", "Right")) and failed(rails.replace("0x60", "0x20"))
     fan = good.replace(" regress ", " run1 ") + "IOWA0401\\0\nStatus: Started\n"
     assert failed(fan)
     fan += "SWOA0101\\0\nStatus: Started\n"

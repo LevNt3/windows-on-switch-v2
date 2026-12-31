@@ -400,6 +400,11 @@ NTSTATUS TegraUartEvtPrepareHardware(
         PCM_PARTIAL_RESOURCE_DESCRIPTOR desc = WdfCmResourceListGetDescriptor(ResourcesTranslated, i);
         if (desc->Type == CmResourceTypeMemory && Dev->Regs == NULL) {
             Dev->PhysLow    = desc->u.Memory.Start.LowPart;
+#ifdef IOWA_RAIL_TEST
+            /* All three ports match this INF. Do not start UART-D for the rail test. */
+            if (Dev->PhysLow != TEGRA_UARTB_PHYS_BASE && Dev->PhysLow != TEGRA_UARTC_PHYS_BASE)
+                return STATUS_NOT_SUPPORTED;
+#endif
             Dev->RegsLength = desc->u.Memory.Length;
             Dev->Regs = (volatile UCHAR *)MmMapIoSpaceEx(
                 desc->u.Memory.Start, desc->u.Memory.Length, PAGE_READWRITE | PAGE_NOCACHE);
