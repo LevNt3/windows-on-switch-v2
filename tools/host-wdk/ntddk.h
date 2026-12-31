@@ -87,7 +87,7 @@ typedef struct {
 } WDF_PNPPOWER_EVENT_CALLBACKS;
 typedef struct { EVT_WDF_DRIVER_DEVICE_ADD *Add; } WDF_DRIVER_CONFIG;
 typedef struct { WDFOBJECT ParentObject; int ExecutionLevel; } WDF_OBJECT_ATTRIBUTES;
-typedef struct { EVT_WDF_TIMER *Fn; int Periodic; BOOLEAN AutomaticSerialization; } WDF_TIMER_CONFIG;
+typedef struct { EVT_WDF_TIMER *Fn; int Periodic; BOOLEAN AutomaticSerialization, UseHighResolutionTimer; } WDF_TIMER_CONFIG;
 enum { WdfExecutionLevelPassive = 2 };
 typedef struct { EVT_WDF_WORKITEM *Fn; } WDF_WORKITEM_CONFIG;
 static __attribute__((unused)) WDF_DRIVER_CONFIG host_driver;
@@ -110,7 +110,7 @@ static __attribute__((unused)) int host_timer_on, host_timer_due, host_object;
 #define WdfDeviceCreate(init, attrs, out) (memset(&host_context, 0, sizeof host_context), *(out) = HOST_HANDLE, STATUS_SUCCESS)
 #define WdfDeviceWdmGetDeviceObject(d) (d)
 #define WDF_TIMER_CONFIG_INIT_PERIODIC(c, fn, ms) ((c)->Fn = (fn), (c)->Periodic = 1)
-#define WDF_TIMER_CONFIG_INIT(c, fn) ((c)->Fn = (fn), (c)->Periodic = 0)
+#define WDF_TIMER_CONFIG_INIT(c, fn) ((c)->Fn = (fn), (c)->Periodic = 0, (c)->UseHighResolutionTimer = 0)
 #define WdfTimerCreate(c, attrs, out) (host_timer = *(c), *(out) = HOST_HANDLE, STATUS_SUCCESS)
 #define WDF_REL_TIMEOUT_IN_MS(ms) (ms)
 #define WdfTimerStart(t, due) ((void)(t), host_timer_due = (due), host_timer_on = 1)

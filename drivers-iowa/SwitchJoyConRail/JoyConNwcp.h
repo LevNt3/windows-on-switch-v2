@@ -135,6 +135,14 @@ static __inline u16_t NwcpBuildPacket(
     return (u16_t)(sizeof(NWCP_WIRED_HDR) + PayloadLen);
 }
 
+/* Length of the answer to a packet, measured on the console. A read for exactly this much ends with the last byte.
+ * A longer one ends only when a Windows timer runs out, up to 15.6 ms later. */
+static __inline u32_t NwcpReplyLength(const u8_t *Tx)
+{
+    if (Tx[5] == NWCP_CMD_HID) return 61u;
+    return Tx[5] == NWCP_CMD_WIRED && Tx[6] == NWCP_SUBCMD_GET_INFO ? 20u : 12u;
+}
+
 /* Payload of a received packet, or 0 if the packet is damaged, incomplete or has less than MinPayload bytes. */
 static __inline const u8_t *NwcpGetPayload(const u8_t *Rx, u32_t RxLen, u32_t MinPayload)
 {

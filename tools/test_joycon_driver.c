@@ -4,10 +4,19 @@
 #define IOWA_RAIL_TEST
 #define HOST_RAIL
 #include "host-wdk/ntddk.h"
-static int ms, left, wake_at, wakes;
+static int left, wakes;
+static double ms, wake_at;
 #define LONGLONG int64_t
-#define KeDelayExecutionThread(mode,alertable,t) (ms -= (int)((t)->QuadPart / 10000))
-#define KeQueryInterruptTime() ((int64_t)ms * 10000)
+// Normal Windows timers and waits: the time is only that of the last clock tick, and they end at a tick.
+#define TICK 15.625
+static double ticks(double t) { return (double)(int64_t)(t / TICK); }
+static double timer_end(double wait) {
+    double due = ticks(ms) * TICK + wait, n = ticks(due);
+    return (n + (n * TICK < due)) * TICK;
+}
+static void wait_for(double t) { double end = timer_end(t); if (end > ms) ms = end; }
+#define KeDelayExecutionThread(mode,alertable,t) wait_for(-(double)(t)->QuadPart / 10000)
+#define KeQueryInterruptTime() ((int64_t)(ticks(ms) * TICK * 10000))
 // Registers: only the attach check may write, and only the TX pin of its own side, while the port is quiet.
 typedef union { int64_t QuadPart; } PHYSICAL_ADDRESS;
 #define PAGE_READWRITE 4
@@ -37,11 +46,12 @@ static WCHAR *host_match(WCHAR *ids, const WCHAR *pattern) {
 // It answers SET_HIDRATE only after 350 ms. Run 5 showed these four things on the console.
 static struct { int side, on_rail, steps, heard, deaf; ULONG baud, buttons; int x, y; } pad;
 // The rail: its pins and speed, and what goes wrong with the next answers.
-static struct { int power, regulator, loop, loops, may_send; ULONG baud, timeout; UCHAR rx[256]; ULONG count; } rail;
+static struct { int power, regulator, loop, loops, may_send; ULONG baud, timeout, interval; UCHAR rx[256]; ULONG count; } rail;
 static struct { int lose, damage, cut, late, ioctl, step, no_high; } fault; // with "step": only at this step of the connection
 static UCHAR held_back[64];
 static ULONG held_bytes;
-static int held_until;
+static double held_until;
+static int torn; // reads that ended in the middle of a packet
 
 
 static ULONG tx_pin, tx_writes;
@@ -78,9 +88,11 @@ static void answer(UCHAR cmd, UCHAR sub, const UCHAR *payload, u16_t bytes) {
     rail.count += n;
 }
 
+static int busy; // now and then something else gets the CPU first
 static NTSTATUS host_write(const UCHAR *tx, ULONG bytes) {
     static const UCHAR order[] = { NWCP_SUBCMD_GET_INFO, NWCP_SUBCMD_SET_BRATE, NWCP_SUBCMD_HID_DISC, NWCP_SUBCMD_HID_CONN, NWCP_SUBCMD_SET_HIDRATE };
     UCHAR status[49] = { 0x30 }, side[8] = { (UCHAR)pad.side };
+    ms += busy && rand() % 10 == 0 ? rand() % 160 / 10.0 : 0.1;
     if (rail.loop) { // nothing leaves the port
         assert(bytes <= 32 && rail.baud == (rail.loops ? 3000000 : 1000000));
         memcpy(rail.rx, tx, bytes); rail.count = bytes; rail.loops++;
@@ -98,7 +110,8 @@ static NTSTATUS host_write(const UCHAR *tx, ULONG bytes) {
         return STATUS_SUCCESS;
     }
     if (bytes == 12 && tx[5] == NWCP_CMD_HANDSHAKE) {
-        assert(wake_at >= 0 && ms > wake_at && !rail.count);
+        if (wake_at < 0) return STATUS_SUCCESS; // it started over after the wake bytes and did not hear them
+        assert(ms > wake_at && !rail.count);
         wake_at = -1; pad.steps = 1; answer(NWCP_CMD_HANDSHAKE, 2, NULL, 0); return STATUS_SUCCESS; }
     assert(bytes >= 12 && tx[0] == 0x19 && tx[1] == 1);
     if (tx[5] == NWCP_CMD_WIRED && pad.steps >= 1 && pad.steps <= 5) {
@@ -118,10 +131,22 @@ static NTSTATUS host_write(const UCHAR *tx, ULONG bytes) {
 }
 static NTSTATUS host_read(UCHAR *rx, ULONG bytes, uintptr_t *done) {
     assert(rail.timeout); // or a short answer would never arrive
+    // All bytes are there after their time on the line. Fewer than wanted: the read ends when no more came for the interval.
+    double byte = rail.baud ? 11000.0 / rail.baud : 0, tick = (ticks(ms) + 1) * TICK;
     *done = min(bytes, rail.count);
-    if (!rail.count) ms += (int)rail.timeout;
+    ULONG left_over = 0;
+    if (!rail.count) wait_for(rail.timeout);
+    else if (tick < ms + (double)*done * byte && timer_end(rail.interval) <= tick) { // the timer ends in the middle
+        ULONG before = (ULONG)((tick - ms) / byte);
+        left_over = rail.count - before; *done = before; ms = tick; torn++;
+    } else {
+        ms += (double)*done * byte;
+        if (*done < bytes) wait_for(rail.interval);
+        else left_over = rail.count - (ULONG)*done;
+    }
     memcpy(rx, rail.rx, *done);
-    rail.count = 0;
+    memmove(rail.rx, rail.rx + *done, left_over);
+    rail.count = left_over;
     if (held_bytes && ms >= held_until) { // after the time was up; at the wrong speed it is only noise
         memcpy(rail.rx, held_back, held_bytes); rail.count = rail.baud == pad.baud ? held_bytes : 0; held_bytes = 0;
     }
@@ -142,8 +167,14 @@ static NTSTATUS host_ioctl(int target, ULONG code, PVOID in, ULONG bytes) {
     else if (code == IOCTL_SERIAL_SET_MODEM_CONTROL) { rail.loop = *(ULONG *)in != 0; rail.may_send = rail.count = 0; }
     else if (code == IOCTL_SERIAL_GET_COMMSTATUS) memset(in, 0, bytes);
     else if (code == IOCTL_SERIAL_GET_MODEMSTATUS) *(ULONG *)in = 0x10;
-    else if (code == IOCTL_SERIAL_PURGE) rail.count = 0;
-    else { assert(code == IOCTL_SERIAL_SET_TIMEOUTS); rail.timeout = ((SERIAL_TIMEOUTS *)in)->ReadTotalTimeoutConstant; }
+    else if (code == IOCTL_SERIAL_PURGE) { // only the FIFO: the Joy-Con still holds what RTS stopped
+        ULONG fifo = min(rail.count, 32);
+        memmove(rail.rx, rail.rx + fifo, rail.count -= fifo);
+    } else {
+        assert(code == IOCTL_SERIAL_SET_TIMEOUTS);
+        rail.timeout = ((SERIAL_TIMEOUTS *)in)->ReadTotalTimeoutConstant;
+        rail.interval = ((SERIAL_TIMEOUTS *)in)->ReadIntervalTimeout;
+    }
     return STATUS_SUCCESS;
 }
 
@@ -159,7 +190,7 @@ void host_report(const UCHAR *p, ULONG bytes) {
 }
 static int untouched(void) { return !win.r.Buttons && !win.r.HatSwitch && !win.r.LeftX && !win.r.LeftY && !win.r.RightX && !win.r.RightY; }
 
-static void polls(int n) { while (n--) { assert(host_timer_on); ms += host_timer_due; host_poll(); } }
+static void polls(int n) { while (n--) { assert(host_timer_on); if (host_timer.UseHighResolutionTimer) ms += host_timer_due; else wait_for(host_timer_due); host_poll(); } }
 static void hold(void) { pad.buttons = pad.side == NWCP_SIDE_LEFT ? 0x020100 : 0x000008; pad.x = 3000; pad.y = 1000; }
 static int held(void) {
     int left = pad.side == NWCP_SIDE_LEFT, x = left ? win.r.LeftX : win.r.RightX, y = left ? win.r.LeftY : win.r.RightY;
@@ -207,7 +238,7 @@ static void run(int side) {
     int start = ms;
     while (!win.reports && ms - start < 15000) polls(1);
     CHECK(held() && host_context.HighFails == JC_HIGH_TRIES && rail.baud == 1000000 && ms - start < 12000);
-    printf("connected at 1 Mbaud after %d ms\n", ms - start);
+    printf("connected at 1 Mbaud after %.0f ms\n", ms - start);
 
     // Pulled off with a button held: Windows must see it released, once, within 1.5 s.
     hold(); polls(1); CHECK(held());
@@ -225,7 +256,7 @@ static void run(int side) {
         polls(1); CHECK(held() && win.reports == before + 1);
     }
     // An answer that comes too late is not taken for the next one.
-    fault.late = 1; polls(1); pad.buttons = 0; polls(1);
+    fault.late = 1; polls(1); pad.buttons = 0; polls(2); // the FIFO holds only half of it, so the first read gets the rest
     CHECK(!win.r.Buttons && !win.wrong);
 
     // Sleep: 5 V off, then the same Joy-Con or none.
@@ -245,6 +276,16 @@ static void run(int side) {
         while (!held() && ms - start < 5000) polls(1);
         CHECK(held() && ms - start < 3000); // 2 s of silence, and the late answer
     }
+}
+
+// How many reports arrive. Hekate asks 15 ms after its last question, which gives at most 66.
+static void rate(int side) {
+    srand(1); fresh(side); polls(1); CHECK(host_context.Handshaked);
+    double start = ms; ULONG rejected = host_context.Rejected;
+    busy = 1; win.reports = torn = 0; polls(3000); busy = 0;
+    double rate = win.reports * 1000 / (ms - start);
+    printf("%.0f reports per second, %d reads torn, %u answers rejected\n", rate, torn, (unsigned)(host_context.Rejected - rejected));
+    CHECK(rate > 60 && !torn && host_context.Rejected == rejected);
 }
 
 // Answers get lost, damaged, cut short and late while buttons change and the Joy-Con is pulled off and put back.
@@ -273,7 +314,7 @@ static void random_rounds(void) {
 }
 
 int main(void) {
-    run(NWCP_SIDE_LEFT); run(NWCP_SIDE_RIGHT); random_rounds();
+    run(NWCP_SIDE_LEFT); run(NWCP_SIDE_RIGHT); rate(NWCP_SIDE_LEFT); rate(NWCP_SIDE_RIGHT); random_rounds();
     printf("Joy-Con driver: %s\n", bad ? "FAILED" : "PASS");
     return bad != 0;
 }

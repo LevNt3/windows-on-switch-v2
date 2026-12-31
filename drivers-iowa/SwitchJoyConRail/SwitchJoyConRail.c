@@ -295,6 +295,7 @@ static ULONG JcTransfer(PJC_RAIL_DEVICE Dev, const UCHAR *Tx, ULONG TxLen, UCHAR
     static const UCHAR wake[] = { 0xA1, 0xA2, 0xA3, 0xA4 };
     ULONG got = 0, reads = Tx[5] == NWCP_CMD_WIRED && Tx[6] == NWCP_SUBCMD_SET_HIDRATE ? JC_HIDRATE_REPLY_MS / JC_REPLY_TIMEOUT_MS : 1;
     NTSTATUS read;
+    RxSize = min(RxSize, NwcpReplyLength(Tx));
     if (Tx[5] == NWCP_CMD_HANDSHAKE) {
         if (!NT_SUCCESS(JC_IO(Dev, 3, JcUartWrite(Dev->UartTarget, wake, sizeof(wake))))) return 0;
         JcDelay(1);
@@ -338,12 +339,14 @@ u32_t JcExchange(void *Ctx, const u8_t *Tx, u32_t TxLen, u8_t *Rx, u32_t RxSize)
     return 0;
 }
 
-/* Without these a read waits for all 64 bytes, and a shorter answer would be lost with the timeout. */
+/* Without these a read waits for all its bytes, and a shorter answer would be lost with the timeout.
+ * Windows counts from its last clock tick, up to 15.6 ms ago. An interval below that can end a read in the middle of
+ * a packet, and the rest of it then comes before the next answer. */
 static NTSTATUS JcUartSetTimeouts(WDFIOTARGET Target)
 {
     SERIAL_TIMEOUTS to = { 0 };
     WDF_MEMORY_DESCRIPTOR desc;
-    to.ReadIntervalTimeout      = 2;
+    to.ReadIntervalTimeout      = 20;
     to.ReadTotalTimeoutConstant = JC_REPLY_TIMEOUT_MS;
     WDF_MEMORY_DESCRIPTOR_INIT_BUFFER(&desc, &to, sizeof(to));
     return WdfIoTargetSendIoctlSynchronously(Target, NULL, IOCTL_SERIAL_SET_TIMEOUTS, &desc, NULL, NULL, NULL);
@@ -630,6 +633,7 @@ NTSTATUS JcRailEvtDeviceAdd(_In_ WDFDRIVER Driver, _Inout_ PWDFDEVICE_INIT Devic
     /* The framework does not allow a period on a PASSIVE_LEVEL timer, so the callback restarts it. */
     WDF_TIMER_CONFIG_INIT(&timerCfg, JcRailEvtPollTimer);
     timerCfg.AutomaticSerialization = FALSE;
+    timerCfg.UseHighResolutionTimer = TRUE; /* a normal one waits for the 15.6 ms clock tick after the 15 ms */
     WDF_OBJECT_ATTRIBUTES_INIT(&attrs);
     attrs.ParentObject = device;
     attrs.ExecutionLevel = WdfExecutionLevelPassive;

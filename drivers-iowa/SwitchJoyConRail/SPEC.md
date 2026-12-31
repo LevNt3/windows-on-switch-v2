@@ -46,7 +46,7 @@ The driver does the same as Hekate's menu (Nyx) when it starts (`bdk/input/joyco
    - Send `SET_BRATE` (`0x91 0x20`, 8 bytes: `3,000,000` as `C0 C6 2D 00` and four zeros) → after the reply, switch the local UART to `3,000,000` (with 2 stop bits).
    - Send `HID_DISC` (`0x91 0x11`) up to 10 times until it is answered, as Hekate does, then `HID_CONN` (`0x91 0x10`) and `SET_HIDRATE` (`0x91 0x12`, `15 ms`). The answer to the last one takes about 350 ms; the driver waits up to 1.8 s. Stick calibration is not read yet, so the sticks use default values.
    - If an answer is missing, start over after 100 ms. `JcHandshake` in `JoyConNwcp.h` does this; `tools/test_drivers.c` compares every byte with a captured console ([dekuNukem's notes](https://github.com/dekuNukem/Nintendo_Switch_Reverse_Engineering)).
-   - Poll standard HID status (`0x92 0x00`, `1` byte `0x1F`) every ~15 ms to receive `0x30` input reports.
+   - Poll standard HID status (`0x92 0x00`, `1` byte `0x1F`) about every 16 ms to receive `0x30` input reports. Every answer has a fixed length (`NwcpReplyLength`), and the driver asks for exactly that many bytes, so the read ends with the last byte.
 3. **Loss of the Joy-Con:** after 20 polls without an answer (about 1.3 s) or a sleep, the driver tells Windows once that nothing is pressed, and starts over at `1,000,000 baud`. Shorter gaps keep the last report. `tools/test_joycon_driver.c` runs the driver through this on a pretend Windows. Its Joy-Con forgets the connection after 2 s of silence, the time named in Hekate's `joycon.c`; not measured here.
 
 ---
@@ -91,8 +91,8 @@ Probable cause: the serial driver did not invert `RTS`. It kept `RTS` active, wh
 
 - **5 V:** not measured with a meter, but both Joy-Cons report "full, charging" (`BatteryRaw` 9: the lowest bit means charging), so they get a supply.
 - The rails were switched on one after the other, about 15 s apart. The battery stayed at 4,183 to 4,185 mV and the fan at 6,605 to 6,660 RPM.
-- **About 27 reports per second and side.** The driver asks, waits for the answer and then starts a 15 ms timer. That may feel slow in games.
-- **Rejected answers:** now and then a read ends in the middle of a report, and the next ones start with the rest of it. The driver finds the start again after a few reads. A few reports are lost each time.
+- **About 27 reports per second and side, and rejected answers: both our driver's fault, fixed, not run on the console yet.** The driver always asked for 256 bytes, so every read ended by timeout instead of with the last byte. Windows ends normal timeouts only at its next clock tick, every 15.6 ms, and the 2 ms limit between two bytes could end at a tick in the middle of a report. The rest of that report then spoiled the next answers. Now the driver asks for the exact length, allows 20 ms between bytes and uses a high-resolution timer.
+- **In the simulation** (`tools/test_joycon_driver.c`, with the clock tick) the old driver gets 32 reports per second and side with 2 torn reads and 3 rejected answers, the new one 62 with none. Hekate asks again after 15 ms, so 66 is the most. The exact length brings almost all of it. The simulation does not explain why the console got 24 to 27 instead of 32.
 - Nobody pressed anything, so the button and stick mapping is not tested, and neither is a program that uses the gamepad.
 
 **Third run (run 5, 2026-12-31, `HID_DISC` repeated, with the detailed log): 3 Mbaud works on the right, still no input report.**
