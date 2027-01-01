@@ -1,0 +1,20 @@
+# The script that erases a disk must refuse the wrong ones. The test replaces every disk command with a pretend one,
+# and the Linux runner has none of the real ones.
+name: Disk checks
+on:
+  push:
+    paths: [tools/prepare_win11_23h2_iowa.ps1, tools/test_media_disk.ps1, .github/workflows/disk-checks.yml]
+  pull_request:
+    paths: [tools/prepare_win11_23h2_iowa.ps1, tools/test_media_disk.ps1, .github/workflows/disk-checks.yml]
+permissions:
+  contents: read
+jobs:
+  disk-checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: tools
+          persist-credentials: false
+      - run: pwsh -NoProfile -File tools/test_media_disk.ps1

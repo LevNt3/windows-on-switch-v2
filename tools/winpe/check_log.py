@@ -7,7 +7,7 @@ The first step in the log names the test: "battery test", "regression test" (bat
 --self-check uses testdata/: logs from the console (b5fc6a2 of 2026-12-29 and f1ee144 of 2026-12-28), without most firmware lines and with
 the numbers in the VHF device names set to 0; the steps of run 6 (f7c074f) without its binary records, and the audio step of run 4 (0c7209d),
 both of 2026-12-31. No real log has a passing combined run yet: that one is put together from these two
-and silence.txt, which comes from the simulation in tools/test_audio_driver.c (the registry part is written by hand).
+and silence.txt and silence-stuck.txt (the DMA never moves), from the simulation in tools/test_audio_driver.c (the registry part is written by hand).
 """
 import contextlib, io, pathlib, re, struct, sys
 
@@ -147,6 +147,10 @@ def silence(log):
     yield "audio: the program finished", bool(re.search(r"^audio: finished$", log, re.M))
     record = {key: int(value, 16) for key, value in re.findall(r"^ +(\w+) +REG_DWORD +0x([0-9a-f]+)$", section(
         log.replace("HKEY_LOCAL_MACHINE\\HARDWARE\\DEVICEMAP\\IowaAudio\n", "[a]", 1), "a", "a").split("\n\n")[0], re.M)}
+    # The positions above are partly reckoned from the clock. This is the counter of the DMA itself, 8 periods per buffer.
+    size = re.findall(r"^audio: buffer of (\d+) bytes$", log, re.M)
+    counted = (record.get("DmaPeriods", 0) & 0xFFFF) * (int(size[-1]) // 8 if size else 0)
+    yield f"audio: the DMA itself counted {counted} bytes in the last stream, 384000 expected", 370000 <= counted <= 460000
     print("      audio at the last stop:", ", ".join(f"{k} {v:#x}" for k, v in record.items()) or "nothing recorded")
     yield "audio: the codec was muted while it played", all(
         record.get(key, 0) & 0xFFFF8080 == 0x8080 for key in ("SpeakerVolume", "HeadphoneVolume")) and record.get("Power", 1) & 1 == 0
@@ -333,6 +337,7 @@ def self_check():
     played = change(run4, "log.exe ", "play-silence.exe 0\nlog.exe ").replace(third, third + sound)
     assert not failed(played), failed(played)
     first, moving = "audio, first run: ", "the position never goes back and never stands still (longest "
+    counted = "audio: the DMA itself counted {} bytes in the last stream, 384000 expected"
     for log, want in [
         (change(played, "first run: 191999", "first run: 1183"), [first + "1183 bytes per second, 192000 expected"]),
         (change(played, "0 backwards", "1 backwards", 1), [first + moving + "0 ms)"]),
@@ -343,9 +348,15 @@ def self_check():
         (change(played, "SpeakerVolume    REG_DWORD    0x8080", "SpeakerVolume    REG_DWORD    0xffffffff"), ["audio: the codec was muted while it played"]),
         (change(played, "    Power ", "    Other "), ["audio: the codec was muted while it played"]),
         (change(played, "0x9800", "0x9801"), ["audio: the codec was muted while it played"]),
+        # Only the clock moves, the DMA never does or stops on the way. Every position looks perfect.
+        (change(played, "0xabc000a2", "0xabc00000"), [counted.format(0)]),
+        (change(played, "0xabc000a2", "0xabc00051"), [counted.format(81 * 2368)]),
+        (change(played, "    DmaPeriods ", "    Other "), [counted.format(0)]),
     ]:
         assert failed(log) == want, (want, failed(log))
-    assert len(failed(change(played, sound, ""))) == 9
+    assert len(failed(change(played, sound, ""))) == 10
+    stuck = failed(change(played, sound, (data / "silence-stuck.txt").read_text()))
+    assert len(stuck) == 7 and counted.format(0) in stuck, stuck  # speed and standing still in all three parts
     asked = re.findall(r'\("(\w+)", "([^"]+)"', (data.parent / "buttons.h").read_text())
     pressed = rails.replace(" run6 ", " run7 ") + with_pins + "".join(
         f"button {side}, {what}: driver yes, gamepad {2 if side == 'Left' else 1}, seen 0200, stick 0 0, after 1.0 s\n" for side, what in asked

@@ -479,17 +479,22 @@ static int play(int fail, int dma_speed) {
     said[0] = 0; call = 0; call_fails = fail; speed = dma_speed;
     assert(begin(0) == STATUS_SUCCESS);
     int status = play_main();
+    const char *show = getenv("SHOW"); // 1000: tools/winpe/testdata/silence.txt, 0: silence-stuck.txt
+    if (show && !fail && atoi(show) == dma_speed) fputs(said, stdout);
     CloseHandle(pin); // Windows does this when the program ends
     assert(!port.pages && !port.mapped && silent());
     remove_device();
     speed = 1000;
     return status;
 }
+#ifdef IOWA_AUDIO_TEST
+static ULONG counted() { for (auto &r : records) if (r.name && !wcscmp16(r.name, L"DmaPeriods")) return r.value & 0xFFFF; return ~0u; }
+#endif
 static void silence() {
     assert(play(0, 1000) == 0 && strstr(said, "audio: finished"));
-    if (getenv("SHOW")) fputs(said, stdout); // tools/winpe/testdata/silence.txt is from here
     const int calls = call;
 #ifdef IOWA_AUDIO_TEST
+    assert(counted() > 155 && counted() < 170); // 162 periods of 2368 bytes in two seconds
     ULONG found = 0;
     for (auto &r : records) if (r.name) {
         if (!wcscmp16(r.name, L"Stops")) assert(r.value >= 2), found++;
@@ -502,7 +507,10 @@ static void silence() {
     for (int i = 1; i < calls; i += i < 20 ? 1 : 211) assert(play(i, 1000) == 1 && strstr(said, " failed, error") && !strstr(said, "finished"));
     // A DMA that stands still or is too slow shows up in the speed.
     int rate[2];
-    for (int i = 0; i < 2; i++) assert(play(0, i * 900) == 0 && sscanf(strstr(said, "run: "), "run: %d", &rate[i]) == 1);
+    for (int i = 1; i >= 0; i--) assert(play(0, i * 900) == 0 && sscanf(strstr(said, "run: "), "run: %d", &rate[i]) == 1);
+#ifdef IOWA_AUDIO_TEST
+    assert(counted() == 0); // and in the record of the driver
+#endif
     assert(rate[0] < 1200 && rate[1] > 171000 && rate[1] < 175000); // 1200: one period in two seconds
 }
 

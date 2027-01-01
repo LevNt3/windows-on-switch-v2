@@ -1,0 +1,21 @@
+audio: buffer of 18944 bytes
+audio: first run: 1081 bytes per second, 1733 looks, 0 backwards, 0 late, longest stop 1989 ms
+audio: paused at 2364, 0 bytes further after 300 ms
+audio: went on 0 bytes later
+audio: after the pause: 0 bytes per second, 1688 looks, 0 backwards, 0 late, longest stop 2000 ms
+audio: buffer of 18944 bytes
+audio: second stream: 1082 bytes per second, 1688 looks, 0 backwards, 0 late, longest stop 1989 ms
+audio: finished
+
+HKEY_LOCAL_MACHINE\HARDWARE\DEVICEMAP\IowaAudio
+    DmaGlobal    REG_DWORD    0x1
+    DmaCommand    REG_DWORD    0x1
+    DmaStatus    REG_DWORD    0x1
+    DmaPeriods    REG_DWORD    0xabc00000
+    AdmaifStatus    REG_DWORD    0x0
+    I2sStatus    REG_DWORD    0x0
+    SpeakerVolume    REG_DWORD    0x8080
+    HeadphoneVolume    REG_DWORD    0x8080
+    Power    REG_DWORD    0x9800
+    Stops    REG_DWORD    0x2
+
