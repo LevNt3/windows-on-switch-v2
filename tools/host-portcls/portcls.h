@@ -5,6 +5,7 @@
  * The test provides the host_*() functions.
  */
 #pragma once
+#define HOST_PORTCLS
 #include <assert.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -20,9 +21,10 @@ typedef int32_t LONG, NTSTATUS;
 typedef int64_t LONGLONG;
 typedef uint64_t ULONGLONG;
 typedef wchar_t WCHAR, *PWSTR;
+typedef const wchar_t *PCWSTR;
 typedef union { struct { ULONG LowPart; LONG HighPart; }; int64_t QuadPart; } LARGE_INTEGER, PHYSICAL_ADDRESS;
 typedef struct { uintptr_t Information; } IO_STATUS_BLOCK;
-typedef struct { const WCHAR *Buffer; } UNICODE_STRING, *PUNICODE_STRING;
+typedef struct { const WCHAR *Buffer; USHORT Length, MaximumLength; } UNICODE_STRING, *PUNICODE_STRING;
 typedef struct { int unused; } OBJECT_ATTRIBUTES;
 typedef struct { int unused; } MDL, *PMDL;
 typedef enum { MmNonCached, MmCached, MmWriteCombined } MEMORY_CACHING_TYPE;
@@ -63,6 +65,10 @@ int host_codec(const UCHAR *out, ULONG out_bytes, UCHAR *in); /* 0 = no answer *
 static inline PHYSICAL_ADDRESS MmGetPhysicalAddress(PVOID va) { PHYSICAL_ADDRESS pa; pa.QuadPart = va ? 0x80001000 : 0; return pa; }
 #define READ_REGISTER_ULONG(a) host_read(a)
 #define WRITE_REGISTER_ULONG(a, v) host_write(a, v)
+
+/* The registry: only what the test build of the driver records */
+enum { RTL_REGISTRY_DEVICEMAP = 4, REG_DWORD = 4 };
+NTSTATUS RtlWriteRegistryValue(ULONG where, PCWSTR path, PCWSTR name, ULONG type, PVOID data, ULONG bytes);
 
 /* The I2C connection to the codec */
 #define RESOURCE_HUB_PATH_CHARS 8
@@ -122,6 +128,15 @@ HOST_GUID(IID_IUnknown, 1) HOST_GUID(IID_IMiniport, 2) HOST_GUID(IID_IMiniportWa
 HOST_GUID(IID_IMiniportWaveRTStream, 5) HOST_GUID(CLSID_PortWaveRT, 6) HOST_GUID(CLSID_PortTopology, 7)
 HOST_GUID(KSCATEGORY_AUDIO, 8) HOST_GUID(KSNODETYPE_SPEAKER, 9) HOST_GUID(KSDATAFORMAT_TYPE_AUDIO, 10) HOST_GUID(KSDATAFORMAT_SUBTYPE_PCM, 11)
 HOST_GUID(KSDATAFORMAT_SPECIFIER_WAVEFORMATEX, 12) HOST_GUID(KSDATAFORMAT_SUBTYPE_ANALOG, 13) HOST_GUID(KSDATAFORMAT_SPECIFIER_NONE, 14)
+
+/* What a program uses to play through the driver */
+HOST_GUID(KSPROPSETID_Connection, 20) HOST_GUID(KSPROPSETID_Audio, 21) HOST_GUID(KSPROPSETID_RtAudio, 22)
+HOST_GUID(KSINTERFACESETID_Standard, 23) HOST_GUID(KSMEDIUMSETID_Standard, 24)
+typedef struct { GUID Set; ULONG Id, Flags; } KSPROPERTY, KSIDENTIFIER;
+typedef struct { KSIDENTIFIER Interface, Medium; ULONG PinId; HANDLE PinToHandle; struct { ULONG PriorityClass, PrioritySubClass; } Priority; } KSPIN_CONNECT;
+enum { KSPROPERTY_CONNECTION_STATE, KSPROPERTY_AUDIO_POSITION = 5, KSPROPERTY_TYPE_GET = 1, KSPROPERTY_TYPE_SET, KSINTERFACE_STANDARD_LOOPED_STREAMING = 1,
+    KSMEDIUM_TYPE_ANYINSTANCE = 0, KSPRIORITY_NORMAL = 0x40000000 };
+#define KSSTRING_Pin L"{146F1A80-4791-11D0-A5D6-28DB04C10000}"
 
 /* Descriptions of filters and pins */
 typedef union { struct { ULONG FormatSize, Flags, SampleSize, Reserved; GUID MajorFormat, SubFormat, Specifier; }; LONGLONG Alignment; } KSDATAFORMAT, KSDATARANGE, *PKSDATAFORMAT, *PKSDATARANGE;

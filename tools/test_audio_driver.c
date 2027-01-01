@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Runs the whole audio driver on a pretend PortCls with a simulated codec: the start, a failure at every step of it, and streams
 // with pauses, a clock and a DMA that runs in simulated time, and a device that stops or disappears while it plays.
-// Whether Windows then offers a playback device, and the sound itself, are not tested.
+// It also runs the unchanged tools/winpe/play-silence.c on all that. Whether Windows then offers a playback device, and the sound itself, are not tested.
+#include <stdarg.h>
 #include <initializer_list>
 #include "../drivers-iowa/SwitchAudio/SwitchAudio.cpp"
 
@@ -52,6 +53,13 @@ void host_write(volatile ULONG *a, ULONG v) {
     *a = v;
 }
 static int silent() { return (codec[1] & 0x8080) == 0x8080 && (codec[2] & 0x8080) == 0x8080 && !(codec[0x61] & 1); }
+static struct { PCWSTR name; ULONG value; } records[16];
+NTSTATUS RtlWriteRegistryValue(ULONG where, PCWSTR, PCWSTR name, ULONG type, PVOID data, ULONG bytes) {
+    assert(where == RTL_REGISTRY_DEVICEMAP && type == REG_DWORD && bytes == 4 && gSwAudHw.Lock == 1);
+    for (auto &r : records) if (!r.name || r.name == name) { r.name = name; r.value = *(ULONG *)data; return STATUS_SUCCESS; }
+    assert(!"too many records");
+    return STATUS_SUCCESS;
+}
 int host_codec(const UCHAR *out, ULONG bytes, UCHAR *in) {
     assert(gSwAudHw.Lock == 1); // waiting is not allowed while holding the lock
     pass(5000);
@@ -384,6 +392,120 @@ static void formats() {
     remove_device();
 }
 
+// The program that plays silence on the console, unchanged, on the driver above.
+static char said[2000];
+static int call, call_fails;
+static PMINIPORTWAVERTSTREAM pin;
+static PMDL pin_mdl;
+static int host_printf(const char *text, ...) {
+    va_list a;
+    va_start(a, text);
+    vsnprintf(said + strlen(said), sizeof said - strlen(said), text, a);
+    va_end(a);
+    return 0;
+}
+typedef ULONG DWORD;
+typedef int BOOL;
+#define INVALID_HANDLE_VALUE ((HANDLE)-1)
+enum { OPEN_EXISTING = 3, FILE_ATTRIBUTE_NORMAL = 128, IOCTL_KS_PROPERTY = 0x2F0003, CM_GET_DEVICE_INTERFACE_LIST_PRESENT = 0 };
+static bool refused() { return ++call == call_fails; }
+static ULONG GetLastError() { return 31; }
+static void QueryPerformanceFrequency(LARGE_INTEGER *f) { KeQueryPerformanceCounter(f); }
+static void QueryPerformanceCounter(LARGE_INTEGER *t) { *t = KeQueryPerformanceCounter(NULL); }
+static void Sleep(ULONG ms) { pass(ms * 19200 + now % 7000); }
+static size_t wcslen16(const WCHAR *s) { size_t n = 0; while (s[n]) n++; return n; }
+static const WCHAR *wcsrchr16(const WCHAR *s, WCHAR c) { const WCHAR *last = NULL; for (; *s; s++) if (*s == c) last = s; return last; }
+static int wcscmp16(const WCHAR *a, const WCHAR *b) { while (*a && *a == *b) a++, b++; return *a != *b; }
+static ULONG CM_Get_Device_Interface_ListW(const GUID *kind, void *, WCHAR *list, ULONG, ULONG) {
+    static const WCHAR devices[] = L"\\\\?\\other#{guid}\\Wave\0\\\\?\\ACPI#IOWA0C01#0#{guid}\\WaveSpeaker\0";
+    assert(kind->id == ID_KSCATEGORY_AUDIO);
+    if (refused()) return 1;
+    memcpy(list, devices, sizeof devices);
+    return 0;
+}
+static HANDLE CreateFileW(const WCHAR *path, ULONG, ULONG, void *, ULONG, ULONG, void *) {
+    assert(!wcscmp16(wcsrchr16(path, '\\') + 1, filters[0].name));
+    return refused() ? INVALID_HANDLE_VALUE : &filters[0];
+}
+static void CloseHandle(HANDLE h) { if (h == pin && pin) { pin->Release(); pin = NULL; } }
+static NTSTATUS NtCreateFile(PHANDLE h, ULONG, const UNICODE_STRING *const *name, IO_STATUS_BLOCK *, void *, ULONG, ULONG, ULONG, ULONG, void *, ULONG) {
+    struct { KSPIN_CONNECT connect; KSDATAFORMAT_WAVEFORMATEX format; } want;
+    const size_t text = 39 * sizeof(WCHAR);
+    assert((*name)->Length == text + sizeof want && !memcmp((*name)->Buffer, KSSTRING_Pin L"\\", text) && !pin);
+    memcpy(&want, (const char *)(*name)->Buffer + text, sizeof want);
+    assert(want.connect.PinId == 0 && filters[0].port->filter->Pins[0].KsPinDescriptor.Communication == KSPIN_COMMUNICATION_SINK);
+    if (refused()) return STATUS_DEVICE_BUSY;
+    NTSTATUS status = wave()->NewStream(&pin, &port, want.connect.PinId, FALSE, &want.format.DataFormat);
+    *h = pin;
+    return status;
+}
+static BOOL DeviceIoControl(HANDLE h, ULONG code, void *in, ULONG, void *out, ULONG out_bytes, DWORD *, void *) {
+    KSPROPERTY *p = (KSPROPERTY *)in;
+    assert(h == pin && code == IOCTL_KS_PROPERTY);
+    if (refused()) return 0;
+    if (p->Set.id == ID_KSPROPSETID_Connection) return assert(p->Flags == KSPROPERTY_TYPE_SET), NT_SUCCESS(pin->SetState(*(KSSTATE *)out));
+    assert(p->Flags == KSPROPERTY_TYPE_GET);
+    if (p->Set.id == ID_KSPROPSETID_Audio) return assert(out_bytes == sizeof(KSAUDIO_POSITION)), NT_SUCCESS(pin->GetPosition((KSAUDIO_POSITION *)out));
+    struct { PVOID address; ULONG bytes; BOOL barrier; } *buffer = (decltype(buffer))out;
+    struct { KSPROPERTY property; PVOID address; ULONG bytes; } *request = (decltype(request))in;
+    assert(p->Set.id == ID_KSPROPSETID_RtAudio && p->Id == 1 && out_bytes == sizeof *buffer);
+    ULONG offset; MEMORY_CACHING_TYPE type;
+    NTSTATUS status = pin->AllocateAudioBuffer(request->bytes, &pin_mdl, &buffer->bytes, &offset, &type);
+    buffer->address = port.memory;
+    return NT_SUCCESS(status);
+}
+#undef InitializeObjectAttributes
+#define OBJECT_ATTRIBUTES const UNICODE_STRING *
+#define InitializeObjectAttributes(o, name, flags, root, security) (assert(root == &filters[0]), *(o) = (name))
+#define wcsrchr wcsrchr16
+#define wcslen wcslen16
+#define _wcsicmp wcscmp16
+#define printf host_printf
+#define setvbuf(...) ((void)0)
+#define main play_main
+#define failed play_failed
+#define position play_position
+#define start play_start
+#define buffer play_buffer
+#include "winpe/play-silence.c"
+#undef printf
+#undef main
+#undef failed
+#undef position
+#undef start
+#undef buffer
+
+static int play(int fail, int dma_speed) {
+    said[0] = 0; call = 0; call_fails = fail; speed = dma_speed;
+    assert(begin(0) == STATUS_SUCCESS);
+    int status = play_main();
+    CloseHandle(pin); // Windows does this when the program ends
+    assert(!port.pages && !port.mapped && silent());
+    remove_device();
+    speed = 1000;
+    return status;
+}
+static void silence() {
+    assert(play(0, 1000) == 0 && strstr(said, "audio: finished"));
+    if (getenv("SHOW")) fputs(said, stdout); // tools/winpe/testdata/silence.txt is from here
+    const int calls = call;
+#ifdef IOWA_AUDIO_TEST
+    ULONG found = 0;
+    for (auto &r : records) if (r.name) {
+        if (!wcscmp16(r.name, L"Stops")) assert(r.value >= 2), found++;
+        if (!wcscmp16(r.name, L"SpeakerVolume") || !wcscmp16(r.name, L"HeadphoneVolume")) assert((r.value & 0x8080) == 0x8080), found++;
+        if (!wcscmp16(r.name, L"DmaGlobal") || !wcscmp16(r.name, L"DmaCommand")) assert(r.value == 1), found++;
+    }
+    assert(found == 5);
+#endif
+    // Whatever is refused, it says so, and the driver cleans up. Most calls only ask for the position, so not each of them.
+    for (int i = 1; i < calls; i += i < 20 ? 1 : 211) assert(play(i, 1000) == 1 && strstr(said, " failed, error") && !strstr(said, "finished"));
+    // A DMA that stands still or is too slow shows up in the speed.
+    int rate[2];
+    for (int i = 0; i < 2; i++) assert(play(0, i * 900) == 0 && sscanf(strstr(said, "run: "), "run: %d", &rate[i]) == 1);
+    assert(rate[0] < 1200 && rate[1] > 171000 && rate[1] < 175000); // 1200: one period in two seconds
+}
+
 int main() {
     int steps, exact, drift;
     driver.MajorFunction[IRP_MJ_PNP] = port_pnp;
@@ -406,6 +528,7 @@ int main() {
     drift = timing(1002, 230000);
     assert(exact <= 4 && drift < 400 && timing(998, 230000) < 400); // 400 bytes are 2 ms
     assert(timing(1010, 600000) < PERIOD && timing(990, 600000) < PERIOD);
+    silence();
     clocks_on = 0; pages[0][CAR_CLK_OUT_ENB_Y / 4] = 0;
     assert(begin(0) == STATUS_DEVICE_NOT_READY && !step); // asks nobody, touches nothing
     remove_device();

@@ -68,4 +68,6 @@ log wait 5
 pnputil /enum-devices /instanceid "ACPI\IOWA0C01\0" 2>&1 | log
 pnputil /enum-interfaces /class {6994AD04-93EF-11D0-A3CC-00A0C9223196} 2>&1 | log
 reg query HKLM\HARDWARE\DEVICEMAP\IowaRails 2>&1 | log
+play-silence.exe | log
+reg query HKLM\HARDWARE\DEVICEMAP\IowaAudio 2>&1 | log
 goto :eof

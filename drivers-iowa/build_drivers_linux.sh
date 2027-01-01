@@ -94,6 +94,7 @@ for package; do
                 # WinPE has ks.sys but no ks.inf. Keep the portcls copy from wdmaudio.inf.
                 inf=obj/linux/SwitchAudioWinPE.inf
                 sed 's/ks\.inf, //; s/KS\.Registration, //' SwitchAudio/SwitchAudio.inf > "$inf"
+                flags=(/DIOWA_AUDIO_TEST)
             elif [ -n "${SWITCH_AUDIO_SPEAKER:-}" ]; then
                 flags=(/DSWITCH_AUDIO_SPEAKER)   # see SwitchAudio/SPEC.md first
             fi

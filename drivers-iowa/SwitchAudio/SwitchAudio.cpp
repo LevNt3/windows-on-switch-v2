@@ -115,11 +115,47 @@ static NTSTATUS SwAudSpeaker(BOOLEAN On)
 
 #define ADMA_REG(Offset) ((PULONG)(gSwAudHw.Adma + (Offset)))
 
+#ifdef IOWA_AUDIO_TEST
+/* For the log of a test on the console: what the hardware did while the stream ran, and that the codec was muted. */
+static VOID SwAudRecord(VOID)
+{
+    static const struct { PCWSTR name; BOOLEAN ahub; ULONG offset; } registers[] = {
+        { L"DmaGlobal", FALSE, ADMA_GLOBAL_CMD }, { L"DmaCommand", FALSE, ADMA_CH0_CMD }, { L"DmaStatus", FALSE, ADMA_CH0_STATUS },
+        { L"DmaPeriods", FALSE, ADMA_CH0_XFER_STATUS }, { L"AdmaifStatus", TRUE, AHUB_ADMAIF_TX1_STATUS },
+        { L"I2sStatus", TRUE, AHUB_I2S1_RX_STATUS } };
+    static const struct { PCWSTR name; u8_t reg; } codec[] = {
+        { L"SpeakerVolume", ALC5639_REG_SPK_VOL }, { L"HeadphoneVolume", ALC5639_REG_HP_VOL }, { L"Power", ALC5639_REG_PWR_DIG1 } };
+    static ULONG stops;
+    ULONG values[SIZEOF_ARRAY(registers)] = { 0 }, value;
+    HANDLE spb;
+    KIRQL irql;
+    KeAcquireSpinLock(&gSwAudHw.Lock, &irql);
+    for (ULONG i = 0; i < SIZEOF_ARRAY(registers) && gSwAudHw.Adma != NULL; ++i)
+        values[i] = READ_REGISTER_ULONG((PULONG)((registers[i].ahub ? gSwAudHw.Ahub : gSwAudHw.Adma) + registers[i].offset));
+    KeReleaseSpinLock(&gSwAudHw.Lock, irql);
+    for (ULONG i = 0; i < SIZEOF_ARRAY(registers); ++i)
+        (VOID)RtlWriteRegistryValue(RTL_REGISTRY_DEVICEMAP, L"IowaAudio", registers[i].name, REG_DWORD, &values[i], sizeof(ULONG));
+    if (NT_SUCCESS(SwAudOpenSpb(&spb))) {
+        for (ULONG i = 0; i < SIZEOF_ARRAY(codec); ++i) {
+            u16_t word;
+            value = Alc5639Read(spb, codec[i].reg, &word) ? word : 0xFFFFFFFFu;
+            (VOID)RtlWriteRegistryValue(RTL_REGISTRY_DEVICEMAP, L"IowaAudio", codec[i].name, REG_DWORD, &value, sizeof(value));
+        }
+        ZwClose(spb);
+    }
+    value = ++stops;
+    (VOID)RtlWriteRegistryValue(RTL_REGISTRY_DEVICEMAP, L"IowaAudio", L"Stops", REG_DWORD, &value, sizeof(value));
+}
+#endif
+
 /* The speaker first, while the DMA still runs. Without a stream the codec is already silent. */
 static VOID SwAudStop(PVOID Stream)
 {
     KIRQL irql;
     if (Stream == NULL || gSwAudHw.Running != Stream) return;
+#ifdef IOWA_AUDIO_TEST
+    SwAudRecord();
+#endif
     (VOID)SwAudSpeaker(FALSE);
     KeAcquireSpinLock(&gSwAudHw.Lock, &irql);
     if (gSwAudHw.Running == Stream) {

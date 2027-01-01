@@ -31,7 +31,8 @@ BASE = Path(os.environ.get("WINPE", Path.home() / "Downloads/WinPE_ARM64_22621/D
 MEDIA = Path(os.environ.get("WINPE_MEDIA", BASE.parents[1] / "Media"))  # the unchanged WinPE start files
 NO_LANGUAGES = shutil.ignore_patterns("??-*", "*.mui")
 ZIG = os.environ.get("ZIG") or shutil.which("zig") or str(KIT / "tools/cc/ziglang/zig")
-TOOLS = {"touch-keys.exe": "cfgmgr32 user32 gdi32 advapi32", "battery-info.exe": "cfgmgr32 advapi32", "log.exe": "advapi32"}
+TOOLS = {"touch-keys.exe": "cfgmgr32 user32 gdi32 advapi32", "battery-info.exe": "cfgmgr32 advapi32", "log.exe": "advapi32",
+         "play-silence.exe": "cfgmgr32 ntdll"}
 PACKAGES = ["TegraI2cSpb", "SwitchBattery", "SwitchTouchFtm4"]
 SYSTEM32 = "/Windows/System32/"
 STARTNET, SYSTEM = SYSTEM32 + "startnet.cmd", SYSTEM32 + "config/SYSTEM"
@@ -242,7 +243,7 @@ def main(mode=None):
     shutil.rmtree(out, ignore_errors=True)  # left by an interrupted run
     out.mkdir(parents=True)
     packages = PACKAGES.copy()
-    programs = TOOLS
+    programs = {t: TOOLS[t] for t in ("touch-keys.exe", "battery-info.exe", "log.exe")}
     name, script = "regress", "regression.cmd"
     if mode == "--card":
         packages, programs, name, script = ["nvtsdhcReadOnly"], {"log.exe": TOOLS["log.exe"], "card-check.exe": ""}, "card", "card.cmd"
@@ -265,6 +266,7 @@ def main(mode=None):
             programs["buttons.exe"] = TOOLS["touch-keys.exe"]
         if mode in ("--silent", "--both"):
             packages.append("SwitchAudioWinPE")
+            programs["play-silence.exe"] = TOOLS["play-silence.exe"]
     run(DRIVERS / "build_drivers_linux.sh", *packages, "IowaCrashLog", *([] if mode else ["IowaSensorLog"]))
     (out / "tools").mkdir()
     for tool, libraries in programs.items():

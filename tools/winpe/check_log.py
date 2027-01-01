@@ -6,7 +6,8 @@ The first step in the log names the test: "battery test", "regression test" (bat
 
 --self-check uses testdata/: logs from the console (b5fc6a2 of 2026-12-29 and f1ee144 of 2026-12-28), without most firmware lines and with
 the numbers in the VHF device names set to 0; the steps of run 6 (f7c074f) without its binary records, and the audio step of run 4 (0c7209d),
-both of 2026-12-31. No real log has a passing combined run yet: that one is put together from these two.
+both of 2026-12-31. No real log has a passing combined run yet: that one is put together from these two
+and silence.txt, which comes from the simulation in tools/test_audio_driver.c (the registry part is written by hand).
 """
 import contextlib, io, pathlib, re, struct, sys
 
@@ -134,6 +135,23 @@ def temperature(log):
     yield "sensor settings put back", bool(re.search(r"sensor: settings are as found again\s*\Z", log))
 
 
+def silence(log):
+    """What play-silence.exe and the test build of the audio driver wrote."""
+    for name in ("first run", "after the pause", "second stream"):
+        found = re.findall(rf"^audio: {name}: (-?\d+) bytes per second, (\d+) looks, (\d+) backwards, \d+ late, longest stop (\d+) ms$", log, re.M)
+        rate, looks, backwards, stop = map(int, found[0]) if len(found) == 1 else (0, 0, 0, 0)
+        yield f"audio, {name}: {rate} bytes per second, 192000 expected", 188000 <= rate <= 196000
+        yield f"audio, {name}: the position never goes back and never stands still (longest {stop} ms)", looks >= 50 and not backwards and stop <= 50
+    paused = re.findall(r"^audio: paused at \d+, (-?\d+) bytes further.*\naudio: went on (\d+) bytes later$", log, re.M)
+    yield f"audio: a pause keeps the position {paused}", len(paused) == 1 and paused[0][0] == "0" and int(paused[0][1]) < 4000
+    yield "audio: the program finished", bool(re.search(r"^audio: finished$", log, re.M))
+    record = {key: int(value, 16) for key, value in re.findall(r"^ +(\w+) +REG_DWORD +0x([0-9a-f]+)$", section(
+        log.replace("HKEY_LOCAL_MACHINE\\HARDWARE\\DEVICEMAP\\IowaAudio\n", "[a]", 1), "a", "a").split("\n\n")[0], re.M)}
+    print("      audio at the last stop:", ", ".join(f"{k} {v:#x}" for k, v in record.items()) or "nothing recorded")
+    yield "audio: the codec was muted while it played", all(
+        record.get(key, 0) & 0xFFFF8080 == 0x8080 for key in ("SpeakerVolume", "HeadphoneVolume")) and record.get("Power", 1) & 1 == 0
+
+
 def buttons(log):
     asked = re.findall(r'\("(\w+)", "([^"]+)"', (pathlib.Path(__file__).parent / "buttons.h").read_text())
     prompts = [f"{side}, {what}" for side, what in asked]
@@ -178,6 +196,8 @@ def judge(log, version=None):
                 re.search(rf"^Reference String: +{end}\n(?:.+\n)*Interface Status: +Enabled$", entry, re.M) for entry in ours)))
         checks.append(("silent audio driver started", bool(re.search(
             r"Instance ID: +ACPI\\IOWA0C01\\0\n(?:.+\n)*?Status: +Started", log))))
+        if re.search(r"^play-silence\.exe ", log, re.M):  # images up to e1a65d6 do not have it
+            checks += silence(log)
     if name == "rails":
         rails, _, later = log.partition("\n[4] The Joy-Con result")  # audio must not change this result
         run7 = re.search(r"^build \S+ run7 ", log, re.M)
@@ -308,6 +328,24 @@ def self_check():
         if re.search(r"(Reports|BatteryRaw|Baud|SocC|Duty) |: Success$|(Reference String|Device Instance ID|Interface Status): ", line):
             assert failed("".join(lines[:i] + lines[i + 1:])), ("missing", line)
             assert ": " in line or failed("".join(lines[:i] + [line] + lines[i:])), ("twice", line)
+    # Playing. The lines are from the simulation in tools/test_audio_driver.c, not from a console.
+    sound = (data / "silence.txt").read_text()
+    played = change(run4, "log.exe ", "play-silence.exe 0\nlog.exe ").replace(third, third + sound)
+    assert not failed(played), failed(played)
+    first, moving = "audio, first run: ", "the position never goes back and never stands still (longest "
+    for log, want in [
+        (change(played, "first run: 191999", "first run: 1183"), [first + "1183 bytes per second, 192000 expected"]),
+        (change(played, "0 backwards", "1 backwards", 1), [first + moving + "0 ms)"]),
+        (change(played, "longest stop 0 ms", "longest stop 2000 ms", 1), [first + moving + "2000 ms)"]),
+        (change(played, " 0 bytes further", " 2368 bytes further"), ["audio: a pause keeps the position [('2368', '200')]"]),
+        (change(played, "audio: finished\n", "audio: run failed, error 1f\n"), ["audio: the program finished"]),
+        (change(played, "HeadphoneVolume    REG_DWORD    0x8080", "HeadphoneVolume    REG_DWORD    0x0"), ["audio: the codec was muted while it played"]),
+        (change(played, "SpeakerVolume    REG_DWORD    0x8080", "SpeakerVolume    REG_DWORD    0xffffffff"), ["audio: the codec was muted while it played"]),
+        (change(played, "    Power ", "    Other "), ["audio: the codec was muted while it played"]),
+        (change(played, "0x9800", "0x9801"), ["audio: the codec was muted while it played"]),
+    ]:
+        assert failed(log) == want, (want, failed(log))
+    assert len(failed(change(played, sound, ""))) == 9
     asked = re.findall(r'\("(\w+)", "([^"]+)"', (data.parent / "buttons.h").read_text())
     pressed = rails.replace(" run6 ", " run7 ") + with_pins + "".join(
         f"button {side}, {what}: driver yes, gamepad {2 if side == 'Left' else 1}, seen 0200, stick 0 0, after 1.0 s\n" for side, what in asked
