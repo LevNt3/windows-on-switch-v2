@@ -12,9 +12,18 @@ The unattended WinPE package `SwitchAudioWinPE` always builds with the speaker d
 
 **New on 1 January 2027, not run on the console yet: the topology filter `TopologySpeaker`.** Up to then the driver had only the wave filter. Windows looks for a playback device at the far end of a topology filter, so it would probably not have offered one. Both filters are now registered and connected (wave pin 1 to topology pin 0), like in the driver of `refs/steck0714-...`, which its author heard on a Lite and an OLED.
 
-- `tools/test_audio_driver.c` runs the unchanged driver on a pretend PortCls: both filters, their connection, the names in the INF, a failure at each of the 17 steps of the start, and a stream that stays silent.
+- `tools/test_audio_driver.c` runs the unchanged driver on a pretend PortCls: both filters, their connection, the names in the INF, a failure at each of the 17 steps of the start, and streams that stay silent, on a simulated DMA and clock.
 - The function of the real `portcls.sys` 10.0.22621.1 that reads filter descriptions accepts both (run in an emulator, not in the repository).
 - On the console, without a person and without a sound: `make_regression.py --both`. The log must list both interfaces as enabled.
+
+**Playing, also new on 1 January 2027 and only simulated:**
+
+- **It could not have played before.** Nothing switched the DMA controller on as a whole (`ADMA_GLOBAL_CMD`): the firmware only does that for its test tone, which Iowa skips. The driver now does it at each start.
+- **Position:** the hardware only counts finished periods (8 per buffer). Inside a period the driver goes by the clock. In the simulation it is at most 3 bytes off, or 1.5 ms if the two clocks differ by 0.2 %, and never goes backwards.
+- **Pause** keeps the position. If the DMA does not confirm the pause within 1 ms, the driver stops it.
+- **Stop:** the DMA is off before the buffer is freed, and when the device stops or is removed. The registers are then unmapped.
+- **Refused:** every format except 48 kHz, 16 bit, stereo; a second buffer; a second stream while one plays.
+- Not handled: sleep. Windows gets no signal per period, because there is no interrupt.
 
 **Hardware:** Realtek `ALC5639` (`rt5640`-compatible, `I2C1` slave `0x1C`) + NVIDIA Tegra210b01 `AHUB` / `ADMAIF1` / `XBAR` / `I2S1` (`0x702D0000`) + `ADMA` (`0x702E2000`)  
 **ACPI Binding:** `\_SB.AUD0` (`_HID "IOWA0C01"`, `_CID "SWOA0C01"`, `_DEP { \_SB.I2C1, \_SB.GPI0 }`)

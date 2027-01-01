@@ -30,7 +30,8 @@ typedef struct _SWAUD_HW {
     volatile UCHAR *Adma;
     ULONG           AdmaLen;
     LARGE_INTEGER   SpbId;
-    KSPIN_LOCK      Lock;
+    KSPIN_LOCK      Lock;    /* for Adma, its registers and Running */
+    PVOID           Running; /* the stream that owns ADMA channel 0, also while paused */
     BOOLEAN         ClocksReady;
 } SWAUD_HW;
 
@@ -112,6 +113,57 @@ static NTSTATUS SwAudSpeaker(BOOLEAN On)
     return status;
 }
 
+#define ADMA_REG(Offset) ((PULONG)(gSwAudHw.Adma + (Offset)))
+
+/* The speaker first, while the DMA still runs. Without a stream the codec is already silent. */
+static VOID SwAudStop(PVOID Stream)
+{
+    KIRQL irql;
+    if (Stream == NULL || gSwAudHw.Running != Stream) return;
+    (VOID)SwAudSpeaker(FALSE);
+    KeAcquireSpinLock(&gSwAudHw.Lock, &irql);
+    if (gSwAudHw.Running == Stream) {
+        WRITE_REGISTER_ULONG(ADMA_REG(ADMA_CH0_CMD), 0);
+        gSwAudHw.Running = NULL;
+    }
+    KeReleaseSpinLock(&gSwAudHw.Lock, irql);
+}
+
+/* The device stops or goes away. Streams may still exist; without Running and Adma they touch nothing. */
+static VOID SwAudStopDevice(VOID)
+{
+    volatile UCHAR *ahub, *adma;
+    KIRQL irql;
+    SwAudStop(gSwAudHw.Running);
+    KeAcquireSpinLock(&gSwAudHw.Lock, &irql);
+    ahub = gSwAudHw.Ahub;
+    adma = gSwAudHw.Adma;
+    if (gSwAudHw.Running != NULL) WRITE_REGISTER_ULONG(ADMA_REG(ADMA_CH0_CMD), 0);
+    gSwAudHw.Running = NULL;
+    gSwAudHw.Ahub = gSwAudHw.Adma = NULL;
+    KeReleaseSpinLock(&gSwAudHw.Lock, irql);
+    if (ahub != NULL) MmUnmapIoSpace((PVOID)ahub, gSwAudHw.AhubLen);
+    if (adma != NULL) MmUnmapIoSpace((PVOID)adma, gSwAudHw.AdmaLen);
+}
+
+/* Anything but 48 kHz, 16 bit, stereo would come out as noise. */
+static BOOLEAN SwAudFormatOk(PKSDATAFORMAT Format)
+{
+    PWAVEFORMATEX wave;
+    PWAVEFORMATEXTENSIBLE extended;
+    if (Format == NULL || Format->FormatSize < sizeof(KSDATAFORMAT_WAVEFORMATEX) ||
+        !IsEqualGUIDAligned(Format->MajorFormat, KSDATAFORMAT_TYPE_AUDIO) ||
+        !IsEqualGUIDAligned(Format->Specifier, KSDATAFORMAT_SPECIFIER_WAVEFORMATEX)) return FALSE;
+    wave = &((PKSDATAFORMAT_WAVEFORMATEX)Format)->WaveFormatEx;
+    if (wave->nChannels != IOWA_AUDIO_CHANNELS || wave->nSamplesPerSec != IOWA_AUDIO_SAMPLE_RATE ||
+        wave->wBitsPerSample != IOWA_AUDIO_BITS) return FALSE;
+    if (wave->wFormatTag == WAVE_FORMAT_PCM) return TRUE;
+    extended = (PWAVEFORMATEXTENSIBLE)wave;
+    return wave->wFormatTag == WAVE_FORMAT_EXTENSIBLE && Format->FormatSize >= sizeof(KSDATAFORMAT) + sizeof(*extended) &&
+           IsEqualGUIDAligned(extended->SubFormat, KSDATAFORMAT_SUBTYPE_PCM) &&
+           extended->Samples.wValidBitsPerSample == IOWA_AUDIO_BITS;
+}
+
 /* WaveRT Stream Descriptor & Minimal Render Stream Class */
 /* No IMiniportWaveRTStreamNotification: there is no interrupt that could signal its events */
 class CIowaWaveStream : public IMiniportWaveRTStream, public CUnknown {
@@ -122,18 +174,60 @@ private:
     PHYSICAL_ADDRESS    m_DmaPa;
     ULONG               m_BufBytes;
     ULONG               m_PeriodBytes;
-    ULONG               m_BaseXferPeriods;
+    ULONG               m_LastXfer;
+    ULONG               m_Periods;    /* finished since the start */
+    LONGLONG            m_PeriodAt;   /* performance counter at the start of the current period */
+    LONGLONG            m_LookedAt;   /* and when XFER_STATUS was last read */
+    ULONG               m_Offset;     /* where it was paused */
     KSSTATE             m_State;
+
+    /* Both are called with the lock held. */
+    VOID StartDma(VOID) {
+        LARGE_INTEGER freq;
+        WRITE_REGISTER_ULONG(ADMA_REG(ADMA_GLOBAL_CMD), 1); /* on Iowa the firmware leaves it off */
+        WRITE_REGISTER_ULONG(ADMA_REG(ADMA_CH0_CMD), 0);
+        WRITE_REGISTER_ULONG(ADMA_REG(ADMA_CH0_LOWER_SRC), m_DmaPa.LowPart);
+        WRITE_REGISTER_ULONG(ADMA_REG(ADMA_CH0_LOWER_TRG), 0);
+        WRITE_REGISTER_ULONG(ADMA_REG(ADMA_CH0_TC), m_PeriodBytes);
+        WRITE_REGISTER_ULONG(ADMA_REG(ADMA_CH0_CTRL), ADMA_CTRL_TX1_CONT);
+        WRITE_REGISTER_ULONG(ADMA_REG(ADMA_CH0_CONFIG), ADMA_CONFIG_PERIODS(IOWA_AUDIO_PERIODS));
+        WRITE_REGISTER_ULONG(ADMA_REG(ADMA_CH0_FIFO_CTRL), ADMA_FIFO_TX3);
+        WRITE_REGISTER_ULONG(ADMA_REG(ADMA_CH0_CMD), 1);
+        m_LastXfer = READ_REGISTER_ULONG(ADMA_REG(ADMA_CH0_XFER_STATUS)) & 0xFFFFu; /* it restarts from 0 on the enable */
+        m_Periods = 0;
+        m_PeriodAt = m_LookedAt = KeQueryPerformanceCounter(&freq).QuadPart;
+    }
+
+    /* The hardware only counts whole periods. Where inside one it is comes from the clock: a new period began where the
+       nominal rate puts it, but not before the last look. Returns the offset in the buffer. */
+    ULONG Update(VOID) {
+        LARGE_INTEGER freq;
+        LONGLONG now = KeQueryPerformanceCounter(&freq).QuadPart;
+        ULONG xfer = READ_REGISTER_ULONG(ADMA_REG(ADMA_CH0_XFER_STATUS)) & 0xFFFFu;
+        ULONG finished = (xfer - m_LastXfer) & 0xFFFFu;
+        ULONGLONG inside;
+        if (finished != 0) {
+            m_PeriodAt += (LONGLONG)((ULONGLONG)finished * m_PeriodBytes * freq.QuadPart / IOWA_AUDIO_BYTES_PER_SEC);
+            if (m_PeriodAt > now) m_PeriodAt = now;
+            if (m_PeriodAt < m_LookedAt) m_PeriodAt = m_LookedAt;
+            m_Periods += finished;
+            m_LastXfer = xfer;
+        }
+        m_LookedAt = now;
+        inside = (ULONGLONG)(now - m_PeriodAt) * IOWA_AUDIO_BYTES_PER_SEC / freq.QuadPart;
+        inside -= inside % IOWA_AUDIO_FRAME_BYTES;
+        if (inside > m_PeriodBytes - IOWA_AUDIO_FRAME_BYTES) inside = m_PeriodBytes - IOWA_AUDIO_FRAME_BYTES;
+        return m_Periods % IOWA_AUDIO_PERIODS * m_PeriodBytes + (ULONG)inside;
+    }
 
 public:
     DECLARE_STD_UNKNOWN();
     CIowaWaveStream(PUNKNOWN Outer) : CUnknown(Outer),
         m_PortStream(NULL), m_Mdl(NULL), m_DmaVa(NULL), m_BufBytes(0), m_PeriodBytes(0),
-        m_BaseXferPeriods(0), m_State(KSSTATE_STOP) {
+        m_LastXfer(0), m_Periods(0), m_PeriodAt(0), m_LookedAt(0), m_Offset(0), m_State(KSSTATE_STOP) {
         m_DmaPa.QuadPart = 0;
     }
     ~CIowaWaveStream() {
-        (VOID)SetState(KSSTATE_STOP);
         FreeAudioBuffer(m_Mdl, m_BufBytes);
         if (m_PortStream != NULL) m_PortStream->Release();
     }
@@ -147,6 +241,7 @@ public:
     STDMETHODIMP AllocateAudioBuffer(ULONG RequestedSize, PMDL *AudioBufferMdl, ULONG *ActualSize,
                                      ULONG *OffsetFromFirstPage, MEMORY_CACHING_TYPE *CacheType) {
         PHYSICAL_ADDRESS low, high;
+        if (m_Mdl != NULL) return STATUS_DEVICE_BUSY;
         low.QuadPart = 0;
         high.QuadPart = 0xFFFFFFFFLL; /* <= 4 GiB for ADMA 32-bit LOWER_SRC */
         m_PeriodBytes = AdmaCalcPeriodBytes(RequestedSize);
@@ -172,6 +267,7 @@ public:
 
     STDMETHODIMP_(VOID) FreeAudioBuffer(PMDL AudioBufferMdl, ULONG BufferSize) {
         UNREFERENCED_PARAMETER(BufferSize);
+        (VOID)SetState(KSSTATE_STOP); /* or the DMA would go on reading memory that belongs to somebody else */
         if (m_DmaVa != NULL && m_Mdl != NULL && m_PortStream != NULL) {
             m_PortStream->UnmapAllocatedPages(m_DmaVa, m_Mdl);
             m_DmaVa = NULL;
@@ -198,41 +294,66 @@ public:
     }
 
     STDMETHODIMP GetPosition(PKSAUDIO_POSITION Position) {
-        ULONG periods = 0;
-        if (gSwAudHw.Adma != NULL && m_State == KSSTATE_RUN) {
-            ULONG rawXfer = READ_REGISTER_ULONG((PULONG)(gSwAudHw.Adma + ADMA_CH0_XFER_STATUS)) & 0xFFFFu;
-            periods = (rawXfer - m_BaseXferPeriods) % IOWA_AUDIO_PERIODS;
-        }
-        Position->PlayOffset  = (ULONGLONG)periods * m_PeriodBytes;
-        Position->WriteOffset = Position->PlayOffset + m_PeriodBytes;
+        ULONG offset = 0;
+        KIRQL irql;
+        KeAcquireSpinLock(&gSwAudHw.Lock, &irql);
+        if (gSwAudHw.Running == this) offset = m_State == KSSTATE_RUN ? Update() : m_Offset;
+        KeReleaseSpinLock(&gSwAudHw.Lock, irql);
+        Position->PlayOffset  = offset;
+        Position->WriteOffset = m_BufBytes != 0 ? (offset + m_PeriodBytes) % m_BufBytes : 0;
         return STATUS_SUCCESS;
     }
 
     STDMETHODIMP SetFormat(PKSDATAFORMAT DataFormat) {
-        UNREFERENCED_PARAMETER(DataFormat);
-        return STATUS_SUCCESS;
+        return SwAudFormatOk(DataFormat) ? STATUS_SUCCESS : STATUS_NOT_SUPPORTED;
     }
 
     STDMETHODIMP SetState(KSSTATE State) {
         NTSTATUS status = STATUS_SUCCESS;
-        if (State == KSSTATE_RUN && m_State != KSSTATE_RUN && gSwAudHw.Adma != NULL && m_DmaPa.LowPart != 0) {
-            WRITE_REGISTER_ULONG((PULONG)(gSwAudHw.Adma + ADMA_CH0_CMD), 0);
-            WRITE_REGISTER_ULONG((PULONG)(gSwAudHw.Adma + ADMA_CH0_LOWER_SRC), m_DmaPa.LowPart);
-            WRITE_REGISTER_ULONG((PULONG)(gSwAudHw.Adma + ADMA_CH0_LOWER_TRG), 0);
-            WRITE_REGISTER_ULONG((PULONG)(gSwAudHw.Adma + ADMA_CH0_TC), m_PeriodBytes);
-            WRITE_REGISTER_ULONG((PULONG)(gSwAudHw.Adma + ADMA_CH0_CTRL), ADMA_CTRL_TX1_CONT);
-            WRITE_REGISTER_ULONG((PULONG)(gSwAudHw.Adma + ADMA_CH0_CONFIG), ADMA_CONFIG_PERIODS(IOWA_AUDIO_PERIODS));
-            WRITE_REGISTER_ULONG((PULONG)(gSwAudHw.Adma + ADMA_CH0_FIFO_CTRL), ADMA_FIFO_TX3);
-            WRITE_REGISTER_ULONG((PULONG)(gSwAudHw.Adma + ADMA_CH0_CMD), 1);
-            m_BaseXferPeriods = READ_REGISTER_ULONG((PULONG)(gSwAudHw.Adma + ADMA_CH0_XFER_STATUS)) & 0xFFFFu;
+        KIRQL irql;
+        if (State == KSSTATE_RUN && m_State != KSSTATE_RUN) {
+            if (m_Mdl == NULL) return STATUS_INVALID_DEVICE_STATE;
+            KeAcquireSpinLock(&gSwAudHw.Lock, &irql);
+            if (gSwAudHw.Adma == NULL) {
+                status = STATUS_DEVICE_NOT_READY;
+            } else if (gSwAudHw.Running == this) { /* paused: go on where it was */
+                LARGE_INTEGER now = KeQueryPerformanceCounter(NULL);
+                m_PeriodAt += now.QuadPart - m_LookedAt;
+                m_LookedAt = now.QuadPart;
+                WRITE_REGISTER_ULONG(ADMA_REG(ADMA_CH0_CTRL), ADMA_CTRL_TX1_CONT);
+            } else if (gSwAudHw.Running != NULL) {
+                status = STATUS_DEVICE_BUSY;
+            } else {
+                StartDma();
+                gSwAudHw.Running = this;
+            }
+            if (NT_SUCCESS(status)) m_State = State;
+            KeReleaseSpinLock(&gSwAudHw.Lock, irql);
+            if (!NT_SUCCESS(status)) return status;
             status = SwAudSpeaker(TRUE);
             if (!NT_SUCCESS(status)) {
-                WRITE_REGISTER_ULONG((PULONG)(gSwAudHw.Adma + ADMA_CH0_CMD), 0);
-                return status;
+                SwAudStop(this);
+                m_State = KSSTATE_STOP;
             }
-        } else if (State != KSSTATE_RUN && m_State == KSSTATE_RUN && gSwAudHw.Adma != NULL) {
-            (VOID)SwAudSpeaker(FALSE);
-            WRITE_REGISTER_ULONG((PULONG)(gSwAudHw.Adma + ADMA_CH0_CMD), 0);
+            return status;
+        }
+        if (State == KSSTATE_PAUSE && m_State == KSSTATE_RUN) {
+            BOOLEAN paused = FALSE;
+            if (gSwAudHw.Running == this) (VOID)SwAudSpeaker(FALSE);
+            KeAcquireSpinLock(&gSwAudHw.Lock, &irql);
+            if (gSwAudHw.Running == this) {
+                WRITE_REGISTER_ULONG(ADMA_REG(ADMA_CH0_CTRL), ADMA_CTRL_TX1_CONT | ADMA_CTRL_PAUSE);
+                for (ULONG i = 0; i < 100 && !paused; ++i) {
+                    paused = (READ_REGISTER_ULONG(ADMA_REG(ADMA_CH0_STATUS)) & ADMA_STATUS_PAUSED) != 0;
+                    if (!paused) KeStallExecutionProcessor(10);
+                }
+                m_Offset = Update();
+            }
+            m_State = State;
+            KeReleaseSpinLock(&gSwAudHw.Lock, irql);
+            if (!paused) SwAudStop(this); /* it did not listen; the next start begins at 0 */
+        } else if (State != KSSTATE_RUN && State != KSSTATE_PAUSE) {
+            SwAudStop(this);
         }
         m_State = State;
         return status;
@@ -368,8 +489,8 @@ public:
                            BOOLEAN Capture, PKSDATAFORMAT DataFormat) {
         CIowaWaveStream *stream;
         NTSTATUS status;
-        UNREFERENCED_PARAMETER(Pin); UNREFERENCED_PARAMETER(DataFormat);
-        if (Capture) return STATUS_NOT_SUPPORTED;
+        UNREFERENCED_PARAMETER(Pin);
+        if (Capture || !SwAudFormatOk(DataFormat)) return STATUS_NOT_SUPPORTED;
         stream = new(NonPagedPoolNx, SWAUD_POOL_TAG) CIowaWaveStream(NULL);
         if (stream == NULL) return STATUS_INSUFFICIENT_RESOURCES;
         stream->AddRef();
@@ -434,7 +555,6 @@ static NTSTATUS SwAudStartDevice(PDEVICE_OBJECT DeviceObject, PIRP Irp, PRESOURC
     USHORT id1 = 0, id2 = 0;
     NTSTATUS status;
 
-    KeInitializeSpinLock(&gSwAudHw.Lock);
     gSwAudHw.ClocksReady = SwAudVerifyApeClocks();
     if (!gSwAudHw.ClocksReady) return STATUS_DEVICE_NOT_READY;
 
@@ -484,7 +604,23 @@ static NTSTATUS SwAudAddDevice(PDRIVER_OBJECT DriverObject, PDEVICE_OBJECT Physi
     return PcAddAdapterDevice(DriverObject, PhysicalDeviceObject, PCPFNSTARTDEVICE(SwAudStartDevice), 2 /* filters */, 0);
 }
 
+static PDRIVER_DISPATCH gSwAudPortPnp;
+
+static NTSTATUS SwAudPnp(PDEVICE_OBJECT DeviceObject, PIRP Irp)
+{
+    UCHAR minor = IoGetCurrentIrpStackLocation(Irp)->MinorFunction;
+    if (minor == IRP_MN_STOP_DEVICE || minor == IRP_MN_SURPRISE_REMOVAL || minor == IRP_MN_REMOVE_DEVICE) SwAudStopDevice();
+    return gSwAudPortPnp(DeviceObject, Irp);
+}
+
 extern "C" NTSTATUS DriverEntry(PDRIVER_OBJECT DriverObject, PUNICODE_STRING RegistryPath)
 {
-    return PcInitializeAdapterDriver(DriverObject, RegistryPath, PDRIVER_ADD_DEVICE(SwAudAddDevice));
+    NTSTATUS status;
+    KeInitializeSpinLock(&gSwAudHw.Lock);
+    status = PcInitializeAdapterDriver(DriverObject, RegistryPath, PDRIVER_ADD_DEVICE(SwAudAddDevice));
+    if (NT_SUCCESS(status)) {
+        gSwAudPortPnp = DriverObject->MajorFunction[IRP_MJ_PNP];
+        DriverObject->MajorFunction[IRP_MJ_PNP] = SwAudPnp;
+    }
+    return status;
 }

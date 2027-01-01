@@ -1,28 +1,60 @@
 // gcc -x c++ -std=gnu++17 -fshort-wchar -Wall -Wextra -Werror -Wno-unused-parameter -Wno-multichar -Wno-missing-field-initializers -Itools/host-portcls tools/test_audio_driver.c -lstdc++ -o /tmp/test_audio_driver && /tmp/test_audio_driver
 // SPDX-License-Identifier: GPL-2.0-only
-// Runs the whole audio driver on a pretend PortCls with a simulated codec: the start, a failure at every step of it, and a stream.
+// Runs the whole audio driver on a pretend PortCls with a simulated codec: the start, a failure at every step of it, and streams
+// with pauses, a clock and a DMA that runs in simulated time, and a device that stops or disappears while it plays.
 // Whether Windows then offers a playback device, and the sound itself, are not tested.
+#include <initializer_list>
 #include "../drivers-iowa/SwitchAudio/SwitchAudio.cpp"
 
 static int step, fail_at, clocks_on = 1, codec_dead;
 static u16_t codec[256];
 bool host_fails() { return ++step == fail_at; }
 
+// Time in ticks of 1/19200000 s: one byte of sound takes 100.
+static LONGLONG now, played; // how long the DMA has run since it was enabled, in its own ticks
+static int speed = 1000;     // of the DMA, in 1/1000
+static int deaf;             // the DMA ignores a pause
+static ULONG xfer_start;
 // Registers: one page for each block. The driver must not touch AHUB and ADMA while their clock is off: that hangs the chip.
 static ULONG pages[4][0x2000 / 4];
+static int mapped[4];
+#define DMA(name) pages[3][ADMA_##name / 4]
+static int dma_runs() { return (DMA(GLOBAL_CMD) & DMA(CH0_CMD) & 1) && ((DMA(CH0_CTRL) & ADMA_CTRL_PAUSE) == 0 || deaf); }
+static void pass(LONGLONG ticks) { now += ticks; if (dma_runs()) played += ticks * speed / 1000; }
+LARGE_INTEGER KeQueryPerformanceCounter(LARGE_INTEGER *frequency) {
+    LARGE_INTEGER t; t.QuadPart = now;
+    if (frequency) frequency->QuadPart = 19200000;
+    return t;
+}
+void KeStallExecutionProcessor(ULONG us) { assert(us <= 50); pass(us * 19); }
 volatile UCHAR *host_map(ULONGLONG address, size_t bytes) {
     static const ULONGLONG base[] = { 0x60006000, 0x7000E000, 0x702D0000, 0x702E2000 };
     for (int i = 0; i < 4; i++) if (address >= base[i] && address + bytes <= base[i] + sizeof pages[i]) {
         assert(i < 2 || clocks_on);
+        mapped[i]++;
         return (UCHAR *)pages[i] + (address - base[i]);
     }
     assert(!"unknown address");
     return NULL;
 }
-ULONG host_read(volatile ULONG *a) { return *a; }
-void host_write(volatile ULONG *a, ULONG v) { assert(a >= pages[2]); *a = v; }
+static int page_of(volatile void *a) { return (int)(((uintptr_t)a - (uintptr_t)pages) / sizeof pages[0]); }
+void host_unmap(PVOID a, size_t bytes) { assert(bytes == (page_of(a) < 2 ? 4 : page_of(a) == 2 ? 0x2000 : 0x1000)); mapped[page_of(a)]--; }
+ULONG host_read(volatile ULONG *a) {
+    assert(mapped[page_of(a)] > 0);
+    if (a == &DMA(CH0_XFER_STATUS)) return 0xABC00000u | (xfer_start + (ULONG)(DMA(CH0_TC) ? played / 100 / DMA(CH0_TC) : 0)) % 0x10000;
+    if (a == &DMA(CH0_STATUS)) return dma_runs() ? 1 : ADMA_STATUS_PAUSED;
+    return *a;
+}
+void host_write(volatile ULONG *a, ULONG v) {
+    assert(page_of(a) == 3 && mapped[3] > 0 && gSwAudHw.Lock == 2);
+    if (a == &DMA(CH0_CMD) && v) played = 0;
+    if (dma_runs()) assert(a == &DMA(CH0_CMD) || a == &DMA(CH0_CTRL)); // the rest may not change under a running DMA
+    *a = v;
+}
 static int silent() { return (codec[1] & 0x8080) == 0x8080 && (codec[2] & 0x8080) == 0x8080 && !(codec[0x61] & 1); }
 int host_codec(const UCHAR *out, ULONG bytes, UCHAR *in) {
+    assert(gSwAudHw.Lock == 1); // waiting is not allowed while holding the lock
+    pass(5000);
     if (codec_dead || host_fails()) return 0;
     if (in) { assert(bytes == 1); in[0] = (UCHAR)(codec[out[0]] >> 8); in[1] = (UCHAR)codec[out[0]]; return 1; }
     assert(bytes == 3);
@@ -118,12 +150,25 @@ NTSTATUS PcRegisterPhysicalConnection(PDEVICE_OBJECT, PUNKNOWN from, ULONG from_
     return STATUS_SUCCESS;
 }
 NTSTATUS PcAddAdapterDevice(PDRIVER_OBJECT, PDEVICE_OBJECT, PCPFNSTARTDEVICE fn, ULONG max, ULONG) { start = fn; max_objects = max; return STATUS_SUCCESS; }
-NTSTATUS PcInitializeAdapterDriver(PDRIVER_OBJECT, PUNICODE_STRING, PDRIVER_ADD_DEVICE add) { return add(NULL, NULL); }
+NTSTATUS PcInitializeAdapterDriver(PDRIVER_OBJECT, PUNICODE_STRING, PDRIVER_ADD_DEVICE add) {
+    return add(NULL, NULL);
+}
 
+static DRIVER_OBJECT driver;
+static int passed_on;
+static NTSTATUS port_pnp(PDEVICE_OBJECT, PIRP) { passed_on++; return STATUS_SUCCESS; }
+static void pnp(int minor) {
+    IRP irp = { { (UCHAR)minor } };
+    int before = passed_on;
+    assert(driver.MajorFunction[IRP_MJ_PNP](NULL, &irp) == STATUS_SUCCESS && passed_on == before + 1);
+}
 static void remove_device() {
+    pnp(IRP_MN_REMOVE_DEVICE);
+    for (int i = 0; i < 4; i++) assert(!mapped[i]);
+    assert(!(DMA(CH0_CMD) & 1));
     while (filter_count) filters[--filter_count].port->Release();
     assert(host_objects == 0 && host_open_handles == 0);
-    memset(&gSwAudHw, 0, sizeof gSwAudHw);
+    assert(gSwAudHw.Lock == 1 && !gSwAudHw.Running);
 }
 static NTSTATUS begin(int fail) {
     memset(codec, 0, sizeof codec);
@@ -159,30 +204,57 @@ struct PortStream final : IPortWaveRTStream {
     }
     PVOID MapAllocatedPages(PMDL, MEMORY_CACHING_TYPE type) override { assert(type == MmWriteCombined); return host_fails() ? NULL : (mapped++, memory); }
     VOID UnmapAllocatedPages(PVOID, PMDL) override { mapped--; }
-    VOID FreePagesFromMdl(PMDL) override { pages--; }
+    VOID FreePagesFromMdl(PMDL) override { if (freeing) freeing(); pages--; }
+    void (*freeing)() = NULL;
 };
 
-static void stream(int fail) {
-    static PortStream port;
+static KSDATAFORMAT_WAVEFORMATEX format() {
+    KSDATAFORMAT_WAVEFORMATEX f = {};
+    f.DataFormat.FormatSize = sizeof f;
+    f.DataFormat.MajorFormat = KSDATAFORMAT_TYPE_AUDIO; f.DataFormat.SubFormat = KSDATAFORMAT_SUBTYPE_PCM;
+    f.DataFormat.Specifier = KSDATAFORMAT_SPECIFIER_WAVEFORMATEX;
+    f.WaveFormatEx = { WAVE_FORMAT_PCM, 2, 48000, 192000, 4, 16, 0 };
+    return f;
+}
+static KSDATAFORMAT_WAVEFORMATEX good = format();
+static IMiniportWaveRT *wave() { return (IMiniportWaveRT *)filters[0].port->miniport; }
+static NTSTATUS open(PMINIPORTWAVERTSTREAM *s, PortStream *port) { return wave()->NewStream(s, port, 0, FALSE, &good.DataFormat); }
+static NTSTATUS buffer(PMINIPORTWAVERTSTREAM s, PMDL *mdl) {
+    ULONG bytes, offset; MEMORY_CACHING_TYPE type;
+    NTSTATUS status = s->AllocateAudioBuffer(19200, mdl, &bytes, &offset, &type);
+    if (NT_SUCCESS(status)) assert(bytes == 18944 && !offset && type == MmWriteCombined); // 8 periods of whole 64 byte blocks
+    return status;
+}
+enum { PERIOD = 18944 / 8 };
+static ULONG position(PMINIPORTWAVERTSTREAM s) {
+    KSAUDIO_POSITION p;
+    assert(s->GetPosition(&p) == STATUS_SUCCESS && p.PlayOffset < 18944 && p.PlayOffset % 4 == 0);
+    assert(p.WriteOffset == (p.PlayOffset + PERIOD) % 18944);
+    return (ULONG)p.PlayOffset;
+}
+static ULONG truth() { return (ULONG)(played / 100 % 18944); }
+static int ahead(ULONG of, ULONG than) { return ((int)(of + 18944 + 18944 / 2 - than) % 18944) - 18944 / 2; } // around the ring
+
+static PortStream port;
+static void stream(int fail) { // whatever Windows or the codec refuses
     PMINIPORTWAVERTSTREAM s;
-    PMDL mdl; ULONG bytes, offset; MEMORY_CACHING_TYPE type; KSAUDIO_POSITION position;
+    PMDL mdl;
     assert(begin(0) == STATUS_SUCCESS);
-    IMiniportWaveRT *wave = (IMiniportWaveRT *)filters[0].port->miniport;
     step = 0; fail_at = fail;
-    if (NT_SUCCESS(wave->NewStream(&s, &port, 0, FALSE, NULL))) {
-        if (NT_SUCCESS(s->AllocateAudioBuffer(19200, &mdl, &bytes, &offset, &type))) {
-            assert(bytes == 18944 && type == MmWriteCombined); // 8 periods of whole 64 byte blocks
-            volatile ULONG *command = pages[3];
-            NTSTATUS status = s->SetState(KSSTATE_RUN);
-            assert((*command & 1) == (ULONG)NT_SUCCESS(status));
-            if (!fail) assert(NT_SUCCESS(status));
-            pages[3][ADMA_CH0_XFER_STATUS / 4] += 3;
-            if (NT_SUCCESS(status)) assert(s->GetPosition(&position) == STATUS_SUCCESS && position.PlayOffset == 3 * 18944 / 8);
+    if (NT_SUCCESS(open(&s, &port))) {
+        assert(s->SetState(KSSTATE_RUN) == STATUS_INVALID_DEVICE_STATE && !dma_runs()); // nothing to play from yet
+        if (NT_SUCCESS(buffer(s, &mdl))) {
+            static const KSSTATE states[] = { KSSTATE_ACQUIRE, KSSTATE_PAUSE, KSSTATE_RUN, KSSTATE_PAUSE, KSSTATE_RUN, KSSTATE_STOP };
+            for (KSSTATE state : states) {
+                NTSTATUS status = s->SetState(state);
+                assert(dma_runs() == (state == KSSTATE_RUN && NT_SUCCESS(status)));
+                if (!fail) assert(NT_SUCCESS(status));
 #ifndef SWITCH_AUDIO_SPEAKER
-            assert(fail || silent()); // the normal build never makes a sound
+                assert(fail || silent()); // the normal build never makes a sound
 #endif
-            s->SetState(KSSTATE_STOP);
-            assert(!*command);
+                pass(3000000);
+                position(s);
+            }
         }
         s->Release();
     }
@@ -191,11 +263,134 @@ static void stream(int fail) {
     remove_device();
 }
 
+static PMINIPORTWAVERTSTREAM playing(PMDL *mdl) {
+    PMINIPORTWAVERTSTREAM s;
+    fail_at = 0;
+    assert(NT_SUCCESS(open(&s, &port)) && NT_SUCCESS(buffer(s, mdl)) && NT_SUCCESS(s->SetState(KSSTATE_RUN)) && dma_runs());
+    return s;
+}
+
+// The position against what the DMA really does, looked at in uneven steps. Returns the largest error in bytes.
+static int timing(int dma_speed, int longest) {
+    PMDL mdl;
+    int worst = 0, pauses = 0;
+    unsigned random = 1;
+    speed = dma_speed;
+    xfer_start = 65400; // so that the 16 bit counter wraps on the way
+    assert(begin(0) == STATUS_SUCCESS);
+    PMINIPORTWAVERTSTREAM s = playing(&mdl);
+    ULONG last = position(s);
+    for (int i = 0; i < 20000; i++) {
+        random = random * 1103515245 + 12345;
+        pass((random >> 8) % (unsigned)longest);
+        ULONG at = position(s);
+        int error = abs(ahead(at, truth()));
+        assert(ahead(at, last) >= 0); // never backwards
+        if (error > worst) worst = error;
+        last = at;
+        if (i % 97 == 0) { // a pause of any length keeps the position
+            assert(NT_SUCCESS(s->SetState(KSSTATE_PAUSE)) && !dma_runs() && silent());
+            last = position(s);
+            assert(abs(ahead(last, truth())) <= worst + 8);
+            pass(random % 50000000);
+            assert(position(s) == last && NT_SUCCESS(s->SetState(KSSTATE_RUN)) && dma_runs());
+            pauses++;
+        }
+    }
+    assert(pauses > 200 && played / 100 / PERIOD > 200);
+    assert(NT_SUCCESS(s->SetState(KSSTATE_STOP)) && !dma_runs() && position(s) == 0);
+    assert(NT_SUCCESS(s->SetState(KSSTATE_RUN)) && abs(ahead(position(s), truth())) <= 8); // from the start again
+    s->Release();
+    remove_device();
+    speed = 1000; xfer_start = 0;
+    return worst;
+}
+
+static void lifecycle() {
+    PMINIPORTWAVERTSTREAM s, other;
+    PMDL mdl, mdl2;
+    static PortStream port2;
+    // The buffer is freed while it plays, or twice asked for; the DMA must be off before the memory goes.
+    assert(begin(0) == STATUS_SUCCESS);
+    s = playing(&mdl);
+    assert(buffer(s, &mdl2) == STATUS_DEVICE_BUSY && port.pages == 1);
+    port.freeing = []() { assert(!dma_runs()); };
+    s->FreeAudioBuffer(mdl, 18944);
+    assert(!port.pages && s->SetState(KSSTATE_RUN) == STATUS_INVALID_DEVICE_STATE && !dma_runs());
+    s->Release();
+    s = playing(&mdl);
+    s->Release(); // without a stop
+    assert(!port.pages && !dma_runs());
+    // Two streams: the second one does not take the DMA, and its end does not stop the first one.
+    s = playing(&mdl);
+    assert(NT_SUCCESS(open(&other, &port2)) && NT_SUCCESS(buffer(other, &mdl2)));
+    assert(other->SetState(KSSTATE_RUN) == STATUS_DEVICE_BUSY && dma_runs() && position(other) == 0);
+    other->Release();
+    assert(dma_runs() && !port2.pages);
+    // The DMA does not confirm a pause: it is stopped instead, and the next start works.
+    deaf = 1;
+    assert(NT_SUCCESS(s->SetState(KSSTATE_PAUSE)) && !dma_runs() && position(s) == 0);
+    deaf = 0;
+    assert(NT_SUCCESS(s->SetState(KSSTATE_RUN)) && dma_runs());
+    // The codec stops answering: no start, and a stop still stops the DMA.
+    codec_dead = 1;
+    assert(NT_SUCCESS(s->SetState(KSSTATE_STOP)) && !dma_runs() && !NT_SUCCESS(s->SetState(KSSTATE_RUN)) && !dma_runs());
+    codec_dead = 0;
+    s->Release();
+    remove_device();
+    // The device stops or goes away while a stream plays or is paused. The stream touches nothing any more, and can play after a new start.
+    for (int minor : { (int)IRP_MN_STOP_DEVICE, (int)IRP_MN_SURPRISE_REMOVAL, (int)IRP_MN_REMOVE_DEVICE }) for (int paused = 0; paused < 2; paused++) {
+        assert(begin(0) == STATUS_SUCCESS);
+        s = playing(&mdl);
+        if (paused) s->SetState(KSSTATE_PAUSE);
+        pnp(minor);
+        assert(!(DMA(CH0_CMD) & 1) && silent() && !mapped[2] && !mapped[3] && position(s) == 0);
+        step = 0;
+        if (!paused) assert(NT_SUCCESS(s->SetState(KSSTATE_PAUSE)));
+        assert(s->SetState(KSSTATE_RUN) == STATUS_DEVICE_NOT_READY && NT_SUCCESS(s->SetState(KSSTATE_STOP)) && !step); // no codec either
+        if (minor == IRP_MN_STOP_DEVICE) { // the port of the real Windows may register its filters anew here; not tested
+            while (filter_count) filters[--filter_count].port->Release();
+            assert(begin(0) == STATUS_SUCCESS && NT_SUCCESS(s->SetState(KSSTATE_RUN)) && dma_runs());
+        }
+        s->Release();
+        remove_device();
+    }
+    port.freeing = NULL;
+}
+
+static void formats() {
+    struct { KSDATAFORMAT_WAVEFORMATEX f; UCHAR more[32]; } f;
+    PMINIPORTWAVERTSTREAM s;
+    auto refused = [&]() { return wave()->NewStream(&s, &port, 0, FALSE, &f.f.DataFormat) == STATUS_NOT_SUPPORTED; };
+    assert(begin(0) == STATUS_SUCCESS);
+    assert(wave()->NewStream(&s, &port, 0, FALSE, NULL) == STATUS_NOT_SUPPORTED);
+    assert(wave()->NewStream(&s, &port, 0, TRUE, &good.DataFormat) == STATUS_NOT_SUPPORTED);
+    f.f = good; f.f.DataFormat.FormatSize--; assert(refused());
+    f.f = good; f.f.DataFormat.MajorFormat.id = 0; assert(refused());
+    f.f = good; f.f.DataFormat.Specifier.id = 0; assert(refused());
+    f.f = good; f.f.WaveFormatEx.nChannels = 1; assert(refused());
+    f.f = good; f.f.WaveFormatEx.nSamplesPerSec = 44100; assert(refused());
+    f.f = good; f.f.WaveFormatEx.wBitsPerSample = 24; assert(refused());
+    f.f = good; f.f.WaveFormatEx.wFormatTag = 3; assert(refused()); // floating point
+    f.f = good; f.f.WaveFormatEx.wFormatTag = WAVE_FORMAT_EXTENSIBLE; assert(refused()); // and the rest is missing
+    PWAVEFORMATEXTENSIBLE e = (PWAVEFORMATEXTENSIBLE)&f.f.WaveFormatEx;
+    f.f.DataFormat.FormatSize = sizeof(KSDATAFORMAT) + sizeof *e; e->Samples.wValidBitsPerSample = 16; e->SubFormat = KSDATAFORMAT_SUBTYPE_ANALOG;
+    assert(refused());
+    e->SubFormat = KSDATAFORMAT_SUBTYPE_PCM;
+    assert(NT_SUCCESS(wave()->NewStream(&s, &port, 0, FALSE, &f.f.DataFormat)) && NT_SUCCESS(s->SetFormat(&f.f.DataFormat)));
+    e->Samples.wValidBitsPerSample = 12;
+    assert(s->SetFormat(&f.f.DataFormat) == STATUS_NOT_SUPPORTED);
+    s->Release();
+    remove_device();
+}
+
 int main() {
-    int steps;
+    int steps, exact, drift;
+    driver.MajorFunction[IRP_MJ_PNP] = port_pnp;
     pages[0][CAR_CLK_OUT_ENB_L / 4] = CAR_L_I2S0_BIT; pages[0][CAR_CLK_OUT_ENB_V / 4] = CAR_V_D_AUDIO_BIT;
     pages[0][CAR_CLK_OUT_ENB_Y / 4] = CAR_Y_APE_BIT; pages[1][0x438 / 4] = PMC_PG_AUD_BIT;
-    assert(DriverEntry(NULL, NULL) == STATUS_SUCCESS && start);
+    assert(DriverEntry(&driver, NULL) == STATUS_SUCCESS && start);
+    pnp(IRP_MN_REMOVE_DEVICE); // without ever having started
     assert(begin(0) == STATUS_SUCCESS && filter_count == 2 && max_objects == 2 && connections == 1 && silent());
     names();
     steps = step;
@@ -204,9 +399,16 @@ int main() {
         assert(!NT_SUCCESS(begin(i)) && !connections);
         remove_device();
     }
-    for (int i = 0; i < 30; i++) stream(i);
+    for (int i = 0; i < 60; i++) stream(i);
+    formats();
+    lifecycle();
+    exact = timing(1000, 230000); // at most 12 ms between two looks
+    drift = timing(1002, 230000);
+    assert(exact <= 4 && drift < 400 && timing(998, 230000) < 400); // 400 bytes are 2 ms
+    assert(timing(1010, 600000) < PERIOD && timing(990, 600000) < PERIOD);
     clocks_on = 0; pages[0][CAR_CLK_OUT_ENB_Y / 4] = 0;
     assert(begin(0) == STATUS_DEVICE_NOT_READY && !step); // asks nobody, touches nothing
     remove_device();
-    printf("audio driver: PASS, %d steps of the start refused one by one\n", steps);
+    printf("audio driver: PASS, %d steps of the start refused one by one, position off by %d bytes (%d with a clock that is off by 0.2 %%)\n",
+           steps, exact, drift);
 }

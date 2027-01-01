@@ -62,6 +62,8 @@ typedef uint32_t u32_t;
 #define ADMA_GLOBAL_CMD                 0xC00u
 
 #define ADMA_CTRL_TX1_CONT              ((1u << 28) | (4u << 12) | (2u << 8) | (1u << 1))
+#define ADMA_CTRL_PAUSE                 (1u << 0)
+#define ADMA_STATUS_PAUSED              (1u << 1)
 #define ADMA_CONFIG_PERIODS(p)          ((((u32_t)(p) - 1u) << 28) | (5u << 20) | 1u)
 #define ADMA_FIFO_TX3                   (3u << 8)
 
@@ -70,6 +72,7 @@ typedef uint32_t u32_t;
 #define IOWA_AUDIO_CHANNELS             2u
 #define IOWA_AUDIO_BITS                 16u
 #define IOWA_AUDIO_FRAME_BYTES          ((IOWA_AUDIO_CHANNELS * IOWA_AUDIO_BITS) / 8u)
+#define IOWA_AUDIO_BYTES_PER_SEC        (IOWA_AUDIO_SAMPLE_RATE * IOWA_AUDIO_FRAME_BYTES)
 #define IOWA_AUDIO_PERIODS              8u
 #define IOWA_AUDIO_ALIGN                64u
 

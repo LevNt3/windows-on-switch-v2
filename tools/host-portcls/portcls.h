@@ -12,8 +12,8 @@
 #include <string.h>
 #include <wchar.h>
 
-typedef void VOID, *PVOID, *HANDLE, **PHANDLE, *PDEVICE_OBJECT, *PDRIVER_OBJECT, *PIRP;
-typedef uint8_t UCHAR, BOOLEAN, u8_t;
+typedef void VOID, *PVOID, *HANDLE, **PHANDLE, *PDEVICE_OBJECT;
+typedef uint8_t UCHAR, BOOLEAN, KIRQL, u8_t;
 typedef uint16_t USHORT, u16_t;
 typedef uint32_t ULONG, *PULONG, u32_t, KSPIN_LOCK;
 typedef int32_t LONG, NTSTATUS;
@@ -35,13 +35,19 @@ typedef enum { NonPagedPoolNx = 512 } POOL_TYPE;
 #define STATUS_NOT_IMPLEMENTED             ((NTSTATUS)0xC0000002u)
 #define STATUS_INSUFFICIENT_RESOURCES      ((NTSTATUS)0xC000009Au)
 #define STATUS_DEVICE_NOT_READY            ((NTSTATUS)0xC00000A3u)
+#define STATUS_DEVICE_BUSY                 ((NTSTATUS)0x80000011u)
+#define STATUS_INVALID_DEVICE_STATE        ((NTSTATUS)0xC0000184u)
 #define STATUS_NOT_SUPPORTED               ((NTSTATUS)0xC00000BBu)
 #define STATUS_DEVICE_CONFIGURATION_ERROR  ((NTSTATUS)0xC0000182u)
 #define STATUS_DEVICE_HARDWARE_ERROR       ((NTSTATUS)0xC0000483u)
 #define STATUS_NOINTERFACE                 ((NTSTATUS)0xC00002B9u)
 #define RtlZeroMemory(p, n) memset(p, 0, n)
 #define SIZEOF_ARRAY(a) (sizeof(a) / sizeof((a)[0]))
-#define KeInitializeSpinLock(l) ((void)(l))
+#define KeInitializeSpinLock(l) (*(l) = 1)          /* 1 = free, 2 = taken; 0 was never set up */
+#define KeAcquireSpinLock(l, irql) (assert(*(l) == 1), *(l) = 2, *(irql) = 0)
+#define KeReleaseSpinLock(l, irql) (assert(*(l) == 2 && (irql) == 0), *(l) = 1)
+LARGE_INTEGER KeQueryPerformanceCounter(LARGE_INTEGER *frequency);
+void KeStallExecutionProcessor(ULONG microseconds);
 #define PAGE_READONLY 2
 #define PAGE_READWRITE 4
 #define PAGE_NOCACHE 0x200
@@ -50,9 +56,10 @@ typedef enum { NonPagedPoolNx = 512 } POOL_TYPE;
 volatile UCHAR *host_map(ULONGLONG address, size_t bytes);
 ULONG host_read(volatile ULONG *address);
 void host_write(volatile ULONG *address, ULONG value);
+void host_unmap(PVOID address, size_t bytes);
 int host_codec(const UCHAR *out, ULONG out_bytes, UCHAR *in); /* 0 = no answer */
 #define MmMapIoSpaceEx(pa, bytes, protect) ((PVOID)host_map((ULONGLONG)(pa).QuadPart, bytes))
-#define MmUnmapIoSpace(va, bytes) ((void)(va))
+#define MmUnmapIoSpace(va, bytes) host_unmap(va, bytes)
 static inline PHYSICAL_ADDRESS MmGetPhysicalAddress(PVOID va) { PHYSICAL_ADDRESS pa; pa.QuadPart = va ? 0x80001000 : 0; return pa; }
 #define READ_REGISTER_ULONG(a) host_read(a)
 #define WRITE_REGISTER_ULONG(a, v) host_write(a, v)
@@ -97,6 +104,14 @@ typedef struct {
     struct { struct { PHYSICAL_ADDRESS Start; ULONG Length; } Memory; struct { int Class, Type; ULONG IdLowPart, IdHighPart; } Connection; } u;
 } CM_PARTIAL_RESOURCE_DESCRIPTOR, *PCM_PARTIAL_RESOURCE_DESCRIPTOR;
 
+/* Requests from Windows to the device */
+enum { IRP_MN_START_DEVICE, IRP_MN_REMOVE_DEVICE = 2, IRP_MN_STOP_DEVICE = 4, IRP_MN_SURPRISE_REMOVAL = 0x17, IRP_MJ_PNP = 0x1B };
+typedef struct { UCHAR MinorFunction; } IO_STACK_LOCATION;
+typedef struct IRP { IO_STACK_LOCATION Stack; } *PIRP;
+#define IoGetCurrentIrpStackLocation(irp) (&(irp)->Stack)
+typedef NTSTATUS (*PDRIVER_DISPATCH)(PDEVICE_OBJECT, PIRP);
+typedef struct DRIVER_OBJECT { PDRIVER_DISPATCH MajorFunction[IRP_MJ_PNP + 1]; } *PDRIVER_OBJECT;
+
 /* GUIDs are only numbers here */
 typedef struct { int id; } GUID;
 typedef const GUID &REFIID, &REFCLSID;
@@ -111,6 +126,10 @@ HOST_GUID(KSDATAFORMAT_SPECIFIER_WAVEFORMATEX, 12) HOST_GUID(KSDATAFORMAT_SUBTYP
 /* Descriptions of filters and pins */
 typedef union { struct { ULONG FormatSize, Flags, SampleSize, Reserved; GUID MajorFormat, SubFormat, Specifier; }; LONGLONG Alignment; } KSDATAFORMAT, KSDATARANGE, *PKSDATAFORMAT, *PKSDATARANGE;
 typedef struct { KSDATARANGE DataRange; ULONG MaximumChannels, MinimumBitsPerSample, MaximumBitsPerSample, MinimumSampleFrequency, MaximumSampleFrequency; } KSDATARANGE_AUDIO;
+typedef struct __attribute__((packed)) { USHORT wFormatTag, nChannels; ULONG nSamplesPerSec, nAvgBytesPerSec; USHORT nBlockAlign, wBitsPerSample, cbSize; } WAVEFORMATEX, *PWAVEFORMATEX;
+typedef struct __attribute__((packed)) { WAVEFORMATEX Format; union { USHORT wValidBitsPerSample; } Samples; ULONG dwChannelMask; GUID SubFormat; } WAVEFORMATEXTENSIBLE, *PWAVEFORMATEXTENSIBLE;
+typedef struct { KSDATAFORMAT DataFormat; WAVEFORMATEX WaveFormatEx; } KSDATAFORMAT_WAVEFORMATEX, *PKSDATAFORMAT_WAVEFORMATEX;
+enum { WAVE_FORMAT_PCM = 1, WAVE_FORMAT_EXTENSIBLE = 0xFFFE };
 enum KSPIN_DATAFLOW { KSPIN_DATAFLOW_IN = 1, KSPIN_DATAFLOW_OUT };
 enum KSPIN_COMMUNICATION { KSPIN_COMMUNICATION_NONE, KSPIN_COMMUNICATION_SINK };
 enum KSSTATE { KSSTATE_STOP, KSSTATE_ACQUIRE, KSSTATE_PAUSE, KSSTATE_RUN };
