@@ -197,16 +197,22 @@ HwReadEpoch (
 	}
 
 	// Latch the running RTC into the readable registers, then give it a moment.
-	i2c_send_byte (I2C_5, RTC_I2C_ADDR, RTC_UPDATE0_REG, RTC_READ_UPDATE);
+	if (!i2c_send_byte (I2C_5, RTC_I2C_ADDR, RTC_UPDATE0_REG, RTC_READ_UPDATE)) {
+		return FALSE;
+	}
 	MicroSecondDelay (16000);
 
-	Ctl   = i2c_recv_byte (I2C_5, RTC_I2C_ADDR, RTC_CONTROL_REG);
-	Sec   = i2c_recv_byte (I2C_5, RTC_I2C_ADDR, RTC_SEC_REG)   & 0x7F;
-	Min   = i2c_recv_byte (I2C_5, RTC_I2C_ADDR, RTC_MIN_REG)   & 0x7F;
-	Hour  = i2c_recv_byte (I2C_5, RTC_I2C_ADDR, RTC_HOUR_REG);
-	Day   = i2c_recv_byte (I2C_5, RTC_I2C_ADDR, RTC_DAY_REG)   & 0x1F;
-	Month = i2c_recv_byte (I2C_5, RTC_I2C_ADDR, RTC_MONTH_REG) & 0x1F;
-	Year  = i2c_recv_byte (I2C_5, RTC_I2C_ADDR, RTC_YEAR_REG)  & 0x7F;
+	// i2c_recv_byte() would hide a failed read.
+	if (!i2c_recv_buf_small (&Ctl,   1, I2C_5, RTC_I2C_ADDR, RTC_CONTROL_REG) ||
+	    !i2c_recv_buf_small (&Sec,   1, I2C_5, RTC_I2C_ADDR, RTC_SEC_REG)     ||
+	    !i2c_recv_buf_small (&Min,   1, I2C_5, RTC_I2C_ADDR, RTC_MIN_REG)     ||
+	    !i2c_recv_buf_small (&Hour,  1, I2C_5, RTC_I2C_ADDR, RTC_HOUR_REG)    ||
+	    !i2c_recv_buf_small (&Day,   1, I2C_5, RTC_I2C_ADDR, RTC_DAY_REG)     ||
+	    !i2c_recv_buf_small (&Month, 1, I2C_5, RTC_I2C_ADDR, RTC_MONTH_REG)   ||
+	    !i2c_recv_buf_small (&Year,  1, I2C_5, RTC_I2C_ADDR, RTC_YEAR_REG)) {
+		return FALSE;
+	}
+	Sec &= 0x7F; Min &= 0x7F; Day &= 0x1F; Month &= 0x1F; Year &= 0x7F;
 
 	if (!(Ctl & RTC_BIN_FORMAT)) {
 		Sec = BcdToBin (Sec); Min = BcdToBin (Min); Day = BcdToBin (Day);
@@ -244,6 +250,10 @@ HwWriteEpoch (
 	UINT8   Month, Day, Hour, Min, Sec, Weekday;
 	UINT32  OfDay;
 
+#ifdef SWITCH_SOC_T210B01
+	// Horizon keeps its time as an offset to this clock, so on Iowa it is never changed.
+	return FALSE;
+#endif
 	if (!PmicReady ()) {
 		return FALSE;
 	}
