@@ -1,0 +1,280 @@
+[1] rails test, Windows is up 16:01:15.99
+build f7c074f run6 12/31/2026 1.0.45.0
+IowaCrashLog.sys 61751ce9ef847cff
+SwitchBattery.cat 1964a407774b7ddf
+SwitchBattery.inf 47413979d6d68a18
+SwitchBattery.sys 08e930b30b0901d8
+SwitchFan.cat aaa7eeeea1fe5fd9
+SwitchFan.inf 39e053a7e9d378c1
+SwitchFan.sys 7dd4041f961149a3
+SwitchJoyConRail.cat 1ee18e06de5df081
+SwitchJoyConRail.inf 8abe24673fd50ad0
+SwitchJoyConRail.sys 0946e26952f2c8a7
+TegraGpio.cat af1be15b914159b8
+TegraGpio.inf 022ed4f4e4721545
+TegraGpio.sys aec27eed27e0eecf
+TegraI2cSpb.cat 937aeafb3235ecad
+TegraI2cSpb.inf 7139cbfdd4127326
+TegraI2cSpb.sys f2f677e204a533ac
+TegraUartSerCx.cat 148dd743771c9a9a
+TegraUartSerCx.inf 33db582fc197a38a
+TegraUartSerCx.sys 4eddc08a21d7b81e
+battery-info.exe b1bac7726b1fcbfb
+log.exe 6ed581fde7dcf2c1
+DrvLoad: Successfully loaded TegraI2cSpb.inf.
+
+DrvLoad: Successfully loaded TegraGpio.inf.
+
+DrvLoad: Successfully loaded SwitchBattery.inf.
+
+DrvLoad: Successfully loaded SwitchFan.inf.
+
+
+HKEY_LOCAL_MACHINE\HARDWARE\DEVICEMAP\IowaFan
+    RPM    REG_DWORD    0x19e6
+    StartupDuty    REG_DWORD    0x66
+    StartupSocC    REG_DWORD    0x22
+    StartupRPM    REG_DWORD    0x19e6
+    SocC    REG_DWORD    0x22
+    BoardC    REG_DWORD    0x22
+    Duty    REG_DWORD    0x66
+
+[2] Starting UART-B and C only 16:01:21.40
+DrvLoad: Successfully loaded TegraUartSerCx.inf.
+
+Microsoft PnP Utility
+
+Instance ID:                ACPI\NVDA0100\1
+Device Description:         NVIDIA Tegra210b01 APB UART Controller (SerCx2)
+Class Name:                 System
+Class GUID:                 {4d36e97d-e325-11ce-bfc1-08002be10318}
+Manufacturer Name:          SwitchV2-Iowa-WOA
+Status:                     Started
+Driver Name:                oem4.inf
+
+Microsoft PnP Utility
+
+Instance ID:                ACPI\NVDA0100\2
+Device Description:         NVIDIA Tegra210b01 APB UART Controller (SerCx2)
+Class Name:                 System
+Class GUID:                 {4d36e97d-e325-11ce-bfc1-08002be10318}
+Manufacturer Name:          SwitchV2-Iowa-WOA
+Status:                     Started
+Driver Name:                oem4.inf
+
+Power before the rails 16:01:22.40
+battery: design 17267 mWh, full 16731 mWh, 130 cycles
+battery: 33.8 C
+battery: 16727 mWh, 4185 mV, 16 mW, state 1
+fan: 6630 RPM, duty 102, SoC 34 C, board 34 C
+battery: 16727 mWh, 4183 mV, 4 mW, state 1
+fan: 6645 RPM, duty 102, SoC 34 C, board 34 C
+battery: 16727 mWh, 4185 mV, 0 mW, state 1
+fan: 6645 RPM, duty 102, SoC 34 C, board 34 C
+Microsoft PnP Utility
+
+Disabling device:          ACPI\IOWA0A02\1
+Device disabled successfully.
+
+[3] Powering the left rail 16:01:28.64
+DrvLoad: Successfully loaded SwitchJoyConRail.inf.
+
+Microsoft PnP Utility
+
+Instance ID:                ACPI\IOWA0A02\1
+Device Description:         Nintendo Switch V2 Right Joy-Con Rail (UART-B NWCP)
+Class Name:                 HIDClass
+Class GUID:                 {745a17a0-74d3-11d0-b6fe-00a0c90f57da}
+Manufacturer Name:          SwitchV2-Iowa-WOA
+Status:                     Disabled
+Driver Name:                oem5.inf
+
+battery: design 17267 mWh, full 16731 mWh, 130 cycles
+battery: 33.8 C
+battery: 16727 mWh, 4183 mV, -4 mW, state 1
+fan: 6658 RPM, duty 102, SoC 33 C, board 34 C
+battery: 16727 mWh, 4183 mV, 4 mW, state 1
+fan: 6660 RPM, duty 102, SoC 33 C, board 34 C
+battery: 16727 mWh, 4185 mV, -20 mW, state 1
+fan: 6658 RPM, duty 102, SoC 33 C, board 34 C
+Powering the right rail 16:01:43.84
+Microsoft PnP Utility
+
+Enabling device:          ACPI\IOWA0A02\1
+Device enabled successfully.
+
+battery: design 17267 mWh, full 16731 mWh, 130 cycles
+battery: 33.7 C
+battery: 16727 mWh, 4183 mV, 0 mW, state 1
+fan: 6638 RPM, duty 102, SoC 33 C, board 34 C
+battery: 16727 mWh, 4184 mV, 0 mW, state 1
+fan: 6621 RPM, duty 102, SoC 33 C, board 34 C
+battery: 16727 mWh, 4183 mV, -4 mW, state 1
+fan: 6605 RPM, duty 102, SoC 33 C, board 34 C
+Microsoft PnP Utility
+
+Instance ID:                ACPI\IOWA0A01\0
+Device Description:         Nintendo Switch V2 Left Joy-Con Rail (UART-C NWCP)
+Class Name:                 HIDClass
+Class GUID:                 {745a17a0-74d3-11d0-b6fe-00a0c90f57da}
+Manufacturer Name:          SwitchV2-Iowa-WOA
+Status:                     Started
+Driver Name:                oem5.inf
+
+Microsoft PnP Utility
+
+Instance ID:                ACPI\IOWA0A02\1
+Device Description:         Nintendo Switch V2 Right Joy-Con Rail (UART-B NWCP)
+Class Name:                 HIDClass
+Class GUID:                 {745a17a0-74d3-11d0-b6fe-00a0c90f57da}
+Manufacturer Name:          SwitchV2-Iowa-WOA
+Status:                     Started
+Driver Name:                oem5.inf
+
+
+HKEY_LOCAL_MACHINE\HARDWARE\DEVICEMAP\IowaRails
+    LeftAttachOff    REG_DWORD    0x0
+    LeftPowerRequested    REG_DWORD    0x1
+    LeftAttachOn    REG_DWORD    0x0
+    LeftLoopStatus    REG_DWORD    0x0
+    LeftLoopBytes    REG_DWORD    0x30
+    LeftLoopSame    REG_DWORD    0x2
+    LeftLoopErrors    REG_DWORD    0x0
+    LeftAttempts    REG_DWORD    0x1
+    LeftSide    REG_DWORD    0x1
+    LeftBatteryRaw    REG_DWORD    0x9
+    LeftReports    REG_DWORD    0x2a0
+    LeftStep    REG_DWORD    0x9200
+    LeftOperation    REG_DWORD    0x6
+    LeftStatus    REG_DWORD    0x102
+    LeftBaud    REG_DWORD    0x2dc6c0
+    LeftRxBytes    REG_DWORD    0x6bd5
+    LeftRejected    REG_DWORD    0x4
+    LeftLineErrors    REG_DWORD    0x0
+    LeftModem    REG_DWORD    0x50
+    LeftPollMs    REG_DWORD    0xe961
+    RightAttachOff    REG_DWORD    0x0
+    RightPowerRequested    REG_DWORD    0x1
+    RightAttachOn    REG_DWORD    0x0
+    RightLoopStatus    REG_DWORD    0x0
+    RightLoopBytes    REG_DWORD    0x30
+    RightLoopSame    REG_DWORD    0x2
+    RightLoopErrors    REG_DWORD    0x0
+    RightAttempts    REG_DWORD    0x1
+    RightSide    REG_DWORD    0x2
+    RightBatteryRaw    REG_DWORD    0x9
+    RightReports    REG_DWORD    0x160
+    RightStep    REG_DWORD    0x9200
+    RightOperation    REG_DWORD    0x6
+    RightStatus    REG_DWORD    0x102
+    RightBaud    REG_DWORD    0x2dc6c0
+    RightRxBytes    REG_DWORD    0x1697
+    RightRejected    REG_DWORD    0x1
+    RightLineErrors    REG_DWORD    0x0
+    RightModem    REG_DWORD    0x50
+    RightPollMs    REG_DWORD    0xea30
+
+
+HKEY_LOCAL_MACHINE\HARDWARE\DEVICEMAP\IowaRails
+    LeftAttachOff    REG_DWORD    0x0
+    LeftPowerRequested    REG_DWORD    0x1
+    LeftAttachOn    REG_DWORD    0x0
+    LeftLoopStatus    REG_DWORD    0x0
+    LeftLoopBytes    REG_DWORD    0x30
+    LeftLoopSame    REG_DWORD    0x2
+    LeftLoopErrors    REG_DWORD    0x0
+    LeftAttempts    REG_DWORD    0x1
+    LeftSide    REG_DWORD    0x1
+    LeftBatteryRaw    REG_DWORD    0x9
+    LeftReports    REG_DWORD    0x3e0
+    LeftStep    REG_DWORD    0x9200
+    LeftOperation    REG_DWORD    0x6
+    LeftStatus    REG_DWORD    0x102
+    LeftBaud    REG_DWORD    0x2dc6c0
+    LeftRxBytes    REG_DWORD    0xbe8b
+    LeftRejected    REG_DWORD    0xf
+    LeftLineErrors    REG_DWORD    0x0
+    LeftModem    REG_DWORD    0x50
+    LeftPollMs    REG_DWORD    0x12015
+    RightAttachOff    REG_DWORD    0x0
+    RightPowerRequested    REG_DWORD    0x1
+    RightAttachOn    REG_DWORD    0x0
+    RightLoopStatus    REG_DWORD    0x0
+    RightLoopBytes    REG_DWORD    0x30
+    RightLoopSame    REG_DWORD    0x2
+    RightLoopErrors    REG_DWORD    0x0
+    RightAttempts    REG_DWORD    0x1
+    RightSide    REG_DWORD    0x2
+    RightBatteryRaw    REG_DWORD    0x9
+    RightReports    REG_DWORD    0x2a0
+    RightStep    REG_DWORD    0x9200
+    RightOperation    REG_DWORD    0x6
+    RightStatus    REG_DWORD    0x102
+    RightBaud    REG_DWORD    0x2dc6c0
+    RightRxBytes    REG_DWORD    0x9e65
+    RightRejected    REG_DWORD    0x5
+    RightLineErrors    REG_DWORD    0x0
+    RightModem    REG_DWORD    0x50
+    RightPollMs    REG_DWORD    0x14326
+
+
+HKEY_LOCAL_MACHINE\HARDWARE\DEVICEMAP\IowaFan
+    RPM    REG_DWORD    0x19c8
+    StartupDuty    REG_DWORD    0x66
+    StartupSocC    REG_DWORD    0x22
+    StartupRPM    REG_DWORD    0x19e6
+    SocC    REG_DWORD    0x21
+    BoardC    REG_DWORD    0x22
+    Duty    REG_DWORD    0x66
+
+Microsoft PnP Utility
+
+Published Name:     oem2.inf
+Original Name:      switchbattery.inf
+Provider Name:      SwitchV2-Iowa-WOA
+Class Name:         Battery
+Class GUID:         {72631e54-78a4-11d0-bcf7-00aa00b7b32a}
+Driver Version:     12/31/2026 1.0.45.0
+Signer Name:        Unknown
+
+Published Name:     oem3.inf
+Original Name:      switchfan.inf
+Provider Name:      SwitchV2-Iowa-WOA
+Class Name:         System
+Class GUID:         {4d36e97d-e325-11ce-bfc1-08002be10318}
+Driver Version:     12/31/2026 1.0.45.0
+Signer Name:        Unknown
+
+Published Name:     oem5.inf
+Original Name:      switchjoyconrail.inf
+Provider Name:      SwitchV2-Iowa-WOA
+Class Name:         HIDClass
+Class GUID:         {745a17a0-74d3-11d0-b6fe-00a0c90f57da}
+Driver Version:     12/31/2026 1.0.45.0
+Signer Name:        Unknown
+
+Published Name:     oem1.inf
+Original Name:      tegragpio.inf
+Provider Name:      SwitchV2-Iowa-WOA
+Class Name:         System
+Class GUID:         {4d36e97d-e325-11ce-bfc1-08002be10318}
+Driver Version:     12/31/2026 1.0.45.0
+Signer Name:        Unknown
+
+Published Name:     oem0.inf
+Original Name:      tegrai2cspb.inf
+Provider Name:      SwitchV2-Iowa-WOA
+Class Name:         System
+Class GUID:         {4d36e97d-e325-11ce-bfc1-08002be10318}
+Driver Version:     12/31/2026 1.0.45.0
+Signer Name:        Unknown
+
+Published Name:     oem4.inf
+Original Name:      tegrauartsercx.inf
+Provider Name:      SwitchV2-Iowa-WOA
+Class Name:         System
+Class GUID:         {4d36e97d-e325-11ce-bfc1-08002be10318}
+Driver Version:     12/31/2026 1.0.45.0
+Signer Name:        Unknown
+
+[5] done, still running 16:02:12.62

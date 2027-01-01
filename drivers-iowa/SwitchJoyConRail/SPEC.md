@@ -129,7 +129,7 @@ The test build writes these values for each side (`Left...`, `Right...`), and `c
 | `Attempts`, `Step`, `Status`, `Baud` | How far the connection got. `Step` is the command and subcommand |
 | `Operation` | What `Status` belongs to: 1 timeouts, 2 speed, 3 wake bytes, 4 emptying the buffer, 5 sending, 6 reading, 7 flow control |
 
-After three failed connections at 3 Mbaud the test build stays at 1 Mbaud, to compare. `check_log.py` counts a connection at 1 Mbaud as failed even if reports arrive.
+After three failed connections at 3 Mbaud the test build stays at 1 Mbaud, to compare. `check_log.py` counts a connection at 1 Mbaud as failed even if reports arrive. It also wants at least 50 reports per second and side between the two readings, which the driver of run 6 (27) does not reach, and the same after audio was loaded.
 
 ### Working wired Joy-Cons elsewhere
 

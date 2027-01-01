@@ -5,7 +5,8 @@ The first step in the log names the test: "battery test", "regression test" (bat
 "temperature test". Prints one line per check. Exit code: 0 all passed, 1 something failed.
 
 --self-check uses testdata/: logs from the console (b5fc6a2 of 2026-12-29 and f1ee144 of 2026-12-28), without most firmware lines and with
-the numbers in the VHF device names set to 0.
+the numbers in the VHF device names set to 0; the steps of run 6 (f7c074f) without its binary records, and the audio step of run 4 (0c7209d),
+both of 2026-12-31. No real log has a passing combined run yet: that one is put together from these two.
 """
 import contextlib, io, pathlib, re, struct, sys
 
@@ -171,12 +172,15 @@ def judge(log, version=None):
             checks.append((step, f"{step}: Success" in log))
         if not both:
             checks.append(("Wi-Fi endpoint visible", r"ACPI\SWOA0D01\0" in log))
+        ours = [entry for entry in log.split("\n\n") if re.search(r"^Device Instance ID: +ACPI\\IOWA0C01\\0$", entry, re.M)]
         for end in ("WaveSpeaker", "TopologySpeaker"):  # both halves of the way to the speaker; real logs of 2026 have only the first
-            checks.append((f"audio interface {end}", bool(re.search(rf"^Reference String: +{end}\n(?:.+\n)*?Interface Status: +Enabled", log, re.M))))
+            checks.append((f"audio interface {end}", any(
+                re.search(rf"^Reference String: +{end}\n(?:.+\n)*Interface Status: +Enabled$", entry, re.M) for entry in ours)))
         checks.append(("silent audio driver started", bool(re.search(
             r"Instance ID: +ACPI\\IOWA0C01\\0\n(?:.+\n)*?Status: +Started", log))))
     if name == "rails":
         rails, _, later = log.partition("\n[4] The Joy-Con result")  # audio must not change this result
+        run7 = re.search(r"^build \S+ run7 ", log, re.M)
         show_rails(rails)
         checks.append(("the 5 V was not switched off early", "POWER CHECK FAILED" not in log))
         for side in ("Left", "Right"):
@@ -185,14 +189,21 @@ def judge(log, version=None):
             if any(map(readings, RAIL_DETAILS)):  # what they mean: drivers-iowa/SwitchJoyConRail/SPEC.md
                 print(f"      {side}:", ", ".join(f"{f} {readings(f)[-1]:#x}" if readings(f) else f"{f} -" for f in RAIL_DETAILS))
             counts, battery_raw = readings("Reports"), readings("BatteryRaw")
-            if counts and readings("Baud"):  # at 1 Mbaud only the test build works, to compare
-                checks.append((f"{side} connected at 3 Mbaud ({readings('Baud')[-1]})", readings("Baud")[-1] == 3000000))
+            after = readings("Reports", later)
+            if counts:  # at 1 Mbaud only the test build works, to compare
+                bauds = readings("Baud", log)
+                checks.append((f"{side} stays at 3 Mbaud {bauds}", len(bauds) == len(counts + after) and set(bauds) == {3000000}))
             checks.append((f"{side} reports {counts or 'missing or unresponsive'}", len(counts) == 2 and 0 < counts[0] < counts[1]))
             checks.append((f"{side} raw battery {battery_raw}", len(battery_raw) == 2 and max(battery_raw) <= 15))
+            # The script waits 12 s between the readings and 5 s after audio. The driver counts in steps of 32, so up to 31 can be missing.
+            # The driver of run 6 managed only 27 a second. Run 7 measures the rate itself.
+            if len(counts) == 2 and not run7:
+                rate = (counts[1] - counts[0]) / 12
+                checks.append((f"{side} sends at least 50 reports per second ({rate:.0f})", rate >= 50))
             if both:
-                after = readings("Reports", later)
-                checks.append((f"{side} still reports after audio was loaded {after}", bool(counts and after) and after[-1] > counts[-1]))
-        if re.search(r"^build \S+ run7 ", log, re.M):
+                checks.append((f"{side} reports as fast after audio was loaded {after}",
+                               len(counts) == 2 and len(after) == 1 and after[0] - counts[1] >= 5 * 50))
+        if run7:
             checks += [*buttons(log), *new_pins(log)]
         elif both:
             checks += new_pins(log)
@@ -218,7 +229,7 @@ def judge(log, version=None):
 
 def self_check():
     data = pathlib.Path(__file__).parent / "testdata"
-    good, heat = ((data / f"{name}.txt").read_text() for name in ("regression", "temperature"))
+    good, heat, joycon, audio = ((data / f"{name}.txt").read_text() for name in ("regression", "temperature", "joycon", "audio"))
 
     def failed(log, version=None):
         return [name for name, ok in judge(log, version) if not ok]
@@ -249,32 +260,56 @@ def self_check():
     assert not failed(silent) and failed(silent.replace("Started", "Problem")) and failed(silent.replace("Success", "Error"))
     assert failed(silent.replace("StartupRPM", "Missing"))
     assert failed(silent.replace("TopologySpeaker", "Other")) == ["audio interface TopologySpeaker"]
-    rails = readings + "[1] rails test\n[4] done\n" + "".join(
-        f"    {side}Reports    REG_DWORD    0x{count}\n    {side}BatteryRaw    REG_DWORD    0x8\n"
-        for count in ("20", "60") for side in ("Left", "Right"))
-    assert not failed(rails) and failed(rails.replace("Left", "Right")) and failed(rails.replace("0x60", "0x20"))
-    baud = rails + "".join(f"    {side}Baud    REG_DWORD    0x2dc6c0\n" for side in ("Left", "Right"))
-    assert not failed(baud)
-    assert failed(baud.replace("LeftBaud    REG_DWORD    0x2dc6c0", "LeftBaud    REG_DWORD    0xf4240")) == ["Left connected at 3 Mbaud (1000000)"]
+    assert failed(joycon) == [f"{side} sends at least 50 reports per second (27)" for side in ("Left", "Right")]  # the driver of that day
+    count = {("Left", 1): "0x2a0", ("Left", 2): "0x5a0", ("Left", 3): "0x6e0", ("Right", 1): "0x160", ("Right", 2): "0x460", ("Right", 3): "0x5a0"}
+    def reports(side, reading):
+        return f"{side}Reports    REG_DWORD    {count[side, reading]}\n"
+    rails = change(change(joycon, "LeftReports    REG_DWORD    0x3e0\n", reports("Left", 2)), "RightReports    REG_DWORD    0x2a0\n", reports("Right", 2))
+    assert not failed(rails) and failed(rails.replace("Left", "Right"))
+    assert failed(change(rails, "LeftBaud    REG_DWORD    0x2dc6c0", "LeftBaud    REG_DWORD    0xf4240")) == ["Left stays at 3 Mbaud [1000000, 1000000]"]
+    assert failed(change(rails, reports("Left", 2), reports("Left", 1))) == [
+        "Left reports [672, 672]", "Left sends at least 50 reports per second (0)"]
     # The records of the driver. Bit 23 is the clock of the left port, bit 7 the right one.
     registers = "".join(struct.pack("<I", 1 << 23 if key == "clock on" else 0).hex() for key, _ in RAIL_REGISTERS)
     recorded = f"    LeftPowerOn    REG_BINARY    {registers}\n    RightPowerOn    REG_BINARY    {registers}\n"
     assert [rail_registers(recorded, f"{side}PowerOn", right)["clock on"] for right, side in enumerate(("Left", "Right"))] == [1, 0]
     assert rail_registers(recorded[:-3] + "\n", "RightPowerOn", 1) == {} == rail_registers("", "RightPowerOn", 1)
     # In run 4 neither half may hide the other one.
-    more = "".join(f"    {side}Reports    REG_DWORD    0x80\n" for side in ("Left", "Right"))
     pins = [struct.pack("<8I", *values).hex() for values in ((0x20, 0, 4, 0x50, 0xFF, 0x40, 0x40, 0x40), (0x54, 0x54, 4, 0x50, 0x58, 0x40, 0, 0x40))]
     with_pins = "".join(f"    {side}PowerOn    REG_BINARY    {registers}{pins[i]}\n" for i, side in enumerate(("Left", "Right")))
-    run4 = "build abc run4 \n" + rails.replace("[4] done\n", "") + with_pins + "[4] The Joy-Con result is complete\n" + more + silent[silent.index("Wi-Fi for"):].replace(
-        "[1] silent test\n", "").replace("[2]", "[5]")
+    wave = audio[audio.index("Interface Path"):]
+    third = "HKEY_LOCAL_MACHINE\\HARDWARE\\DEVICEMAP\\IowaRails\n" + "".join(
+        f"    {reports(side, 3)}    {side}Baud    REG_DWORD    0x2dc6c0\n" for side in ("Left", "Right")) + "\n"
+    fan = rails.rindex("HKEY_LOCAL_MACHINE\\HARDWARE\\DEVICEMAP\\IowaFan")
+    run4 = silent[silent.index("Wi-Fi for"):silent.index("[1]")] + (rails[:fan] + with_pins + "\n" + audio + wave.replace(
+        "WaveSpeaker", "TopologySpeaker") + third + rails[fan:]).replace(" run6 ", " run4 ")
     assert not failed(run4), failed(run4)
-    assert failed(run4.replace(registers + pins[1], registers)) == ["Bluetooth and headphone pins were read"]
-    assert failed(run4.replace("TopologySpeaker", "Other")) == ["audio interface TopologySpeaker"]
-    assert failed(run4.replace("Started", "Problem")) == ["silent audio driver started"]
-    assert all("Left" in name for name in failed(run4.replace("LeftReports", "Missing"))) and failed(run4.replace("LeftReports", "Missing"))
-    assert failed(run4.replace("0x80", "0x60")) == [f"{side} still reports after audio was loaded [96]" for side in ("Left", "Right")]
+    slow = "Left reports as fast after audio was loaded"
+    for log, want in [
+        (change(run4, registers + pins[1], registers), ["Bluetooth and headphone pins were read"]),
+        (change(run4, "TopologySpeaker", "Other"), ["audio interface TopologySpeaker"]),
+        (change(run4, wave, ""), ["audio interface WaveSpeaker"]),
+        (change(run4, "Enabled\n", "Disabled\n"), ["audio interface WaveSpeaker", "audio interface TopologySpeaker"]),
+        (change(run4, "Device Instance ID:     ACPI\\IOWA0C01\\0", "Device Instance ID:     USB\\OTHER\\0", 1), ["audio interface WaveSpeaker"]),
+        (change(run4, audio, re.sub(r"Status:( +)Started", r"Status:\1Problem\nProblem Code:\1 10 (0xA)", audio)), ["silent audio driver started"]),
+        (change(run4, "Successfully loaded SwitchAudio", "Unable to load SwitchAudio"), ["no driver was refused"]),
+        (change(run4, "Iowa silent audio: Success", "Iowa silent audio: Device Error"), ["Iowa silent audio"]),
+        (change(run4, reports("Left", 3), reports("Left", 2)), [f"{slow} [1440]"]),  # stopped
+        (change(run4, reports("Left", 3), reports("Left", 1)), [f"{slow} [672]"]),  # started again from 0
+        (change(run4, reports("Left", 3), "LeftReports    REG_DWORD    0x620\n"), [f"{slow} [1568]"]),  # 128 in at least 5 s
+        (change(run4, third, third.replace("LeftBaud    REG_DWORD    0x2dc6c0", "LeftBaud    REG_DWORD    0xf4240")),
+         ["Left stays at 3 Mbaud [3000000, 3000000, 1000000]"]),
+    ]:
+        assert failed(log) == want, (want, failed(log))
+    lines = run4.splitlines(True)
+    for end in range(len(lines)):  # the log is cut off when the console restarts early
+        assert failed("".join(lines[:end])), end
+    for i, line in enumerate(lines):
+        if re.search(r"(Reports|BatteryRaw|Baud|SocC|Duty) |: Success$|(Reference String|Device Instance ID|Interface Status): ", line):
+            assert failed("".join(lines[:i] + lines[i + 1:])), ("missing", line)
+            assert ": " in line or failed("".join(lines[:i] + [line] + lines[i:])), ("twice", line)
     asked = re.findall(r'\("(\w+)", "([^"]+)"', (data.parent / "buttons.h").read_text())
-    pressed = "build abc run7 \n" + rails + with_pins + "".join(
+    pressed = rails.replace(" run6 ", " run7 ") + with_pins + "".join(
         f"button {side}, {what}: driver yes, gamepad {2 if side == 'Left' else 1}, seen 0200, stick 0 0, after 1.0 s\n" for side, what in asked
     ) + "rate Left: 61 reports per second\nrate Right: 60 reports per second\n"
     assert len(asked) == 22 and not failed(pressed), failed(pressed)

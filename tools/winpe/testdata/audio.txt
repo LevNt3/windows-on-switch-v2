@@ -1,0 +1,22 @@
+[4] The Joy-Con result is complete, loading silent audio 16:01:25.64
+DrvLoad: Successfully loaded SwitchAudio.inf.
+
+Microsoft PnP Utility
+
+Instance ID:                ACPI\IOWA0C01\0
+Device Description:         Nintendo Switch V2 ALC5639 Audio (WaveRT)
+Class Name:                 MEDIA
+Class GUID:                 {4d36e96c-e325-11ce-bfc1-08002be10318}
+Manufacturer Name:          SwitchV2-Iowa-WOA
+Status:                     Started
+Driver Name:                oem5.inf
+
+Microsoft PnP Utility
+
+Interface Path:         \\?\ACPI#IOWA0C01#0#{6994ad04-93ef-11d0-a3cc-00a0c9223196}\WaveSpeaker
+Interface Description:  Nintendo Switch V2 ALC5639 Audio (WaveRT)
+Interface Class GUID:   {6994ad04-93ef-11d0-a3cc-00a0c9223196}
+Reference String:       WaveSpeaker
+Device Instance ID:     ACPI\IOWA0C01\0
+Interface Status:       Enabled
+
