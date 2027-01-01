@@ -21,7 +21,8 @@ static ULONG pages[4][0x2000 / 4];
 static int mapped[4];
 #define DMA(name) pages[3][ADMA_##name / 4]
 static int dma_runs() { return (DMA(GLOBAL_CMD) & DMA(CH0_CMD) & 1) && ((DMA(CH0_CTRL) & ADMA_CTRL_PAUSE) == 0 || deaf); }
-static void pass(LONGLONG ticks) { now += ticks; if (dma_runs()) played += ticks * speed / 1000; }
+static int stall, enables, resumed; // the DMA hangs: 1 = in all of the first stream, 2 = in the first stream after its pause
+static void pass(LONGLONG ticks) { now += ticks; if (dma_runs() && !(enables == 1 && (stall == 1 || (stall == 2 && resumed)))) played += ticks * speed / 1000; }
 LARGE_INTEGER KeQueryPerformanceCounter(LARGE_INTEGER *frequency) {
     LARGE_INTEGER t; t.QuadPart = now;
     if (frequency) frequency->QuadPart = 19200000;
@@ -48,7 +49,8 @@ ULONG host_read(volatile ULONG *a) {
 }
 void host_write(volatile ULONG *a, ULONG v) {
     assert(page_of(a) == 3 && mapped[3] > 0 && gSwAudHw.Lock == 2);
-    if (a == &DMA(CH0_CMD) && v) played = 0;
+    if (a == &DMA(CH0_CMD) && v) played = 0, enables++, resumed = 0;
+    if (a == &DMA(CH0_CTRL) && DMA(CH0_CMD) && !(v & ADMA_CTRL_PAUSE)) resumed = 1;
     if (dma_runs()) assert(a == &DMA(CH0_CMD) || a == &DMA(CH0_CTRL)); // the rest may not change under a running DMA
     *a = v;
 }
@@ -476,7 +478,10 @@ static BOOL DeviceIoControl(HANDLE h, ULONG code, void *in, ULONG, void *out, UL
 #undef buffer
 
 static int play(int fail, int dma_speed) {
-    said[0] = 0; call = 0; call_fails = fail; speed = dma_speed;
+    said[0] = 0; call = 0; call_fails = fail; speed = dma_speed; enables = 0;
+#ifdef IOWA_AUDIO_TEST
+    gSwAudStops = 0;
+#endif
     assert(begin(0) == STATUS_SUCCESS);
     int status = play_main();
     const char *show = getenv("SHOW"); // 1000: tools/winpe/testdata/silence.txt, 0: silence-stuck.txt
@@ -488,16 +493,17 @@ static int play(int fail, int dma_speed) {
     return status;
 }
 #ifdef IOWA_AUDIO_TEST
-static ULONG counted() { for (auto &r : records) if (r.name && !wcscmp16(r.name, L"DmaPeriods")) return r.value & 0xFFFF; return ~0u; }
+static ULONG counted(PCWSTR name = L"DmaPeriods") { for (auto &r : records) if (r.name && !wcscmp16(r.name, name)) return r.value & 0xFFFF; return ~0u; }
+static bool near(ULONG periods, ULONG want) { return periods >= want - 7 && periods <= want + 8; } // 162 of 2368 bytes in two seconds
 #endif
 static void silence() {
     assert(play(0, 1000) == 0 && strstr(said, "audio: finished"));
     const int calls = call;
 #ifdef IOWA_AUDIO_TEST
-    assert(counted() > 155 && counted() < 170); // 162 periods of 2368 bytes in two seconds
+    assert(near(counted(), 162) && near(counted(L"Stop1Periods"), 324) && near(counted(L"Stop2Periods"), 162));
     ULONG found = 0;
     for (auto &r : records) if (r.name) {
-        if (!wcscmp16(r.name, L"Stops")) assert(r.value >= 2), found++;
+        if (!wcscmp16(r.name, L"Stops")) assert(r.value == 2), found++;
         if (!wcscmp16(r.name, L"SpeakerVolume") || !wcscmp16(r.name, L"HeadphoneVolume")) assert((r.value & 0x8080) == 0x8080), found++;
         if (!wcscmp16(r.name, L"DmaGlobal") || !wcscmp16(r.name, L"DmaCommand")) assert(r.value == 1), found++;
     }
@@ -509,8 +515,20 @@ static void silence() {
     int rate[2];
     for (int i = 1; i >= 0; i--) assert(play(0, i * 900) == 0 && sscanf(strstr(said, "run: "), "run: %d", &rate[i]) == 1);
 #ifdef IOWA_AUDIO_TEST
-    assert(counted() == 0); // and in the record of the driver
+    assert(counted() == 0 && counted(L"Stop1Periods") == 0 && counted(L"Stop2Periods") == 0); // and in the record of the driver
 #endif
+    // The first stream hangs and the last one is healthy: the lines of the first one and its own record show it, DmaPeriods does not.
+    for (stall = 1; stall <= 2; stall++) {
+        int first, resumed_rate, second;
+        assert(play(0, 1000) == 0 && sscanf(strstr(said, "first run: "), "first run: %d", &first) == 1);
+        assert(sscanf(strstr(said, "after the pause: "), "after the pause: %d", &resumed_rate) == 1);
+        assert(sscanf(strstr(said, "second stream: "), "second stream: %d", &second) == 1 && second > 191000);
+        assert(resumed_rate < 1300 && (stall == 1 ? first < 1300 : first > 191000));
+#ifdef IOWA_AUDIO_TEST
+        assert(near(counted(), 162) && near(counted(L"Stop2Periods"), 162) && (stall == 1 ? counted(L"Stop1Periods") == 0 : near(counted(L"Stop1Periods"), 162)));
+#endif
+    }
+    stall = 0;
     assert(rate[0] < 1200 && rate[1] > 171000 && rate[1] < 175000); // 1200: one period in two seconds
 }
 

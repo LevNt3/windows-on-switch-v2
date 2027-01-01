@@ -117,15 +117,17 @@ static NTSTATUS SwAudSpeaker(BOOLEAN On)
 
 #ifdef IOWA_AUDIO_TEST
 /* For the log of a test on the console: what the hardware did while the stream ran, and that the codec was muted. */
+static ULONG gSwAudStops;
 static VOID SwAudRecord(VOID)
 {
+    /* The periods of the first two streams on their own: every stop overwrites the other values. */
+    static const PCWSTR streams[] = { L"Stop1Periods", L"Stop2Periods" };
     static const struct { PCWSTR name; BOOLEAN ahub; ULONG offset; } registers[] = {
         { L"DmaGlobal", FALSE, ADMA_GLOBAL_CMD }, { L"DmaCommand", FALSE, ADMA_CH0_CMD }, { L"DmaStatus", FALSE, ADMA_CH0_STATUS },
         { L"DmaPeriods", FALSE, ADMA_CH0_XFER_STATUS }, { L"AdmaifStatus", TRUE, AHUB_ADMAIF_TX1_STATUS },
         { L"I2sStatus", TRUE, AHUB_I2S1_RX_STATUS } };
     static const struct { PCWSTR name; u8_t reg; } codec[] = {
         { L"SpeakerVolume", ALC5639_REG_SPK_VOL }, { L"HeadphoneVolume", ALC5639_REG_HP_VOL }, { L"Power", ALC5639_REG_PWR_DIG1 } };
-    static ULONG stops;
     ULONG values[SIZEOF_ARRAY(registers)] = { 0 }, value;
     HANDLE spb;
     KIRQL irql;
@@ -135,6 +137,8 @@ static VOID SwAudRecord(VOID)
     KeReleaseSpinLock(&gSwAudHw.Lock, irql);
     for (ULONG i = 0; i < SIZEOF_ARRAY(registers); ++i)
         (VOID)RtlWriteRegistryValue(RTL_REGISTRY_DEVICEMAP, L"IowaAudio", registers[i].name, REG_DWORD, &values[i], sizeof(ULONG));
+    if (gSwAudStops < SIZEOF_ARRAY(streams))
+        (VOID)RtlWriteRegistryValue(RTL_REGISTRY_DEVICEMAP, L"IowaAudio", streams[gSwAudStops], REG_DWORD, &values[3], sizeof(ULONG)); /* DmaPeriods */
     if (NT_SUCCESS(SwAudOpenSpb(&spb))) {
         for (ULONG i = 0; i < SIZEOF_ARRAY(codec); ++i) {
             u16_t word;
@@ -143,7 +147,7 @@ static VOID SwAudRecord(VOID)
         }
         ZwClose(spb);
     }
-    value = ++stops;
+    value = ++gSwAudStops;
     (VOID)RtlWriteRegistryValue(RTL_REGISTRY_DEVICEMAP, L"IowaAudio", L"Stops", REG_DWORD, &value, sizeof(value));
 }
 #endif

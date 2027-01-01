@@ -2,7 +2,8 @@
 """Judge the log.txt of a WinPE test on the console: check_log.py LOG [version.txt of the image], or --self-check.
 
 The first step in the log names the test: "battery test", "regression test" (battery and touch) or
-"temperature test". Prints one line per check. Exit code: 0 all passed, 1 something failed.
+"temperature test". Prints one line per check. Exit code: 0 all passed, 1 something failed,
+2 nothing failed, but the log cannot prove everything ("UNPROVEN", an older image recorded less).
 
 --self-check uses testdata/: logs from the console (b5fc6a2 of 2026-12-29 and f1ee144 of 2026-12-28), without most firmware lines and with
 the numbers in the VHF device names set to 0; the steps of run 6 (f7c074f) without its binary records, and the audio step of run 4 (0c7209d),
@@ -149,8 +150,17 @@ def silence(log):
         log.replace("HKEY_LOCAL_MACHINE\\HARDWARE\\DEVICEMAP\\IowaAudio\n", "[a]", 1), "a", "a").split("\n\n")[0], re.M)}
     # The positions above are partly reckoned from the clock. This is the counter of the DMA itself, 8 periods per buffer.
     size = re.findall(r"^audio: buffer of (\d+) bytes$", log, re.M)
-    counted = (record.get("DmaPeriods", 0) & 0xFFFF) * (int(size[-1]) // 8 if size else 0)
-    yield f"audio: the DMA itself counted {counted} bytes in the last stream, 384000 expected", 370000 <= counted <= 460000
+    def counted(key, stream):
+        return (record.get(key, 0) & 0xFFFF) * (int(size[stream]) // 8 if len(size) == 2 else 0)
+    last = counted("DmaPeriods", -1)
+    yield f"audio: the DMA itself counted {last} bytes in the last stream, 384000 expected", 370000 <= last <= 460000
+    if "Stop1Periods" in record or "Stop2Periods" in record:
+        for stream, name, want in (0, "first", 768000), (1, "second", 384000):  # the first one runs twice as long
+            got = counted(f"Stop{stream + 1}Periods", stream)
+            yield f"audio: the DMA's own count of the {name} stream: {got} bytes, {want} expected", want * 0.963 <= got <= want * 1.2
+        yield f"audio: two streams were recorded ({record.get('Stops')})", record.get("Stops") == 2
+    else:  # each stop overwrote DmaPeriods, so that one says nothing about the first stream
+        yield "audio: the DMA's own count of the first stream: this image did not record it", None
     print("      audio at the last stop:", ", ".join(f"{k} {v:#x}" for k, v in record.items()) or "nothing recorded")
     yield "audio: the codec was muted while it played", all(
         record.get(key, 0) & 0xFFFF8080 == 0x8080 for key in ("SpeakerVolume", "HeadphoneVolume")) and record.get("Power", 1) & 1 == 0
@@ -251,6 +261,10 @@ def judge(log, version=None):
     return checks
 
 
+def exit_code(results):
+    return 1 if any(ok is False for _, ok in results) else 2 if any(ok is None for _, ok in results) else 0
+
+
 def self_check():
     data = pathlib.Path(__file__).parent / "testdata"
     good, heat, joycon, audio = ((data / f"{name}.txt").read_text() for name in ("regression", "temperature", "joycon", "audio"))
@@ -338,6 +352,7 @@ def self_check():
     assert not failed(played), failed(played)
     first, moving = "audio, first run: ", "the position never goes back and never stands still (longest "
     counted = "audio: the DMA itself counted {} bytes in the last stream, 384000 expected"
+    alone = "audio: the DMA's own count of the {} stream: {} bytes, {} expected"
     for log, want in [
         (change(played, "first run: 191999", "first run: 1183"), [first + "1183 bytes per second, 192000 expected"]),
         (change(played, "0 backwards", "1 backwards", 1), [first + moving + "0 ms)"]),
@@ -349,14 +364,32 @@ def self_check():
         (change(played, "    Power ", "    Other "), ["audio: the codec was muted while it played"]),
         (change(played, "0x9800", "0x9801"), ["audio: the codec was muted while it played"]),
         # Only the clock moves, the DMA never does or stops on the way. Every position looks perfect.
-        (change(played, "0xabc000a2", "0xabc00000"), [counted.format(0)]),
-        (change(played, "0xabc000a2", "0xabc00051"), [counted.format(81 * 2368)]),
+        (change(played, "DmaPeriods    REG_DWORD    0xabc000a2", "DmaPeriods    REG_DWORD    0xabc00000"), [counted.format(0)]),
+        (change(played, "DmaPeriods    REG_DWORD    0xabc000a2", "DmaPeriods    REG_DWORD    0xabc00051"), [counted.format(81 * 2368)]),
         (change(played, "    DmaPeriods ", "    Other "), [counted.format(0)]),
+        # The same in one of the streams: never, or only until the pause. The other one is healthy.
+        (change(played, "0xabc00144", "0xabc00000"), [alone.format("first", 0, 768000)]),
+        (change(played, "0xabc00144", "0xabc000a2"), [alone.format("first", 162 * 2368, 768000)]),
+        (change(played, "Stop2Periods    REG_DWORD    0xabc000a2", "Stop2Periods    REG_DWORD    0xabc00000"), [alone.format("second", 0, 384000)]),
+        (change(played, "    Stop1Periods ", "    Other "), [alone.format("first", 0, 768000)]),
+        (change(played, "    Stop2Periods ", "    Other "), [alone.format("second", 0, 384000)]),
+        (change(played, "Stops    REG_DWORD    0x2", "Stops    REG_DWORD    0x3"), ["audio: two streams were recorded (3)"]),
     ]:
         assert failed(log) == want, (want, failed(log))
-    assert len(failed(change(played, sound, ""))) == 10
+    # The images before Stop1Periods: a healthy log is neither passed nor failed, whatever the first stream really did.
+    older = re.sub(r"    Stop\dPeriods .*\n", "", played)
+    unproven = "audio: the DMA's own count of the first stream: this image did not record it"
+    assert [(name, ok) for name, ok in judge(older) if not ok] == [(unproven, None)]
+    assert [exit_code(judge(log)) for log in (played, older, change(older, "0xabc000a2", "0xabc00000"), good, heat)] == [0, 2, 1, 0, 0]
+    # But a first stream that hangs shows in the lines of the program, also there. Only the last stream is healthy.
+    hangs = (data / "silence-stuck.txt").read_text()
+    hangs = hangs[:hangs.rindex("audio: buffer")] + sound[sound.rindex("audio: buffer"):]
+    for log, more in (played.replace(sound, hangs.replace("0xabc00144", "0xabc00000")), [alone.format("first", 0, 768000)]), (
+            re.sub(r"    Stop\dPeriods .*\n", "", played.replace(sound, hangs)), [unproven]):
+        assert exit_code(judge(log)) == 1 and len(failed(log)) == 4 + len(more) and set(more) < set(failed(log)), failed(log)
+    assert len(failed(change(played, sound, ""))) == 11
     stuck = failed(change(played, sound, (data / "silence-stuck.txt").read_text()))
-    assert len(stuck) == 7 and counted.format(0) in stuck, stuck  # speed and standing still in all three parts
+    assert len(stuck) == 9 and counted.format(0) in stuck, stuck  # speed and standing still in all three parts, and every count
     asked = re.findall(r'\("(\w+)", "([^"]+)"', (data.parent / "buttons.h").read_text())
     pressed = rails.replace(" run6 ", " run7 ") + with_pins + "".join(
         f"button {side}, {what}: driver yes, gamepad {2 if side == 'Left' else 1}, seen 0200, stick 0 0, after 1.0 s\n" for side, what in asked
@@ -436,5 +469,5 @@ if __name__ == "__main__":
         sys.exit(__doc__)
     results = judge(*(open(f, encoding="utf-8", errors="replace").read() for f in sys.argv[1:]))
     for name, ok in results:
-        print("ok    " if ok else "FAILED", name)
-    sys.exit(not all(ok for _, ok in results))
+        print("UNPROVEN" if ok is None else "ok    " if ok else "FAILED", name)
+    sys.exit(exit_code(results))

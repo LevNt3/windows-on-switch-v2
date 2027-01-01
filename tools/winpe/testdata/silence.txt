@@ -17,5 +17,7 @@ HKEY_LOCAL_MACHINE\HARDWARE\DEVICEMAP\IowaAudio
     SpeakerVolume    REG_DWORD    0x8080
     HeadphoneVolume    REG_DWORD    0x8080
     Power    REG_DWORD    0x9800
+    Stop1Periods    REG_DWORD    0xabc00144
+    Stop2Periods    REG_DWORD    0xabc000a2
     Stops    REG_DWORD    0x2
 
