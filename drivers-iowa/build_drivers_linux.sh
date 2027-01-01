@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Build and test-sign the ARM64 drivers on Linux with Zig (its built-in clang and lld).
 #   build_drivers_linux.sh [driver...]      default: all of them, except the test tools IowaCrashLog and IowaSensorLog,
-#                                           and two drivers of the Switch Lite: switchwifi (SwitchWireless/SPEC.md)
+#                                           and three drivers of the Switch Lite: switchwifi (SwitchWireless/SPEC.md),
+#                                           switchpwrbtn, the power button (README.md)
 #                                           and nvtsdhc, the SD card (tools/WINDOWS_INSTALL.md), also as nvtsdhcReadOnly and nvtsdhcFast
 # IOWA_WDK holds the unpacked NuGet packages (Microsoft licence, never commit them):
 #   wdk/ = Microsoft.Windows.WDK.ARM64 10.0.26100.*   sdk/ = Microsoft.Windows.SDK.CPP 10.0.26100.*
@@ -80,6 +81,10 @@ for package; do
                    "/imsvc$(dirname "$zig")/lib/include" /GR- -Wno-invalid-token-paste -Wno-ignored-attributes -Wno-unused-command-line-argument)
             libs=("$lib/wificx/1.0/wificxstub.lib" "$lib/netcx/kmdf/adapter/2.2/netadaptercxstub.lib"
                   "$lib/wlan/2.0/WificxTLVGenParse.lib" "$lib/ndis.lib" "$lib/libcntpr.lib") ;;
+        switchpwrbtn)
+            src=$hoag/drivers/SwitchPowerButton/src/$name.c inf=$hoag/drivers/SwitchPowerButton/$name.inf
+            flags=("/imsvc$(dirname "$zig")/lib/include")
+            libs=("$lib/vhfkm.lib" "$lib/libcntpr.lib") ;;
         nvtsdhc)
             src=$hoag/drivers/Tegra210Sdhc/src/nvtsdhc.c inf=$hoag/drivers/Tegra210Sdhc/nvtsdhc.inf entry=DriverEntry
             flags=(-Wno-unused-function -Wno-invalid-token-paste -Wno-ignored-attributes)

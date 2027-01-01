@@ -30,6 +30,8 @@ check driver_headers gcc gcc -std=c11 -Wall -Wextra -Werror -Idrivers-iowa -fsyn
 check usb_clocks edk2-switch-iowa/edk2/MdePkg/Include tools/test_usb_clocks.sh
 check wifi_protocol gcc bash -c "cd edk2-switch-iowa/NintendoSwitchPkg/WindowsDrivers/t214/Hoag/drivers/SwitchWifi && for t in tests/*.c; do
     gcc -std=c11 -Wall -Wextra -Werror core/*.c \$t -o $tmp/wifi_test && $tmp/wifi_test || exit 1; done"
+check power_button gcc bash -c "cd edk2-switch-iowa/NintendoSwitchPkg/WindowsDrivers/t214/Hoag/drivers/SwitchPowerButton && for t in tests/*.c; do
+    gcc -std=c11 -Wall -Wextra -Werror \$t -o $tmp/power_test && $tmp/power_test || exit 1; done"
 check rotated_blt edk2-switch-iowa/edk2/MdePkg/Include tools/test_rotated_blt.sh
 check joycon_pads edk2-switch-iowa/edk2/MdePkg/Include tools/test_joycon_pads.sh
 check media_preflight wimcapture tools/test_media_preflight.sh

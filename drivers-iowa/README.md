@@ -23,6 +23,8 @@ GPL-2.0-only Windows Driver Kit (WDK) driver scaffolds and VS 2022 / MSBuild ARM
 
 *\*The Wi-Fi radio is on PCIe, not on `SDMMC3`, so this scaffold can never drive it. The driver for it is the Switch Lite's, in the firmware tree (`./build_drivers_linux.sh switchwifi`): [plan](SwitchWireless/SPEC.md#2-wi-fi-pcie).*
 
+**Power button (`PWRB`), never run on Iowa:** `./build_drivers_linux.sh switchpwrbtn` builds the Switch Lite's driver from the firmware tree. Our firmware already describes the button (`ACPI\SWOA0601`). The driver asks the power chip 20 times per second through `TegraI2cSpb` and, with the resources our firmware gives it, only reads there. A short press turns the screen off and on again, which means Windows' light sleep, and sleep is untested with all our drivers. On the Lite this worked for short breaks; once, after about 43 minutes, the console hung and had to be switched off. So no script installs it. Holding the button still switches the console off without any driver.
+
 ## Provenance & License Hygiene
 
 The Iowa drivers use [GPL-2.0-only](LICENSE). Apply the [file-by-file import rules](../CONTRIBUTING.md#licensing) and preserve third-party notices. Check all hardware assumptions against Iowa.

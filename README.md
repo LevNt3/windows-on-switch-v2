@@ -62,7 +62,7 @@ Reported as working by their authors on real consoles, not tested here. All are 
 | **USB-C port power** switched on when an adapter is plugged in and off when it is removed. Ours sets it once per boot. | [`windows-switch`](https://github.com/DanilKhmyrov/windows-switch) `832d090`, `drivers/swbatt/swbatt.c` | OLED, with a wireless mouse receiver |
 | **Switching to headphones.** Our audio driver only knows the speaker. The topology filter of this driver is in ours since 1 January 2027, not run on the console yet. | [`steck0714`](https://github.com/steck0714/Windows-for-Switch-Drivers) `d835091`, `drivers/SwitchAudio` | Lite (speakers), OLED (speakers and headphones) |
 | **Bluetooth** driver as a reference for ours, which has never run. Needs `BCM4356A3.hcd` from the user. | `steck0714` `d835091`, `drivers/SwitchBluetooth` | Lite, OLED (mouse) |
-| **Power button and screen-off.** The volume buttons need no driver of ours: `-D SWITCH_IOWA_BUTTONS=TRUE`, never run ([details](drivers-iowa/TegraGpio/SPEC.md)). | `windows-switch` `832d090`, `drivers/swhid/swhid.c` | OLED; its screen-off for LCD models is untested |
+| **Power button and screen-off.** The Lite's driver is in our build (`switchpwrbtn`, never run on Iowa, [details](drivers-iowa/README.md)); this one is another way. The volume buttons need no driver of ours: `-D SWITCH_IOWA_BUTTONS=TRUE`, never run ([details](drivers-iowa/TegraGpio/SPEC.md)). | `windows-switch` `832d090`, `drivers/swhid/swhid.c` | OLED; its screen-off for LCD models is untested |
 
 ---
 
