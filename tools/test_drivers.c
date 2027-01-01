@@ -200,7 +200,7 @@ void TegraGpioWr(void *regs, u32_t off, u32_t v) {
 static int chip_bit(u32_t reg, u32_t pin) { return TegraGpioReadBank(chip, pin / 32, reg) >> pin % 32 & 1; }
 
 static void gpio(void) {
-    static const u8_t outputs[] = { 5, 59, 60, 83, 204, 227 }, inputs[] = { 38, 61, 62, 151, 174 };
+    static const u8_t outputs[] = { 5, 59, 60, 83, 204, 227 }, inputs[] = { 38, 61, 62, 151, 174, 190, 191 };
     static u32_t before[TEGRA_GPIO_MMIO_SIZE / 4];
     for (u32_t fill = 0; fill < 2; fill++) for (u32_t pin = 0; pin < 256; pin++) {
         u32_t bank = pin / 32, bit = 1u << pin % 32;

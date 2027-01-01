@@ -48,7 +48,7 @@
         }
 
 #endif
-#if defined(SWITCH_ACPI_SWOA_ENABLE) || defined(SWITCH_LITE_SYSTEM)
+#if defined(SWITCH_ACPI_SWOA_ENABLE) || defined(SWITCH_LITE_SYSTEM) || defined(SWITCH_IOWA_BUTTONS)
         // R368: hardware buttons for Windows (inbox HID button driver).
         // R369: R368 used PNP0C40, which no inbox INF on Windows 10 matches
         // (problem 28); hidinterrupt.inf binds ACPI0011 with this _DSD.
@@ -59,7 +59,7 @@
         Device (BTNS)
         {
             Name (_HID, "ACPI0011")    // R369: ACPI 6.0 Generic Buttons Device (hidinterrupt.inf)
-#ifdef SWITCH_LITE_SYSTEM
+#if defined(SWITCH_LITE_SYSTEM) || defined(SWITCH_IOWA_BUTTONS)
             // HDH-001 shares PX6/PX7; Hekate configures both as inputs.
             Name (_DEP, Package () { \_SB.GPI0 })
 #endif

@@ -63,7 +63,7 @@ Reported as working by their authors on real consoles, not tested here. All are 
 | **Switching to headphones.** Our audio driver only knows the speaker. The topology filter of this driver is in ours since 1 January 2027, not run on the console yet. | [`steck0714`](https://github.com/steck0714/Windows-for-Switch-Drivers) `d835091`, `drivers/SwitchAudio` | Lite (speakers), OLED (speakers and headphones) |
 | **Bluetooth** driver as a reference for ours, which has never run. Needs `BCM4356A3.hcd` from the user. | `steck0714` `d835091`, `drivers/SwitchBluetooth` | Lite, OLED (mouse) |
 | **Clock:** reads the power chip's clock without changing it, so Horizon's time stays right. | `steck0714` `d835091`, `drivers/SwitchRtc` | Lite |
-| **Volume and power buttons** | `windows-switch` `832d090`, `drivers/swhid/swhid.c` | OLED; its screen-off for LCD models is untested |
+| **Power button and screen-off.** The volume buttons need no driver of ours: `-D SWITCH_IOWA_BUTTONS=TRUE`, never run ([details](drivers-iowa/TegraGpio/SPEC.md)). | `windows-switch` `832d090`, `drivers/swhid/swhid.c` | OLED; its screen-off for LCD models is untested |
 
 ---
 

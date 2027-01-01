@@ -21,6 +21,7 @@ Everything is in the `TegraGpioPins` table in `TegraGpioHw.h`. Paths below are i
 | `PK3` | 83 | Output | Right Joy-Con 5 V | `bdk/input/joycon.c:492-494` |
 | `PS7` | 151 | Input only | Fan tachometer | `bdk/thermal/fan.c:45-48` |
 | `PV6` | 174 | Input | Headphones plugged in (low) | `UsbPowerAudit.c` R403 notes |
+| `PX6`, `PX7` | 190, 191 | Input | Volume up and down (low = pressed), only with `-D SWITCH_IOWA_BUTTONS=TRUE` | `bdk/utils/btn.c`, `SidebandButtonDxe` |
 | `PZ4` | 204 | Output | Audio codec `LDO1` | `UsbPowerAudit.c` R393 notes |
 | `PCC3` | 227 | Output | Left Joy-Con 5 V | `bdk/input/joycon.c:486-488` |
 
@@ -28,7 +29,7 @@ The R390, R393 and R403 notes come from the upstream project's work on Erista an
 
 ## 2. Pins it must never touch
 
-All 245 other pins are refused. These are the ones that matter:
+All 243 other pins are refused. These are the ones that matter:
 
 | Pin | GPIO | What it controls | Source |
 |---|---:|---|---|
@@ -48,7 +49,9 @@ All 245 other pins are refused. These are the ones that matter:
 | `PH0`-`PH2` | 56-58 | Wi-Fi radio disable, reset and wake | `WifiBtApp/WifiPexStages.h` |
 | `PBB3` | 219 | Game card chip power | `Include/Device/PinMux.h` |
 
-The touch interrupt (`PX1`) and the volume buttons (`PX6`, `PX7`) would be safe inputs, but nothing uses them through Windows yet, so they are refused too.
+The touch interrupt (`PX1`) would be a safe input, but nothing uses it through Windows yet, so it is refused too.
+
+**Volume buttons, off by default, never run on the console:** firmware built with `-D SWITCH_IOWA_BUTTONS=TRUE` describes both buttons to Windows (`BTNS`, `ACPI0011`). Windows' own `hidinterrupt.sys` reads them through this driver, so there is no driver of ours for them. The WinPE image has it too. The power button is on the power chip and is not part of this.
 
 ## 3. Rules
 

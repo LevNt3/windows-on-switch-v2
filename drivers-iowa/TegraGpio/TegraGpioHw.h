@@ -37,6 +37,8 @@ static const struct { u8_t Pin, Use; } TegraGpioPins[] = {
     {  83, GPIO_USE_OUT },                    /* PK3  right Joy-Con 5 V */
     { 151, GPIO_USE_IN  },                    /* PS7  fan tachometer */
     { 174, GPIO_USE_IN  },                    /* PV6  headphones plugged in (low) */
+    { 190, GPIO_USE_IN  },                    /* PX6  volume up (low) */
+    { 191, GPIO_USE_IN  },                    /* PX7  volume down (low) */
     { 204, GPIO_USE_OUT },                    /* PZ4  audio codec LDO1 */
     { 227, GPIO_USE_OUT },                    /* PCC3 left Joy-Con 5 V */
 };
