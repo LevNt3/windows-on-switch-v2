@@ -1,14 +1,14 @@
 {
   "drivers-iowa/SwitchAudio/Alc5639Ahub.h": {
-    "mtime": 1798717941.8303263,
-    "seen": 1798734474.3143685,
-    "ast_hash": "1fd0ab27d1db97a1e8f25adea70a0969",
+    "mtime": 1798812111.7662098,
+    "seen": 1798812858.954786,
+    "ast_hash": "9fdbeddc071e3a924fca979486d87446",
     "semantic_hash": ""
   },
   "drivers-iowa/SwitchAudio/SwitchAudio.cpp": {
-    "mtime": 1798799716.9947948,
-    "seen": 1798799927.2153282,
-    "ast_hash": "e8f2c0ffc5f0918141d28310b641f7f3",
+    "mtime": 1798812393.032094,
+    "seen": 1798812858.954796,
+    "ast_hash": "48e8d004a94cc954abfc6a2532812eac",
     "semantic_hash": ""
   },
   "drivers-iowa/SwitchBattery/Max17050Regs.h": {
@@ -126,15 +126,15 @@
     "semantic_hash": "00fb8e3f69fe8054f69f3c6e72f3bf52"
   },
   "drivers-iowa/README.md": {
-    "mtime": 1798720176.6427562,
-    "seen": 1798734474.3150733,
-    "ast_hash": "e5304a1b317f06250d81e949e06f40d9",
+    "mtime": 1798812981.8769412,
+    "seen": 1798813060.4603503,
+    "ast_hash": "96a4b92f839105396f8296270cfc0cfa",
     "semantic_hash": ""
   },
   "drivers-iowa/SwitchAudio/SPEC.md": {
-    "mtime": 1798799851.009323,
-    "seen": 1798799927.2169466,
-    "ast_hash": "77c813a4ab34f887dd2fa8ac43b411e0",
+    "mtime": 1798812456.0616302,
+    "seen": 1798812858.9556608,
+    "ast_hash": "e2a112774b40d6bf7b35b997b9f898a9",
     "semantic_hash": ""
   },
   "drivers-iowa/SwitchBattery/SPEC.md": {
@@ -144,9 +144,9 @@
     "semantic_hash": ""
   },
   "drivers-iowa/SwitchJoyConRail/SPEC.md": {
-    "mtime": 1798735628.7081313,
-    "seen": 1798735638.8967912,
-    "ast_hash": "d1e442983a96abbfe12f81c3c57c5534",
+    "mtime": 1798812004.0281882,
+    "seen": 1798812858.9556658,
+    "ast_hash": "c7b919bec8e20dbeed04e41fae245636",
     "semantic_hash": ""
   },
   "drivers-iowa/SwitchTouchFtm4/SPEC.md": {
@@ -192,9 +192,9 @@
     "semantic_hash": ""
   },
   "drivers-iowa/TegraGpio/TegraGpioHw.h": {
-    "mtime": 1798717941.8370368,
-    "seen": 1798734474.3144073,
-    "ast_hash": "bd8d3471047acba76c54a606618c3801",
+    "mtime": 1798812720.1422904,
+    "seen": 1798812858.954829,
+    "ast_hash": "be5010bbcbe363b93d27a0527ed5ea06",
     "semantic_hash": ""
   },
   "drivers-iowa/TegraI2cSpb/TegraI2cXfer.h": {
@@ -204,9 +204,9 @@
     "semantic_hash": ""
   },
   "drivers-iowa/build_drivers_linux.sh": {
-    "mtime": 1798750886.759473,
-    "seen": 1798752081.2061996,
-    "ast_hash": "4e3cdd44db51df8192aaa1840ed8de84",
+    "mtime": 1798812981.8763974,
+    "seen": 1798813060.4595175,
+    "ast_hash": "5af44913622910450ff8e99f2a207b87",
     "semantic_hash": ""
   },
   "drivers-iowa/make_cat.py": {
@@ -1122,9 +1122,9 @@
     "semantic_hash": ""
   },
   "edk2-switch-iowa/NintendoSwitchPkg/Library/Max77620RealTimeClockLib/Max77620RealTimeClockLib.c": {
-    "mtime": 1796132179.957319,
-    "seen": 1798734474.3146355,
-    "ast_hash": "ab521467e59ea5bc7a747033eb915ab6",
+    "mtime": 1798812789.7052822,
+    "seen": 1798812858.9550943,
+    "ast_hash": "1d1b836f308f1349597f65e3eade8ee7",
     "semantic_hash": ""
   },
   "edk2-switch-iowa/NintendoSwitchPkg/Library/Max7762xPmicLib/Max7762xPmicLib.c": {
@@ -2736,9 +2736,9 @@
     "semantic_hash": ""
   },
   "tools/test_all.sh": {
-    "mtime": 1798733054.4996562,
-    "seen": 1798734474.3150089,
-    "ast_hash": "ed207bc8c40e392f7b532d2783c87d3e",
+    "mtime": 1798812981.8768122,
+    "seen": 1798813060.4602537,
+    "ast_hash": "ddf9d992ba1962f412b56216d3138802",
     "semantic_hash": ""
   },
   "tools/test_battery_driver.c": {
@@ -2754,9 +2754,9 @@
     "semantic_hash": ""
   },
   "tools/test_drivers.c": {
-    "mtime": 1798724827.035479,
-    "seen": 1798734474.315013,
-    "ast_hash": "322328301b469655b6654ec6a760b62c",
+    "mtime": 1798812720.1432903,
+    "seen": 1798812858.9555783,
+    "ast_hash": "c100b276a0b35a6d67d3e57f87c90872",
     "semantic_hash": ""
   },
   "tools/test_first_boot.py": {
@@ -2844,9 +2844,9 @@
     "semantic_hash": ""
   },
   "tools/winpe/check_log.py": {
-    "mtime": 1798799885.4739063,
-    "seen": 1798799927.2168508,
-    "ast_hash": "90d85ab6aeaeab9d29a2bd2b397f5e4a",
+    "mtime": 1798812456.0621178,
+    "seen": 1798812858.9556115,
+    "ast_hash": "701ebdcbdcfd410cef2b7b4e9108027f",
     "semantic_hash": ""
   },
   "tools/winpe/console/check_kit.sh": {
@@ -2946,9 +2946,9 @@
     "semantic_hash": ""
   },
   "tools/winpe/make_regression.py": {
-    "mtime": 1798799885.576301,
-    "seen": 1798799927.216906,
-    "ast_hash": "43cd42792edb04215fb4626fd81ab2e0",
+    "mtime": 1798812429.9561923,
+    "seen": 1798812858.955639,
+    "ast_hash": "a1976194eda6e3e2fcc988ac8c05bd48",
     "semantic_hash": ""
   },
   "tools/winpe/sensor-log.h": {
@@ -2988,15 +2988,15 @@
     "semantic_hash": ""
   },
   "AGENTS.md": {
-    "mtime": 1798799745.2402215,
-    "seen": 1798799927.2169292,
-    "ast_hash": "82f623ec35944368cc0782b0c38c9604",
+    "mtime": 1798812852.4028418,
+    "seen": 1798812858.9556522,
+    "ast_hash": "6ae889b4e55bb169eca74fef0772c374",
     "semantic_hash": ""
   },
   "CLAUDE.md": {
-    "mtime": 1798799745.2402215,
-    "seen": 1798799927.216932,
-    "ast_hash": "82f623ec35944368cc0782b0c38c9604",
+    "mtime": 1798812852.4028418,
+    "seen": 1798812858.9556537,
+    "ast_hash": "6ae889b4e55bb169eca74fef0772c374",
     "semantic_hash": ""
   },
   "CONTRIBUTING.md": {
@@ -3006,15 +3006,15 @@
     "semantic_hash": ""
   },
   "NOTICE.md": {
-    "mtime": 1798799745.238867,
-    "seen": 1798799927.2169378,
-    "ast_hash": "23e217446268b577b31b157576223288",
+    "mtime": 1798812251.6602492,
+    "seen": 1798812858.9556565,
+    "ast_hash": "8357a93c1bb71e25be95129ee1dfc0b3",
     "semantic_hash": ""
   },
   "README.md": {
-    "mtime": 1798799745.2392075,
-    "seen": 1798799927.2169404,
-    "ast_hash": "23462ef45518ea056435f1bfc68a93a1",
+    "mtime": 1798812981.8772871,
+    "seen": 1798813060.4603481,
+    "ast_hash": "ae52914ea6ff0e549a1d7a62c8abe8d7",
     "semantic_hash": ""
   },
   "drivers-iowa/SwitchFan/SPEC.md": {
@@ -3024,9 +3024,9 @@
     "semantic_hash": ""
   },
   "drivers-iowa/TegraGpio/SPEC.md": {
-    "mtime": 1798799290.8042068,
-    "seen": 1798799927.2169654,
-    "ast_hash": "ace6e9763617701cf2e2439cf6d3eba5",
+    "mtime": 1798812720.141791,
+    "seen": 1798812858.9556706,
+    "ast_hash": "c25903b774c6fd3e1e8459b5371636d1",
     "semantic_hash": ""
   },
   "edk2-switch-iowa/NintendoSwitchPkg/CHANGES-usually-2026-11-13.md": {
@@ -3312,9 +3312,9 @@
     "semantic_hash": ""
   },
   "tools/winpe/console/NEXT_SESSION.md": {
-    "mtime": 1798799885.47442,
-    "seen": 1798799927.2171314,
-    "ast_hash": "b810917f674b287a74017bbbb9e88477",
+    "mtime": 1798812456.061109,
+    "seen": 1798812858.9557507,
+    "ast_hash": "63b0f361ea8ddeb93b08af9923e3a5ca",
     "semantic_hash": ""
   },
   "tools/winpe/console/README.md": {
@@ -3408,9 +3408,9 @@
     "semantic_hash": ""
   },
   "tools/host-portcls/portcls.h": {
-    "mtime": 1798799688.4890907,
-    "seen": 1798799927.2167082,
-    "ast_hash": "68e0f8f228e81c3c05e496fb7d6ff50c",
+    "mtime": 1798812393.033292,
+    "seen": 1798812858.9555302,
+    "ast_hash": "f8fb5199f302b042d7317670935ee231",
     "semantic_hash": ""
   },
   "tools/host-portcls/reshub.h": {
@@ -3432,9 +3432,39 @@
     "semantic_hash": ""
   },
   "tools/test_audio_driver.c": {
-    "mtime": 1798799699.2853577,
-    "seen": 1798799927.2167776,
-    "ast_hash": "5ed58252d4e955ed57d7ef41f92482cf",
+    "mtime": 1798812456.0625255,
+    "seen": 1798812858.955572,
+    "ast_hash": "f7392b7d92bccb3095ef669cf81f5cb6",
+    "semantic_hash": ""
+  },
+  "tools/test_rtc.c": {
+    "mtime": 1798812794.4310062,
+    "seen": 1798812858.9555905,
+    "ast_hash": "580f11ed8b9b3ea6aec5e525d5214d4a",
+    "semantic_hash": ""
+  },
+  "tools/winpe/play-silence.c": {
+    "mtime": 1798812393.0329604,
+    "seen": 1798812858.9556406,
+    "ast_hash": "cc33a3486efc511ef13f31a2ced05740",
+    "semantic_hash": ""
+  },
+  "tools/winpe/testdata/audio.txt": {
+    "mtime": 1798811959.8961742,
+    "seen": 1798812858.9557536,
+    "ast_hash": "a6cc2d58a25bfcf6648bcaf110592848",
+    "semantic_hash": ""
+  },
+  "tools/winpe/testdata/joycon.txt": {
+    "mtime": 1798811959.8931742,
+    "seen": 1798812858.9557552,
+    "ast_hash": "1bb27e8ae1591d52132c0bad4aa424bb",
+    "semantic_hash": ""
+  },
+  "tools/winpe/testdata/silence.txt": {
+    "mtime": 1798812439.1023736,
+    "seen": 1798812858.9557588,
+    "ast_hash": "6c1c320a5cc36784a53a11e7ae5ab8b9",
     "semantic_hash": ""
   }
 }
