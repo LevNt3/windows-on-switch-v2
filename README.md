@@ -2,7 +2,7 @@
 
 Bare-metal **Windows 11 ARM64** firmware, ACPI tables, Windows drivers, and media provisioning tools for the **Nintendo Switch V2** (`HAD-001`, mainboard `HAD-CPU-10`, Switchroot codename **Iowa**, NVIDIA Tegra X1+ `T210b01` "Mariko").
 
-> **Project Status:** An Iowa test build boots ARM64 WinPE 10.0.22621.1 from a RAM disk on retail hardware, with four logical CPUs, 3787 MiB usable RAM and a 720×1280 desktop. Fan, battery, touch panel, USB host and the Wi-Fi chip's start-up work there. Both Joy-Cons send input reports to the driver; the button mapping is not tested yet. The silent audio driver starts, but no sound has been played. Windows cannot see the SD card or eMMC, and UEFI does not write to the SD card. No installed Windows has started yet.
+> **Project Status, 1 January 2027:** Windows runs on this console, but only as WinPE, the small Windows of the setup medium, from a RAM disk and for three minutes per test. **No installed Windows has started yet.** Display, touch, battery, fan and both Joy-Cons work there. Sound, Bluetooth and USB devices are untested, and Wi-Fi does not connect yet.
 
 ---
 
@@ -20,20 +20,38 @@ Bare-metal **Windows 11 ARM64** firmware, ACPI tables, Windows drivers, and medi
 
 ## Current Status
 
-| Component | State | Notes |
-|---|---|---|
-| EL3 TF-A (`bl31.bin`) & EDK2 (`bl33.bin`) | Built & statically verified | `T210b01` `MAX77620` + `MAX77812` power/reset, 4x A57 `MPIDR 0x0..0x3`, `CNTVOFF_EL2 = 0`, `UART-A` (`0x70006000`) console/DBG2 |
-| ACPI 6.x (`MADT`, `GTDT`, `FADT`, `DBG2`, `PPTT`, `DSDT`) | Compiled & disassembled (`iasl -d`) | microSD (`SDM1`) and eMMC (`SDM4`) hidden from Windows, `XHC0` Falcon safety gate, `PWRB` `_DEP { I2C5 }` |
-| Display | WinPE output confirmed | Linear framebuffer at `0xF5A00000`. GPU acceleration unverified. |
-| XUSB | Host controller running in WinPE | `UsbPrepare.efi` switches on MAX77620 LDO1, starts the PLLs and the Falcon, then BL33 unhides `XHC0`. WinPE loaded the inbox USB 3 root hub driver with no error. `UsbPrepare.efi` can also power a device that is plugged in before boot, but this has only run against simulated chips. Real devices and USB3 speed remain unverified. |
-| Drivers ([`drivers-iowa/`](drivers-iowa/)) | All 10 compile and are test-signed; 8 have run in WinPE | Rows below. `BT HCI` and `SwitchWifiNet` (unfinished, wrong bus) have not run. No driver has run in an installed Windows. |
-| Fan and temperature | Working in WinPE, 2026-12-31 | Five runs: 6,521 to 6,669 RPM at duty 102, assuming two pulses per turn. SoC 33 to 34 °C, board 34 to 35 °C. The driver then stopped the fan, as intended below 40 °C. Behaviour when hot is untested. |
-| Battery | Working in WinPE, 2026-12-31 | Six readings, 4,201 to 4,205 mV, no errors |
-| Touch | Working in WinPE | Typing with a finger worked in an earlier run. On 2026-12-31 only the start was checked. |
-| Joy-Cons on the rails | Both connect and send input reports | 2026-12-31 in WinPE, about 27 reports per second each. Buttons and sticks were not pressed, so their mapping is not tested, [details](drivers-iowa/SwitchJoyConRail/SPEC.md#unattended-winpe-run) |
-| Audio | Driver starts, sound untested | 2026-12-31: Windows started the driver and lists one audio interface, `WaveSpeaker`. Playback and a playback device are untested, and the speaker has never been switched on in Windows, [details](drivers-iowa/SwitchAudio/SPEC.md) |
-| Media Provisioning ([`tools/`](tools/)) | Ready | Offline Windows 11 23H2 ARM64 partition/BCD/SYSTEM scripts for Linux & Windows |
-| Retail Wi-Fi (PCIe) | Chip starts, no connection yet | 2026-12-31: with `-D SWITCH_WIFI_IOWA=TRUE` (off by default) the PCIe link came up, the chip identified itself as `BCM4356` rev 3, and Windows saw the device. USB still started after it. The driver needs an installed Windows: [plan](drivers-iowa/SwitchWireless/SPEC.md#2-wi-fi-pcie) |
+### Works on a real console
+
+Measured in WinPE 10.0.22621.1 on one `HAD-001`. The newest run is run 6 of 31 December 2026 ([all runs](tools/winpe/console/NEXT_SESSION.md#results-of-31-december-2026)).
+
+| Part | What was seen |
+|---|---|
+| **Start** | Hekate, our firmware and WinPE start without help. Four processor cores, 3787 MiB of RAM |
+| **Display** | 720×1280 desktop, drawn by the processor. No graphics acceleration |
+| **Joy-Cons on the rails** | **Both connect and send input reports**, about 27 per second each, until the end of the test. Nobody pressed a button, so which button is which is untested ([details](drivers-iowa/SwitchJoyConRail/SPEC.md#unattended-winpe-run)) |
+| **5 V for the Joy-Cons** | Our driver switches it on for each side. Both Joy-Cons report that they are charging. Not measured with a meter |
+| **Battery** | Voltage, charge, current and temperature are read without errors: 4,183 to 4,185 mV in run 6, steady while both Joy-Cons got power |
+| **Fan and temperature** | 6,605 to 6,660 RPM in run 6 (assuming two pulses per turn), chip 33 to 34 °C. Below 40 °C the driver stops the fan, as intended. The fan only runs with firmware built with `-D SWITCH_FAN_DUTY=102` |
+| **Touch** | Typing with a finger on the on-screen keyboard worked in December. Later runs only checked the start |
+| **USB controller** | Windows starts it with its own driver. Nothing has been plugged in yet |
+| **Protection of the SD card** | Windows cannot see the card or the internal storage, and the firmware refuses to write to the card. Read from the finished firmware file before each test; no test has tried to write |
+
+### Does not work yet, or is untested
+
+Everything here is off or hidden unless you switch it on.
+
+| Part | State |
+|---|---|
+| **Installed Windows** | Has never started. [The plan](tools/WINDOWS_INSTALL.md) needs a microSD card of its own first. The scripts for it and the SD card driver are written, but have not run on the console |
+| **Buttons and sticks** | The test for them is ready and needs a person. A newer driver, which should double the report rate, has only run in simulation |
+| **Sound** | The driver starts, but nothing has ever been played. The normal build is silent on purpose ([details](drivers-iowa/SwitchAudio/SPEC.md)) |
+| **Wi-Fi** | With `-D SWITCH_WIFI_IOWA=TRUE` the chip starts and Windows sees it. Connecting needs an installed Windows ([plan](drivers-iowa/SwitchWireless/SPEC.md#2-wi-fi-pcie)) |
+| **Bluetooth** | The driver compiles and passes its simulation. It has never run, and its pins need `-D SWITCH_IOWA_BT_PINS=TRUE` |
+| **USB devices** | The code that puts 5 V on the port has only run against simulated chips. Reading USB drives in the firmware (`-D SWITCH_USB_DRIVES=TRUE`) has only been built |
+| **Graphics acceleration, sleep, charging control** | Nothing exists for graphics. The others are untested |
+| **Heat** | The fan's behaviour and the 85 °C shutdown have never been tested on a hot console |
+
+All 10 drivers in [`drivers-iowa/`](drivers-iowa/) compile and are test-signed, and 8 of them have run in WinPE. `SwitchBtHci` and `SwitchWifiNet` (unfinished, for the wrong bus) have not.
 
 ### Worth taking from other ports next
 

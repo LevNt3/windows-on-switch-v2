@@ -57,7 +57,7 @@ The touch interrupt (`PX1`) and the volume buttons (`PX6`, `PX7`) would be safe 
 3. `PA5` cannot be switched off, because that would stop the fan. Opening it switches it on. It stays on until the restart.
 4. Opening another output keeps the level that is already in its output register. Closing any pin leaves it as it is.
 5. At the start the driver turns off all GPIO interrupts that the firmware left on, for every pin. This does not change any pin's direction or level.
-6. Pull resistors are not changed. UEFI sets the pads (`Include/Device/PinMux.h`), but only those above the comment that covers the second half of that table. The fixes of 27 December 2026 for `PCC3`, `PV6` and `PE6` were made inside it and never had an effect. `PCC3` and `PK3` are now above it, driven and low, which needs a new `bl33.bin`. `PE6` read `0x50` on the console, a correct input. `PV6` and the Bluetooth pins are now above it too, see [below](#pads-that-uefi-sets).
+6. Pull resistors are not changed. UEFI sets the pads (`Include/Device/PinMux.h`), but only those above the comment that covers the second half of that table. The fixes of 27 December 2026 for `PCC3`, `PV6` and `PE6` were made inside it and never had an effect. `PCC3` and `PK3` are now above it, driven and low, which needs a new `bl33.bin`. `PE6` read `0x50` on the console, a correct input. `PV6` and the Bluetooth pins are switched on only with `-D SWITCH_IOWA_BT_PINS=TRUE`, see [below](#pads-that-uefi-sets).
 
 ## 4. Side effects of having a GPIO driver
 
@@ -67,7 +67,9 @@ The touch interrupt (`PX1`) and the volume buttons (`PX6`, `PX7`) would be safe 
 
 ## Pads that UEFI sets
 
-`Include/Device/PinMux.h`. The Bluetooth and headphone pads are set like Switchroot's Linux for this model (`switch-l4t-platform-t210-nx` `cf785c4`, `tegra210b01-modin-{pinmux,gpio}.dtsi`). Hekate never uses these pins; its general UART settings agree. `tools/test_joycon_pads.sh` runs the real pin code and compares the result. **Not on the console yet.**
+**Off by default, never run on the console:** the firmware sets the pads in this table only when it is built with `-D SWITCH_IOWA_BT_PINS=TRUE`. `SwitchBtHci` needs that, and so does reading the headphone jack.
+
+`Include/Device/PinMux.h`. The Bluetooth and headphone pads are set like Switchroot's Linux for this model (`switch-l4t-platform-t210-nx` `cf785c4`, `tegra210b01-modin-{pinmux,gpio}.dtsi`). Hekate never uses these pins; its general UART settings agree. `tools/test_joycon_pads.sh` runs the real pin code and compares the result, with and without the flag.
 
 | Pin | Use | Set to | Electrical risk |
 |---|---|---|---|

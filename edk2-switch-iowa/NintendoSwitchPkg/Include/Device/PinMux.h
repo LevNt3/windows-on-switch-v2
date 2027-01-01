@@ -40,11 +40,13 @@ static const struct tegra_gpio_config nintendo_switch_gpio_inits[] = {
 	GPIO_INIT(CC,   3,   OUT0), // Joy-Con 5 V off until Windows asks for it
 	GPIO_INIT(K,    3,   OUT0),
 
+#ifdef SWITCH_IOWA_BT_PINS // never run on a console, so off by default
 	// Bluetooth chip off (PH4 low) until Windows asks for it, PH3 low = no sleep request, PH5 = its wake signal
 	GPIO_INIT(H,    3,   OUT0),
 	GPIO_INIT(H,    4,   OUT0),
 	GPIO_INIT(H,    5,   IN),
 	GPIO_INIT(V,    6,   IN), // Headphones plugged in (act low). Never an output: the switch in the jack pulls it low
+#endif
 
 	// LCD something
 	// GPIO_INIT(I,    0,   OUT0),
@@ -139,6 +141,7 @@ static const struct pmux_pingrp_config nintendo_switch_pingrps[] = {
 	PINCFG(SPDIF_IN_PCC3,        RSVD1,      DOWN,   NORMAL,   OUTPUT,  DISABLE, DEFAULT),
 	PINCFG(PK3,                  RSVD2,      DOWN,   NORMAL,   OUTPUT,  DISABLE, DEFAULT),
 
+#ifdef SWITCH_IOWA_BT_PINS // never run on a console, so off by default
 	// Bluetooth and headphone detect, like Switchroot's Linux for this model (tegra210b01-modin-pinmux.dtsi)
 	PINCFG(UART4_TX_PI4,         UARTD,      NORMAL, NORMAL,   OUTPUT,  DISABLE, DEFAULT),
 	PINCFG(UART4_RX_PI5,         UARTD,      DOWN,   TRISTATE, INPUT,   DISABLE, DEFAULT),
@@ -148,6 +151,7 @@ static const struct pmux_pingrp_config nintendo_switch_pingrps[] = {
 	PINCFG(BT_RST_PH4,           RSVD0,      DOWN,   NORMAL,   OUTPUT,  DISABLE, DEFAULT),
 	PINCFG(BT_WAKE_AP_PH5,       RSVD0,      NORMAL, TRISTATE, INPUT,   DISABLE, DEFAULT),
 	PINCFG(TOUCH_RST_PV6,        RSVD0,      NORMAL, TRISTATE, INPUT,   DISABLE, DEFAULT),
+#endif
 
 	// SDMMC1
 	PINCFG(SDMMC1_CLK_PM0,       SDMMC1,     NORMAL, NORMAL,   INPUT,   DISABLE, DEFAULT),
