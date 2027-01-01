@@ -17,3 +17,10 @@ Project-owned code and documentation use GPL-2.0-only. Third-party notices and t
 - **License:** GPL-2.0-only. Copyright (c) 2018 naehrwert, copyright (c) 2019-2026 CTCaer
 - **Used in:** `drivers-iowa/SwitchJoyConRail/SwitchJoyConRail.c`, `drivers-iowa/SwitchJoyConRail/JoyConNwcp.h`
 - **Changes, 2026-12-31:** wake packet, receive buffer clearing and retries (also of the first packet at 3 Mbaud) rewritten for a Windows serial target; attach check, only in the test build
+
+## steck0714's audio driver: topology filter
+
+- **Source:** https://github.com/steck0714/Windows-for-Switch-Drivers, commit `d835091`, `drivers/SwitchAudio/src/switchaudio.cpp`, `drivers/SwitchAudio/switchaudio.inf`
+- **License:** GPL-2.0-only
+- **Used in:** `drivers-iowa/SwitchAudio/SwitchAudio.cpp`, `drivers-iowa/SwitchAudio/SwitchAudio.inf`
+- **Changes, 2027-01-01:** the pins of the topology filter, its connection to the wave filter and its interface entries, rewritten for our classes and names

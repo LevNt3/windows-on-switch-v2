@@ -171,6 +171,8 @@ def judge(log, version=None):
             checks.append((step, f"{step}: Success" in log))
         if not both:
             checks.append(("Wi-Fi endpoint visible", r"ACPI\SWOA0D01\0" in log))
+        for end in ("WaveSpeaker", "TopologySpeaker"):  # both halves of the way to the speaker; real logs of 2026 have only the first
+            checks.append((f"audio interface {end}", bool(re.search(rf"^Reference String: +{end}\n(?:.+\n)*?Interface Status: +Enabled", log, re.M))))
         checks.append(("silent audio driver started", bool(re.search(
             r"Instance ID: +ACPI\\IOWA0C01\\0\n(?:.+\n)*?Status: +Started", log))))
     if name == "rails":
@@ -239,9 +241,12 @@ def self_check():
                        (("StartupDuty", 102), ("StartupSocC", 37), ("StartupRPM", 4096),
                         ("SocC", 36), ("BoardC", 37), ("Duty", 0))) * 2
     silent = readings + ("Wi-Fi for Windows: Success\nUSB host for Windows: Success\nIowa silent audio: Success\n"
-              "[1] silent test\nInstance ID: ACPI\\SWOA0D01\\0\n\nInstance ID: ACPI\\IOWA0C01\\0\nStatus: Started\n[2] done\n")
+              "[1] silent test\nInstance ID: ACPI\\SWOA0D01\\0\n\nInstance ID: ACPI\\IOWA0C01\\0\nStatus: Started\n\n"
+              + "".join(f"Reference String:       {end}\nDevice Instance ID:     ACPI\\IOWA0C01\\0\nInterface Status:       Enabled\n\n"
+                        for end in ("WaveSpeaker", "TopologySpeaker")) + "[2] done\n")
     assert not failed(silent) and failed(silent.replace("Started", "Problem")) and failed(silent.replace("Success", "Error"))
     assert failed(silent.replace("StartupRPM", "Missing"))
+    assert failed(silent.replace("TopologySpeaker", "Other")) == ["audio interface TopologySpeaker"]
     rails = readings + "[1] rails test\n[4] done\n" + "".join(
         f"    {side}Reports    REG_DWORD    0x{count}\n    {side}BatteryRaw    REG_DWORD    0x8\n"
         for count in ("20", "60") for side in ("Left", "Right"))
@@ -259,6 +264,7 @@ def self_check():
     run4 = "build abc run4 \n" + rails.replace("[4] done\n", "") + "[4] The Joy-Con result is complete\n" + more + silent[silent.index("Wi-Fi for"):].replace(
         "[1] silent test\n", "").replace("[2]", "[5]")
     assert not failed(run4), failed(run4)
+    assert failed(run4.replace("TopologySpeaker", "Other")) == ["audio interface TopologySpeaker"]
     assert failed(run4.replace("Started", "Problem")) == ["silent audio driver started"]
     assert all("Left" in name for name in failed(run4.replace("LeftReports", "Missing"))) and failed(run4.replace("LeftReports", "Missing"))
     assert failed(run4.replace("0x80", "0x60")) == [f"{side} still reports after audio was loaded [96]" for side in ("Left", "Right")]

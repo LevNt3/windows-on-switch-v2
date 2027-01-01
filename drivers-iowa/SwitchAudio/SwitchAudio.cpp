@@ -278,7 +278,7 @@ static PCPIN_DESCRIPTOR gSwAudWavePins[] = {
         KSPIN_COMMUNICATION_SINK, &KSCATEGORY_AUDIO, NULL, 0 } },
     { 0, 0, 0, NULL,
       { 0, NULL, 0, NULL, SIZEOF_ARRAY(gSwAudBridgeRanges), gSwAudBridgeRanges, KSPIN_DATAFLOW_OUT,
-        KSPIN_COMMUNICATION_NONE, &KSNODETYPE_SPEAKER, NULL, 0 } }
+        KSPIN_COMMUNICATION_NONE, &KSCATEGORY_AUDIO, NULL, 0 } }
 };
 
 static PCCONNECTION_DESCRIPTOR gSwAudConnections[] = {
@@ -289,6 +289,54 @@ static PCFILTER_DESCRIPTOR gSwAudFilterDesc = {
     0, NULL, sizeof(PCPIN_DESCRIPTOR), SIZEOF_ARRAY(gSwAudWavePins), gSwAudWavePins,
     0, 0, NULL, SIZEOF_ARRAY(gSwAudConnections), gSwAudConnections, 0, NULL
 };
+
+/* The way from the wave filter to the speaker. Windows looks for a playback device at the far end of a topology filter. */
+static PCPIN_DESCRIPTOR gSwAudTopoPins[] = {
+    { 0, 0, 0, NULL,
+      { 0, NULL, 0, NULL, SIZEOF_ARRAY(gSwAudBridgeRanges), gSwAudBridgeRanges, KSPIN_DATAFLOW_IN,
+        KSPIN_COMMUNICATION_NONE, &KSCATEGORY_AUDIO, NULL, 0 } },
+    { 0, 0, 0, NULL,
+      { 0, NULL, 0, NULL, SIZEOF_ARRAY(gSwAudBridgeRanges), gSwAudBridgeRanges, KSPIN_DATAFLOW_OUT,
+        KSPIN_COMMUNICATION_NONE, &KSNODETYPE_SPEAKER, NULL, 0 } }
+};
+
+static PCFILTER_DESCRIPTOR gSwAudTopoDesc = {
+    0, NULL, sizeof(PCPIN_DESCRIPTOR), SIZEOF_ARRAY(gSwAudTopoPins), gSwAudTopoPins,
+    0, 0, NULL, SIZEOF_ARRAY(gSwAudConnections), gSwAudConnections, 0, NULL
+};
+
+class CIowaMiniportTopology : public IMiniportTopology, public CUnknown {
+public:
+    DECLARE_STD_UNKNOWN();
+    CIowaMiniportTopology(PUNKNOWN Outer) : CUnknown(Outer) {}
+
+    STDMETHODIMP_(NTSTATUS) Init(PUNKNOWN UnknownAdapter, PRESOURCELIST ResourceList, PPORTTOPOLOGY Port) {
+        UNREFERENCED_PARAMETER(UnknownAdapter); UNREFERENCED_PARAMETER(ResourceList); UNREFERENCED_PARAMETER(Port);
+        return STATUS_SUCCESS;
+    }
+    STDMETHODIMP_(NTSTATUS) GetDescription(PPCFILTER_DESCRIPTOR *Description) {
+        *Description = &gSwAudTopoDesc;
+        return STATUS_SUCCESS;
+    }
+    STDMETHODIMP_(NTSTATUS) DataRangeIntersection(ULONG PinId, PKSDATARANGE ClientDataRange, PKSDATARANGE MyDataRange,
+                                                  ULONG OutputBufferLength, PVOID ResultantFormat, PULONG ResultantFormatLength) {
+        UNREFERENCED_PARAMETER(PinId); UNREFERENCED_PARAMETER(ClientDataRange);
+        UNREFERENCED_PARAMETER(MyDataRange); UNREFERENCED_PARAMETER(OutputBufferLength);
+        UNREFERENCED_PARAMETER(ResultantFormat); UNREFERENCED_PARAMETER(ResultantFormatLength);
+        return STATUS_NOT_IMPLEMENTED;
+    }
+};
+
+STDMETHODIMP CIowaMiniportTopology::NonDelegatingQueryInterface(REFIID Interface, PVOID *Object) {
+    if (IsEqualGUIDAligned(Interface, IID_IUnknown) || IsEqualGUIDAligned(Interface, IID_IMiniport) ||
+        IsEqualGUIDAligned(Interface, IID_IMiniportTopology)) {
+        *Object = PVOID(PMINIPORTTOPOLOGY(this));
+        PUNKNOWN(*Object)->AddRef();
+        return STATUS_SUCCESS;
+    }
+    *Object = NULL;
+    return STATUS_NOINTERFACE;
+}
 
 class CIowaMiniportWaveRT : public IMiniportWaveRT, public CUnknown {
 private:
@@ -356,16 +404,35 @@ STDMETHODIMP CIowaMiniportWaveRT::NonDelegatingQueryInterface(REFIID Interface, 
     return STATUS_NOINTERFACE;
 }
 
+/* Takes over the miniport's reference. The port is returned only on success. */
+static NTSTATUS SwAudAddFilter(PDEVICE_OBJECT DeviceObject, PIRP Irp, PWSTR Name, REFCLSID PortClass,
+                               PUNKNOWN Miniport, PRESOURCELIST ResourceList, PPORT *OutPort)
+{
+    PPORT port = NULL;
+    NTSTATUS status;
+    *OutPort = NULL;
+    if (Miniport == NULL) return STATUS_INSUFFICIENT_RESOURCES;
+    status = PcNewPort(&port, PortClass);
+    if (NT_SUCCESS(status)) {
+        status = port->Init(DeviceObject, Irp, Miniport, NULL, ResourceList);
+        if (NT_SUCCESS(status)) status = PcRegisterSubdevice(DeviceObject, Name, port);
+    }
+    Miniport->Release(); /* before the port, which it refers to */
+    if (NT_SUCCESS(status)) *OutPort = port;
+    else if (port != NULL) port->Release();
+    return status;
+}
+
 static NTSTATUS SwAudStartDevice(PDEVICE_OBJECT DeviceObject, PIRP Irp, PRESOURCELIST ResourceList)
 {
     PCM_PARTIAL_RESOURCE_DESCRIPTOR mem0, mem1, spb = NULL;
     HANDLE codec;
-    static WCHAR waveName[] = L"WaveSpeaker"; /* the same name as in the INF */
-    PPORT wavePort = NULL;
-    CIowaMiniportWaveRT *wave = NULL;
+    static WCHAR waveName[] = L"WaveSpeaker", topoName[] = L"TopologySpeaker"; /* the same names as in the INF */
+    PPORT wavePort, topoPort;
+    CIowaMiniportWaveRT *wave;
+    CIowaMiniportTopology *topo;
     USHORT id1 = 0, id2 = 0;
     NTSTATUS status;
-    UNREFERENCED_PARAMETER(Irp);
 
     KeInitializeSpinLock(&gSwAudHw.Lock);
     gSwAudHw.ClocksReady = SwAudVerifyApeClocks();
@@ -396,25 +463,25 @@ static NTSTATUS SwAudStartDevice(PDEVICE_OBJECT DeviceObject, PIRP Irp, PRESOURC
     gSwAudHw.Adma = (volatile UCHAR *)MmMapIoSpaceEx(mem1->u.Memory.Start, gSwAudHw.AdmaLen, PAGE_READWRITE | PAGE_NOCACHE);
     if (gSwAudHw.Ahub == NULL || gSwAudHw.Adma == NULL) return STATUS_INSUFFICIENT_RESOURCES;
 
-    status = PcNewPort(&wavePort, CLSID_PortWaveRT);
+    wave = new(NonPagedPoolNx, SWAUD_POOL_TAG) CIowaMiniportWaveRT(NULL);
+    if (wave != NULL) wave->AddRef();
+    status = SwAudAddFilter(DeviceObject, Irp, waveName, CLSID_PortWaveRT, PUNKNOWN(PMINIPORTWAVERT(wave)), ResourceList, &wavePort);
     if (!NT_SUCCESS(status)) return status;
 
-    wave = new(NonPagedPoolNx, SWAUD_POOL_TAG) CIowaMiniportWaveRT(NULL);
-    if (wave == NULL) { wavePort->Release(); return STATUS_INSUFFICIENT_RESOURCES; }
-    wave->AddRef();
-
-    status = wavePort->Init(DeviceObject, NULL, PUNKNOWN(wave), NULL, ResourceList);
+    topo = new(NonPagedPoolNx, SWAUD_POOL_TAG) CIowaMiniportTopology(NULL);
+    if (topo != NULL) topo->AddRef();
+    status = SwAudAddFilter(DeviceObject, Irp, topoName, CLSID_PortTopology, PUNKNOWN(PMINIPORTTOPOLOGY(topo)), ResourceList, &topoPort);
     if (NT_SUCCESS(status)) {
-        status = PcRegisterSubdevice(DeviceObject, waveName, wavePort);
+        status = PcRegisterPhysicalConnection(DeviceObject, wavePort, 1, topoPort, 0);
+        topoPort->Release();
     }
-    wave->Release();
     wavePort->Release();
     return status;
 }
 
 static NTSTATUS SwAudAddDevice(PDRIVER_OBJECT DriverObject, PDEVICE_OBJECT PhysicalDeviceObject)
 {
-    return PcAddAdapterDevice(DriverObject, PhysicalDeviceObject, PCPFNSTARTDEVICE(SwAudStartDevice), 1, 0);
+    return PcAddAdapterDevice(DriverObject, PhysicalDeviceObject, PCPFNSTARTDEVICE(SwAudStartDevice), 2 /* filters */, 0);
 }
 
 extern "C" NTSTATUS DriverEntry(PDRIVER_OBJECT DriverObject, PUNICODE_STRING RegistryPath)

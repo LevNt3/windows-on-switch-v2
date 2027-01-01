@@ -16,7 +16,11 @@ Prepared as one run (`make_regression.py --buttons`, image `run7.wim`):
 - **Faster input:** the new driver should give about 60 reports per second and side instead of 27, without rejected answers ([details](../../../drivers-iowa/SwitchJoyConRail/SPEC.md#unattended-winpe-run)). The same image measures it. Works with the firmware of run 6.
 - **Bluetooth and headphone pins:** off in the normal firmware. The firmware prepared for run 7 was built on 31 December, when they were still on by default, and has them. A new build needs `-D SWITCH_IOWA_BT_PINS=TRUE` ([risk of each pin](../../../drivers-iowa/TegraGpio/SPEC.md#pads-that-uefi-sets)). The Bluetooth chip itself stays off.
 
-A second run, for an installed Windows, needs a microSD card without anything important on it: the read test `card.wim` (step A2 of [the plan](../../WINDOWS_INSTALL.md)). It uses firmware that shows Windows the card, so the owner has to allow that first, for that card only.
+Without a person at the buttons:
+
+- **Joy-Cons and silent audio again:** `make_regression.py --both`, image `run4.wim`, with both Joy-Cons attached. It measures whether the newer Joy-Con driver really gives about 60 reports per second and side, and whether Windows accepts the new half of the audio driver ([details](../../../drivers-iowa/SwitchAudio/SPEC.md)). Nothing is played. Works with the firmware and the `WifiPrepare.efi` prepared for run 7.
+
+A third run, for an installed Windows, needs a microSD card without anything important on it: the read test `card.wim` (step A2 of [the plan](../../WINDOWS_INSTALL.md)). It uses firmware that shows Windows the card, so the owner has to allow that first, for that card only.
 
 ### What only the owner can approve
 

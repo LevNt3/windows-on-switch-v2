@@ -44,7 +44,7 @@ Everything here is off or hidden unless you switch it on.
 |---|---|
 | **Installed Windows** | Has never started. [The plan](tools/WINDOWS_INSTALL.md) needs a microSD card of its own first. The scripts for it and the SD card driver are written, but have not run on the console |
 | **Buttons and sticks** | The test for them is ready and needs a person. A newer driver, which should double the report rate, has only run in simulation |
-| **Sound** | The driver starts, but nothing has ever been played. The normal build is silent on purpose ([details](drivers-iowa/SwitchAudio/SPEC.md)) |
+| **Sound** | The driver started on 31 December, but nothing has ever been played. The part that should make Windows offer a speaker is newer and has only run in simulation. The normal build is silent on purpose ([details](drivers-iowa/SwitchAudio/SPEC.md)) |
 | **Wi-Fi** | With `-D SWITCH_WIFI_IOWA=TRUE` the chip starts and Windows sees it. Connecting needs an installed Windows ([plan](drivers-iowa/SwitchWireless/SPEC.md#2-wi-fi-pcie)) |
 | **Bluetooth** | The driver compiles and passes its simulation. It has never run, and its pins need `-D SWITCH_IOWA_BT_PINS=TRUE` |
 | **USB devices** | The code that puts 5 V on the port has only run against simulated chips. Reading USB drives in the firmware (`-D SWITCH_USB_DRIVES=TRUE`) has only been built |
@@ -55,12 +55,12 @@ All 10 drivers in [`drivers-iowa/`](drivers-iowa/) compile and are test-signed, 
 
 ### Worth taking from other ports next
 
-Reported as working by their authors on real consoles, not tested here. All are GPL-2.0 without "or later", so they count as GPL-2.0-only, which our rules allow. Nothing below has been copied into `drivers-iowa/` yet. The first two help before Windows is installed.
+Reported as working by their authors on real consoles, not tested here. All are GPL-2.0 without "or later", so they count as GPL-2.0-only, which our rules allow. Nothing below is in `drivers-iowa/` yet. The first helps before Windows is installed.
 
 | Fix | Source | Reported on |
 |---|---|---|
 | **USB-C port power** switched on when an adapter is plugged in and off when it is removed. Ours sets it once per boot. | [`windows-switch`](https://github.com/DanilKhmyrov/windows-switch) `832d090`, `drivers/swbatt/swbatt.c` | OLED, with a wireless mouse receiver |
-| **Audio topology filter** and switching to headphones. Ours registers only the wave filter, so Windows may not offer a playback device. | [`steck0714`](https://github.com/steck0714/Windows-for-Switch-Drivers) `d835091`, `drivers/SwitchAudio` | Lite (speakers), OLED (speakers and headphones) |
+| **Switching to headphones.** Our audio driver only knows the speaker. The topology filter of this driver is in ours since 1 January 2027, not run on the console yet. | [`steck0714`](https://github.com/steck0714/Windows-for-Switch-Drivers) `d835091`, `drivers/SwitchAudio` | Lite (speakers), OLED (speakers and headphones) |
 | **Bluetooth** driver as a reference for ours, which has never run. Needs `BCM4356A3.hcd` from the user. | `steck0714` `d835091`, `drivers/SwitchBluetooth` | Lite, OLED (mouse) |
 | **Clock:** reads the power chip's clock without changing it, so Horizon's time stays right. | `steck0714` `d835091`, `drivers/SwitchRtc` | Lite |
 | **Volume and power buttons** | `windows-switch` `832d090`, `drivers/swhid/swhid.c` | OLED; its screen-off for LCD models is untested |

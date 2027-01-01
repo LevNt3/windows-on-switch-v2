@@ -8,7 +8,13 @@ The unattended WinPE package `SwitchAudioWinPE` always builds with the speaker d
 - Known from Microsoft's file: in `portcls.sys` 10.0.22621.1 the code occurs once, in the function that reads the filter description. That function, run in an emulator on the compiled drivers, returns `0xC000028C` for the old one and success for the fixed one.
 - `refs/steck0714-...` has the same data range on this pin. `refs/windows-switch` reports sound from a build of that driver family on its consoles.
 - **Fixed (run 4, 2026-12-31):** the device starts, and Windows lists one enabled audio interface, `WaveSpeaker`.
-- Not known: whether Windows offers a playback device, and whether anything plays. The driver above also registers a topology filter, which ours lacks and Windows may need.
+- Not known: whether Windows offers a playback device, and whether anything plays.
+
+**New on 1 January 2027, not run on the console yet: the topology filter `TopologySpeaker`.** Up to then the driver had only the wave filter. Windows looks for a playback device at the far end of a topology filter, so it would probably not have offered one. Both filters are now registered and connected (wave pin 1 to topology pin 0), like in the driver of `refs/steck0714-...`, which its author heard on a Lite and an OLED.
+
+- `tools/test_audio_driver.c` runs the unchanged driver on a pretend PortCls: both filters, their connection, the names in the INF, a failure at each of the 17 steps of the start, and a stream that stays silent.
+- The function of the real `portcls.sys` 10.0.22621.1 that reads filter descriptions accepts both (run in an emulator, not in the repository).
+- On the console, without a person and without a sound: `make_regression.py --both`. The log must list both interfaces as enabled.
 
 **Hardware:** Realtek `ALC5639` (`rt5640`-compatible, `I2C1` slave `0x1C`) + NVIDIA Tegra210b01 `AHUB` / `ADMAIF1` / `XBAR` / `I2S1` (`0x702D0000`) + `ADMA` (`0x702E2000`)  
 **ACPI Binding:** `\_SB.AUD0` (`_HID "IOWA0C01"`, `_CID "SWOA0C01"`, `_DEP { \_SB.I2C1, \_SB.GPI0 }`)
