@@ -194,6 +194,8 @@ def judge(log, version=None):
                 checks.append((f"{side} still reports after audio was loaded {after}", bool(counts and after) and after[-1] > counts[-1]))
         if re.search(r"^build \S+ run7 ", log, re.M):
             checks += [*buttons(log), *new_pins(log)]
+        elif both:
+            checks += new_pins(log)
     elif name == "temperature":
         checks += temperature(log)
     elif name != "silent":
@@ -261,17 +263,18 @@ def self_check():
     assert rail_registers(recorded[:-3] + "\n", "RightPowerOn", 1) == {} == rail_registers("", "RightPowerOn", 1)
     # In run 4 neither half may hide the other one.
     more = "".join(f"    {side}Reports    REG_DWORD    0x80\n" for side in ("Left", "Right"))
-    run4 = "build abc run4 \n" + rails.replace("[4] done\n", "") + "[4] The Joy-Con result is complete\n" + more + silent[silent.index("Wi-Fi for"):].replace(
+    pins = [struct.pack("<8I", *values).hex() for values in ((0x20, 0, 4, 0x50, 0xFF, 0x40, 0x40, 0x40), (0x54, 0x54, 4, 0x50, 0x58, 0x40, 0, 0x40))]
+    with_pins = "".join(f"    {side}PowerOn    REG_BINARY    {registers}{pins[i]}\n" for i, side in enumerate(("Left", "Right")))
+    run4 = "build abc run4 \n" + rails.replace("[4] done\n", "") + with_pins + "[4] The Joy-Con result is complete\n" + more + silent[silent.index("Wi-Fi for"):].replace(
         "[1] silent test\n", "").replace("[2]", "[5]")
     assert not failed(run4), failed(run4)
+    assert failed(run4.replace(registers + pins[1], registers)) == ["Bluetooth and headphone pins were read"]
     assert failed(run4.replace("TopologySpeaker", "Other")) == ["audio interface TopologySpeaker"]
     assert failed(run4.replace("Started", "Problem")) == ["silent audio driver started"]
     assert all("Left" in name for name in failed(run4.replace("LeftReports", "Missing"))) and failed(run4.replace("LeftReports", "Missing"))
     assert failed(run4.replace("0x80", "0x60")) == [f"{side} still reports after audio was loaded [96]" for side in ("Left", "Right")]
     asked = re.findall(r'\("(\w+)", "([^"]+)"', (data.parent / "buttons.h").read_text())
-    pins = [struct.pack("<8I", *values).hex() for values in ((0x20, 0, 4, 0x50, 0xFF, 0x40, 0x40, 0x40), (0x54, 0x54, 4, 0x50, 0x58, 0x40, 0, 0x40))]
-    pressed = "build abc run7 \n" + rails + "".join(
-        f"    {side}PowerOn    REG_BINARY    {registers}{pins[i]}\n" for i, side in enumerate(("Left", "Right"))) + "".join(
+    pressed = "build abc run7 \n" + rails + with_pins + "".join(
         f"button {side}, {what}: driver yes, gamepad {2 if side == 'Left' else 1}, seen 0200, stick 0 0, after 1.0 s\n" for side, what in asked
     ) + "rate Left: 61 reports per second\nrate Right: 60 reports per second\n"
     assert len(asked) == 22 and not failed(pressed), failed(pressed)

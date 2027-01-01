@@ -10,7 +10,7 @@ With --buttons build run7.wim (the same drivers, and a screen that asks for one 
 With --silent build run3.wim (fan and silent audio, Wi-Fi starts in UEFI).
 With --card build card.wim (reads the SD card, for a card of its own: tools/WINDOWS_INSTALL.md).
 With --setup build setup.wim (finishes a Windows card on the console) and media/, the folder for --setup-media.
-With --both build run4.wim (the same, then silent audio; uses the firmware of run 3).
+With --both build run4.wim (the same as --joycon, then silent audio; needs firmware with SWITCH_LITE_AUDIO, SWITCH_WIFI_IOWA and SWITCH_IOWA_BT_PINS).
 The default images contain only drivers that have already run on the console. IOWA_WDK is the folder that
 build_drivers_linux.sh uses, plus wimlib in tools/ and hivex/ there; WINPE is the unchanged boot.wim.
 The result is a new folder $IOWA_WDK/regress/<commit>; an existing one is never overwritten. It is called

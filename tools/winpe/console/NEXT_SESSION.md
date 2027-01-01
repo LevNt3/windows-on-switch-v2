@@ -18,7 +18,8 @@ Prepared as one run (`make_regression.py --buttons`, image `run7.wim`):
 
 Without a person at the buttons:
 
-- **Joy-Cons and silent audio again:** `make_regression.py --both`, image `run4.wim`, with both Joy-Cons attached. It measures whether the newer Joy-Con driver really gives about 60 reports per second and side, and whether Windows accepts the new half of the audio driver ([details](../../../drivers-iowa/SwitchAudio/SPEC.md)). Nothing is played. Works with the firmware and the `WifiPrepare.efi` prepared for run 7.
+- **USB drivers in UEFI, with nothing plugged in:** new firmware with `-D SWITCH_USB_DRIVES=TRUE`. It must print `USB in UEFI: 0 devices, 0 drives`, and Windows must still start the USB controller afterwards. If UEFI hangs, somebody has to hold POWER, because the 180 second limit has never been tried in that state.
+- **Joy-Cons and silent audio again:** `make_regression.py --both`, image `run4.wim`, with both Joy-Cons attached. It measures whether the newer Joy-Con driver really gives about 60 reports per second and side, and whether Windows accepts the new half of the audio driver ([details](../../../drivers-iowa/SwitchAudio/SPEC.md)). It also reads back the Bluetooth and headphone pins. Nothing is played. It needs the firmware and the `WifiPrepare.efi` prepared for run 7.
 
 A third run, for an installed Windows, needs a microSD card without anything important on it: the read test `card.wim` (step A2 of [the plan](../../WINDOWS_INSTALL.md)). It uses firmware that shows Windows the card, so the owner has to allow that first, for that card only.
 
